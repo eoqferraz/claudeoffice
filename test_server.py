@@ -643,7 +643,7 @@ class Test(Base):
     def test_damaged_files(self):
         self.new('dm'); st = s.DATA + '/settings.json'; keep = get(st); p = subprocess.Popen(['sleep', '60'], env={**os.environ, 'CLAUDEOFFICE_MARK': s.mark('dm')}); self.addCleanup(p.kill)
         s.write_kept(st, keep)
-        for bad in ('{', 'null', '[]', ''): put(st, bad); self.assertEqual(s.settings().get('projects_dir'), json.loads(keep)['projects_dir'], bad); self.assertEqual(self.req('GET', '/api/office')[0], 200, bad)
+        for bad in ('{', 'null', '[]', ''): put(st, bad); self.assertEqual(s.settings().get('projects_dir'), json.loads(keep)['projects_dir'], bad); self.assertFalse(s.settings()['consent']); self.assertEqual(self.req('GET', '/api/office')[0], 200, bad)
         os.remove(st + '.bak'); put(st, '{'); self.assertEqual(s.settings(), {}); os.makedirs(s.DATA + '/rooms/dm', exist_ok=True)
         self.assertEqual(self.post('/api/panic')[0], 200); p.wait(5); os.remove(s.DATA + '/panic.json'); put(st, keep)   # even so, everything stops
         s.new_card('dm', 'q', []); s.new_card('dm', 'q2', []); put(s.KANBAN, '{"cards": ['); self.assertTrue(any(c['text'] == 'q' for c in s.load_board()['cards'])); self.assertEqual(self.req('GET', '/api/office')[0], 200); s.new_card('dm', 'q3', []); self.assertTrue(json.loads(get(s.KANBAN)))
@@ -680,6 +680,11 @@ class Test(Base):
             calls.clear()
             with P(s, 'active', lambda *a: {'state': 'building'}): s.watch(); self.assertNotIn(('open', 'wt'), calls)
             with P(s, 'ours', lambda *a: True): s.watch(); self.assertNotIn(('open', 'wt'), calls)
+        with P(s, 'panes', lambda *a: pane), P(s, 'tmux', tm), P(s, 'sessions', lambda: [{'cwd': s.root() + '/wt', 'status': 'idle', 'tmux': 'wt', 'pid': 1, 'pane': '%77', 'sid': None}]), P(s.wall, 'off', lambda: False), P(s, 'walled', lambda: False): calls.clear(); s.watch(); self.assertNotIn(('kill-pane', '-t', '%77'), calls)   # no key: nothing is closed
+        os.makedirs(s.DATA + '/boxes/keepme', exist_ok=True); put(s.DATA + '/tools.json', '{bad')
+        with P(s.shutil, 'disk_usage', lambda p: type('D', (), {'free': 1})()): s.tidy(); self.assertTrue(os.path.isdir(s.DATA + '/boxes/keepme'))
+        os.remove(s.DATA + '/tools.json'); os.rmdir(s.DATA + '/boxes/keepme')
+        self.assertTrue(s.KEY_REFUSED.search('HTTP/2 403')); self.assertTrue(s.KEY_REFUSED.search('status code: 401')); self.assertFalse(s.KEY_REFUSED.search('copied 403 files'))
         with P(s.shutil, 'disk_usage', lambda p: type('D', (), {'free': 1 << 20})()):
             s.watch(); self.assertIn('disk', s.ALERT); w = s.DATA + '/work/W-T'; os.makedirs(w, exist_ok=True)
             for n in ('checks-1.txt', 'brief.txt', 'qa-2.txt'): put(f'{w}/{n}', 'x'); os.utime(f'{w}/{n}', (1, 1))

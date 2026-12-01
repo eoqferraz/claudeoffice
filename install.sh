@@ -5,6 +5,7 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 [ "$1" = --dry-run ] && DRY=1
 case "${LANG:-en}" in pt*) L=2;; es*) L=3;; *) L=1;; esac
 say() { echo "${!L}"; }
+case "$PWD" in *[\"\$\`\\%]*) say "Move this folder to a place with a simple name and open it again." "Mova esta pasta para um lugar de nome simples e abra de novo." "Mueve esta carpeta a un lugar de nombre simple y ábrela otra vez."; exit 1;; esac
 [ "$(id -u)" = 0 ] && { say "Open it with your own user, not as administrator." "Abra com o seu próprio usuário, não como administrador." "Ábrelo con tu propio usuario, no como administrador."; exit 1; }
 command -v apt-get >/dev/null || { say "This installer is for Ubuntu, Debian and Mint. On other systems follow the README." "Este instalador é para Ubuntu, Debian e Mint. Em outros sistemas, siga o README." "Este instalador es para Ubuntu, Debian y Mint. En otros sistemas, sigue el README."; exit 1; }
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { command -v python3 >/dev/null && say "This system is too old for the office." "Este sistema é antigo demais para o escritório." "Este sistema es demasiado antiguo para la oficina." && exit 1; }
@@ -17,8 +18,8 @@ APPS="$HOME/.local/share/applications" D="$HOME/.claudeoffice" KEY="$HOME/.claud
 say "I will prepare this computer for the office:" "Vou preparar este computador para o escritório:" "Voy a preparar este ordenador para la oficina:"
 [ ${#need[@]} -gt 0 ] && say "  - install what is missing; I will ask for your password (${need[*]})" "  - instalar o que falta; vou pedir a sua senha (${need[*]})" "  - instalar lo que falta; te pediré tu contraseña (${need[*]})"
 [ -z "$has" ] && say "  - install Claude, from its official site (https://claude.ai/install.sh)" "  - instalar o Claude, do site oficial (https://claude.ai/install.sh)" "  - instalar Claude, desde su sitio oficial (https://claude.ai/install.sh)"
-[ "$1" = --login ] && : > "$KEY"
-[ -s "$KEY" ] || say "  - connect your Claude account: your browser opens for you to log in" "  - ligar a sua conta do Claude: o navegador abre para você entrar" "  - conectar tu cuenta de Claude: se abre el navegador para que entres"
+[ "$1" = --login ] && LOGIN=1
+[ -s "$KEY" ] && [ -z "$LOGIN" ] || say "  - connect your Claude account: your browser opens for you to log in" "  - ligar a sua conta do Claude: o navegador abre para você entrar" "  - conectar tu cuenta de Claude: se abre el navegador para que entres"
 say "  - put three icons in your menu (open the office, stop all rooms, connect the account) and open it when the computer starts" "  - pôr três ícones no menu (abrir o escritório, parar todas as salas, ligar a conta) e abrir junto com o computador" "  - poner tres iconos en el menú (abrir la oficina, parar todas las salas, conectar la cuenta) y abrirla al encender el ordenador"
 [ -n "$DRY" ] && exit 0
 read -rp "$(say "May I go on? [y/N] " "Posso continuar? [s/N] " "¿Puedo continuar? [s/N] ")" a; case $a in y|Y|s|S) ;; *) exit 0;; esac
@@ -28,12 +29,12 @@ bwrap --unshare-user --disable-userns --unshare-pid --unshare-net --ro-bind / / 
 [ -z "$has" ] && { f=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o "$f" && bash "$f" || { say "Claude could not be installed." "Não consegui instalar o Claude." "No se pudo instalar Claude."; exit 1; }; }
 command -v claude >/dev/null || { say "Claude was installed. Close this window and open the installer again." "Instalei o Claude. Feche esta janela e abra o instalador de novo." "Claude se instaló. Cierra esta ventana y abre el instalador otra vez."; exit 1; }
 mkdir -p "$HOME/Projects" "$APPS"; mkdir -p -m 700 "$D"
-if [ ! -s "$KEY" ]; then   # each person's own key, kept only in their folder, readable only by them
+if [ ! -s "$KEY" ] || [ -n "$LOGIN" ]; then   # each person's own key, kept only in their folder, readable only by them
   umask 077; t=$(mktemp "$D/login.XXXXXX"); trap 'rm -f "$t"' EXIT
   script -qec 'stty cols 400; claude setup-token' "$t"
   k=$(sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$t" | tr -d '\r' | grep -oE 'sk-ant-oat[0-9]{2}-[A-Za-z0-9_-]{80,}' | tail -1); : > "$t"
   [ -z "$k" ] && read -rsp "$(say "Paste here the long code that appeared (it stays hidden) and press Enter: " "Cole aqui o código comprido que apareceu (ele fica escondido) e aperte Enter: " "Pega aquí el código largo que apareció (queda oculto) y pulsa Enter: ")" k && echo
-  [ -n "$k" ] && printf %s "$k" > "$KEY"; unset k; clear
+  [ -n "$k" ] && printf %s "$k" > "$KEY.new" && chmod 600 "$KEY.new" && mv "$KEY.new" "$KEY"; unset k; clear   # the old one stays until there is a new one
   [ -s "$KEY" ] || { say "Your account was not connected. Open the installer again to try." "A sua conta não foi ligada. Abra o instalador de novo para tentar." "Tu cuenta no se conectó. Abre el instalador otra vez para intentarlo."; exit 1; }
   umask 022
 fi

@@ -97,7 +97,11 @@ def write_kept(p, text):
     write_atomic(p, text)
 
 
-def settings(): return load_kept(os.path.join(DATA, 'settings.json')) or {}
+def settings():
+    p = os.path.join(DATA, 'settings.json')
+    try: d = json.loads(read(p)); return d if isinstance(d, dict) else 1 / 0
+    except (OSError, ValueError, RecursionError, ZeroDivisionError): d = load_kept(p) or {}
+    return {**d, 'consent': False} if d else {}   # an older copy never brings a consent back
 
 
 def root():
@@ -534,13 +538,15 @@ SEEN = (('account', re.compile(r'OAuth token (has )?(expired|revoked)|Invalid AP
 
 def watch():
     """Rooms that stopped because of the person's Claude account, and rooms opened before an update (reopened by themselves when free)."""
-    found, jobs = set(), load_board(); ss = sessions()
+    found, keep, jobs = set(), not walled() and not wall.off(), load_board(); ss = sessions()   # without the key a room could not come back: none is closed
     for r, ps in panes().items():
         for p in ps:
             tail = '\n'.join(tmux('capture-pane', '-p', '-t', p).stdout.rstrip().splitlines()[-12:])
             found |= {k for k, rx in SEEN if rx.search(tail)}
         s = next((x for x in sessions_of(r, ss) if x['tmux'] == r), None)
-        if s and s['status'] == 'idle' and not ours(s, r) and not active(jobs, r) and not stopped(r) and not any(a['room'] == r for a in asks()):
+        if not keep and s and s['status'] == 'idle' and not ours(s, r) and not active(jobs, r) and not stopped(r) and not any(a['room'] == r for a in asks()):
+            s = next((x for x in sessions_of(r) if x['tmux'] == r), None)   # looked at again: someone may have just written to it
+            if not s or s['status'] != 'idle' or active(load_board(), r): continue
             for p in ps: tmux('kill-pane', '-t', p)
             try: open_room(r)   # with its conversation
             except Err as e: print('refresh:', r, e.args[1], file=sys.stderr, flush=True)
@@ -561,8 +567,10 @@ def tidy():
             try:
                 if re.fullmatch(r'(checks|qa|publish)-\d+\.txt', f) and os.lstat(p).st_mtime < old: os.remove(p)
             except OSError: continue
+    try: t = json.loads(read(os.path.join(DATA, 'tools.json')))
+    except (OSError, ValueError): return   # unreadable is not "no box in use"
     if RUN.acquire(blocking=False):
-        try: sweep(tools())
+        try: sweep(t)
         finally: RUN.release()
 
 
@@ -1704,7 +1712,7 @@ def record(room, title):
     except (Err, OSError, subprocess.SubprocessError) as e: print('record:', room, type(e).__name__, file=sys.stderr, flush=True)
 
 
-KEY_REFUSED = re.compile(r'\b(401|403)\b|unauthori[sz]ed|forbidden|access denied|permission denied|invalid (api )?(key|token|credential)|authentication (failed|error)', re.I)
+KEY_REFUSED = re.compile(r'\b(HTTP|status|error|code)[^\n]{0,12}?(401|403)\b|unauthori[sz]ed|forbidden|access denied|permission denied|invalid (api )?(key|token|credential)|authentication (failed|error)', re.I)
 
 
 def can_show(): return bool((os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')) and shutil.which('xdg-open'))
