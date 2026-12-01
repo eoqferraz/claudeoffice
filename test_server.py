@@ -482,7 +482,7 @@ class Test(Base):
         real = s.sessions; me = {'cwd': s.root() + '/rawa/sub', 'status': 'idle', 'tmux': 'other-name', 'pane': '%9', 'pid': os.getpid(), 'sid': None}
         with unittest.mock.patch.object(s, 'sessions', lambda: [me]), unittest.mock.patch.object(s, 'read', lambda p, rd=s.read: b'claude' if p == f'/proc/{os.getpid()}/cmdline' else rd(p)):
             x = next(p for p in s.get_floor()['projects'] if p['name'] == 'rawa'); self.assertTrue(x['tmux']); self.assertFalse(x['telegram'])
-            self.post('/api/floor', rooms=['rawa']); self.assertEqual(next(p for p in s.office()['projects'] if p['name'] == 'rawa')['own'], {'tmux': 'other-name', 'telegram': False})
+            self.post('/api/floor', rooms=['rawa']); self.assertEqual(next(p for p in s.office()['projects'] if p['name'] == 'rawa')['own'], {'tmux': 'other-name', 'telegram': False, 'status': 'idle'})
             self.assertEqual(self.post('/api/job/new', project='rawa', kind='fix', text='x')[1]['error'], 'own_session'); self.assertEqual(self.err(lambda: s.open_room('rawa')), 'own_session'); self.assertEqual(os.listdir(s.root() + '/rawa'), ['sub'])
         self.post('/api/floor', rooms=keep)
         old, s.ROOT = s.ROOT, s.root() + '/rawb/deep'
@@ -491,6 +491,15 @@ class Test(Base):
         P = T + '/proc'
         for pid, ppid, comm, cwd in ((10, 1, 'claude', '/x'), (11, 10, 'bun', '/a/telegram (deleted)'), (20, 1, 'claude', '/x'), (21, 20, 'grep', '/a/telegram'), (22, 20, 'bun', '/a/telegram-notes')): os.makedirs(f'{P}/{pid}'); put(f'{P}/{pid}/stat', f'{pid} ({comm}) S {ppid} 0'); os.symlink(cwd, f'{P}/{pid}/cwd')
         self.assertEqual(s.bots(P), {10, 11})
+
+    def test_look_at_a_project_of_the_owner(self):
+        R = s.root() + '/lk'; os.makedirs(R + '/docs'); os.makedirs(R + '/.claude/agents'); os.makedirs(s.CLAUDE_DIR + '/agents', exist_ok=True); put(s.CLAUDE_DIR + '/agents/chefe.md', 'x'); put(R + '/.claude/agents/mine.md', 'x'); put(R + '/CLAUDE.md', 'hello'); put(R + '/docs/BACKLOG.md', '- [ ] pay\n- [x] done\n* [ ] ship\n')
+        for n in ('ACESSOS.md', 'README-credenciais.md', 'PLANO-senhas.md', 'notes.md'): put(R + '/' + n, 'S3CRET')
+        os.symlink('/etc/passwd', R + '/README.md'); subprocess.run(['git', 'init', '-q', R], check=True); put(R + '/.git/config', '[log]\n\tshowSignature = true\n[gpg]\n\tprogram = touch ' + T + '/GPG\n'); os.makedirs(R + '/.git/logs', exist_ok=True); put(R + '/.git/logs/HEAD', '0 1 A <a@b.c> 1700000000 +0000\tcommit: first\n1 2 A <a@b.c> 1700000001 +0000\tcheckout: moving\n1 2 A <a@b.c> 1700000002 +0000\tcommit (amend): second\n')
+        r = self.req('GET', '/api/look?project=lk')[1]; self.assertEqual([c['text'] for c in r['commits']], ['second', 'first']); self.assertEqual(r['todo'], ['pay', 'ship']); self.assertEqual(r['docs'], ['CLAUDE.md', 'docs/BACKLOG.md']); self.assertLessEqual({'chief', 'mine'}, set(r['staff'])); self.assertNotIn('a@b.c', json.dumps(r)); self.assertFalse(os.path.exists(T + '/GPG'))
+        self.assertEqual(self.req('GET', '/api/doc?project=lk&name=CLAUDE.md')[1]['text'], 'hello')
+        for bad in ('ACESSOS.md', 'README.md', '../lk/CLAUDE.md', 'docs/../ACESSOS.md', '.git/config', '', 'PLANO-senhas.md'): self.assertEqual(self.req('GET', '/api/doc?project=lk&name=' + bad)[0], 404, bad)
+        self.post('/api/floor', rooms=s.floor(s.load_board()) + ['lk']); p = next(x for x in s.office()['projects'] if x['name'] == 'lk'); self.assertEqual((p['now'], p['parkingTotal'], p['ready']), (['second', 'first'], 2, False)); self.assertIn('chief', p['staff'])
 
     def test_same_header_everywhere(self):
         for p in ('office.html', 'index.html', 'wiki.html'): t = get(s.ROOT + '/' + p); self.assertEqual(t.count('<header'), 1, p); self.assertIn('<header class="top"></header>', t); self.assertLess(t.index("import '/top.js'"), t.index("await start("))

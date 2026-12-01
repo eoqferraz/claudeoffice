@@ -5,8 +5,15 @@ const i18n = (e, k, at = '') => { e.setAttribute('data-i18n' + at, k); return e;
 const nav = i18n(el('nav'), 'pages', '-aria-label');
 for (const [href, k] of TABS) nav.append(i18n(el('a', { href }), k));
 const go = (id, k, hash) => i18n(el('button', { id, type: 'button', onclick: () => location.href = '/' + hash }), k);   // the office page replaces these clicks with its own
-const set = go('bSet', 'settings', '#settings'); set.className = 'end';
+const set = go('bSet', 'settings', '#settings'); 
 const down = el('span', { id: 'down' }); down.setAttribute('role', 'status');
-bar.append(el('h1', {}, el('a', { href: '/', textContent: 'claudeoffice' })), nav, el('span', { id: 'mach' }), down, set, go('bNew', 'new_project', '#new'));
+// theme: automatic follows the computer
+const pick = i18n(el('select', { id: 'theme', className: 'end' }), 'theme', '-aria-label'), dark = matchMedia('(prefers-color-scheme: dark)');
+for (const v of ['', 'light', 'dark']) pick.append(i18n(el('option', { value: v }), 'theme_' + (v || 'auto')));
+try { pick.value = localStorage.theme || ''; } catch {}
+const paint = () => { document.documentElement.dataset.theme = pick.value || (dark.matches ? 'dark' : 'light'); };
+pick.onchange = () => { try { pick.value ? localStorage.theme = pick.value : localStorage.removeItem('theme'); } catch {} paint(); };
+dark.onchange = paint; addEventListener('storage', e => { if (e.key === 'theme') { pick.value = e.newValue || ''; paint(); } });
+bar.append(el('h1', {}, el('a', { href: '/', textContent: 'claudeoffice' })), nav, el('span', { id: 'mach' }), down, pick, set, go('bNew', 'new_project', '#new'));
 const here = () => { const p = location.pathname + (location.pathname === '/terminals' && location.hash === '#kanban' ? '#kanban' : ''); for (const a of nav.children) a.getAttribute('href') === p ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); };
 here(); addEventListener('hashchange', here);

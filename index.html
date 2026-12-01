@@ -4,68 +4,71 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>claudeoffice</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🤖</text></svg>">
+<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
 <link rel="stylesheet" href="/top.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+  :root { --bg:#f3f7f6; --fg:#262a52; --btn:#dfeaea; --pan:#fbfdfc; --col:#e6f0ee; --card:#fff; --line:#cfdcda; --line2:#9fb0ae; --mut:#566070; --good:#1f6b3c; --bad:#b53c32; --warn:#8a4b12; --code:#1f5fa0; --ok:#1d7f4a; --blue:#1f5fa0; color-scheme: light; }
+  [data-theme=dark] { --bg:#111; --fg:#ddd; --btn:#333; --pan:#222; --col:#1a1a1a; --card:#262626; --line:#2a2a2a; --line2:#555; --mut:#9a9a9a; --good:#8c8; --bad:#f77; --warn:#da8; --code:#9ad; color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
   body { display: flex; flex-direction: column; }
   #nav { display: flex; gap: 6px; padding: 6px; align-items: center; }
-  #nav button { background: #333; color: #ddd; border: 0; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
-  #nav button.on { background: #2a6; color: #fff; }
+  #nav button { background: var(--btn); color: var(--fg); border: 0; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+  #nav button.on { background: var(--ok); color: #fff; }
   #grid { flex: 1; display: grid; gap: 4px; padding: 0 4px 4px; min-height: 0; }
   .cell { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  .cell input { background: #222; color: #ddd; border: 0; padding: 4px 6px; }
+  .cell input { background: var(--pan); color: var(--fg); border: 0; padding: 4px 6px; }
   .cell iframe { flex: 1; border: 0; background: #000; min-height: 0; }
   /* kanban */
   #kb { flex: 1; display: none; gap: 8px; padding: 0 8px 8px; min-height: 0; overflow-x: auto; }
   [hidden] { display: none !important; }
   body.kanban #grid { display: none; }  body.kanban #kb { display: flex; }
-  .col { flex: 1 0 240px; display: flex; flex-direction: column; background: #1a1a1a; border-radius: 6px; min-width: 240px; max-width: 420px; }
-  .col h3 { margin: 0; padding: 8px 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #aaa; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #2a2a2a; }
-  .col h3 .n { background: #333; border-radius: 10px; padding: 0 7px; font-size: 11px; }
-  .col h3 button { margin-left: auto; background: #2a6; color: #fff; border: 0; border-radius: 4px; cursor: pointer; padding: 2px 8px; }
+  .col { flex: 1 0 240px; display: flex; flex-direction: column; background: var(--col); border-radius: 6px; min-width: 240px; max-width: 420px; }
+  .col h3 { margin: 0; padding: 8px 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
+  .col h3 .n { background: var(--btn); border-radius: 10px; padding: 0 7px; font-size: 11px; }
+  .col h3 button { margin-left: auto; background: var(--ok); color: #fff; border: 0; border-radius: 4px; cursor: pointer; padding: 2px 8px; }
   .cards { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
-  .cards.over { outline: 2px dashed #2a6; outline-offset: -4px; }
-  .card { background: #262626; border-left: 4px solid #555; border-radius: 4px; padding: 7px 8px; cursor: grab; font-size: 13px; line-height: 1.35; }
+  .cards.over { outline: 2px dashed var(--ok); outline-offset: -4px; }
+  .card { background: var(--card); border-left: 4px solid var(--line2); border-radius: 4px; padding: 7px 8px; cursor: grab; font-size: 13px; line-height: 1.35; }
   .card:active { cursor: grabbing; }
   .card .t { white-space: pre-wrap; }
-  .card .m { display: flex; gap: 6px; align-items: center; margin-top: 5px; font-size: 11px; color: #999; }
-  .card .tag { background: #333; border-radius: 3px; padding: 0 5px; color: #ccc; }
+  .card .m { display: flex; gap: 6px; align-items: center; margin-top: 5px; font-size: 11px; color: var(--mut); }
+  .card .tag { background: var(--btn); border-radius: 3px; padding: 0 5px; color: var(--fg); }
   .card .tag.wait { background: #5a3e12; color: #f1c27a; }
   /* project filter (only with the kanban open) */
   #kFilt { display: none; position: relative; margin-left: 8px; font-size: 13px; }
   body.kanban #kFilt { display: block; }
-  #kFilt summary { list-style: none; cursor: pointer; background: #333; color: #ddd; padding: 6px 12px; border-radius: 4px; user-select: none; }
+  #kFilt summary { list-style: none; cursor: pointer; background: var(--btn); color: var(--fg); padding: 6px 12px; border-radius: 4px; user-select: none; }
   #kFilt summary::-webkit-details-marker { display: none; }
-  #kFilt[open] summary { background: #2a6; color: #fff; }
-  #kFilt .menu { position: absolute; right: 0; top: 110%; z-index: 20; background: #1e1e1e; border: 1px solid #333; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 2px; min-width: 170px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  #kFilt[open] summary { background: var(--ok); color: #fff; }
+  #kFilt .menu { position: absolute; right: 0; top: 110%; z-index: 20; background: var(--pan); border: 1px solid var(--btn); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 2px; min-width: 170px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
   #kFilt label { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
-  #kFilt label:hover { background: #2a2a2a; }
-  #kFilt label .n { margin-left: auto; color: #888; font-size: 11px; }
-  #kFilt .acts { display: flex; gap: 6px; padding: 4px 6px 2px; border-top: 1px solid #333; margin-top: 4px; }
-  #kFilt .acts button { flex: 1; background: #333; color: #ddd; border: 0; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 12px; }
-  .card .m button { margin-left: auto; background: none; border: 0; color: #777; cursor: pointer; font-size: 12px; }
-  .card .m button:hover { color: #f77; }
-  .card .d { color: #8c8; font-size: 11px; margin-top: 3px; }
+  #kFilt label:hover { background: var(--line); }
+  #kFilt label .n { margin-left: auto; color: var(--mut); font-size: 11px; }
+  #kFilt .acts { display: flex; gap: 6px; padding: 4px 6px 2px; border-top: 1px solid var(--btn); margin-top: 4px; }
+  #kFilt .acts button { flex: 1; background: var(--btn); color: var(--fg); border: 0; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 12px; }
+  .card .m button { margin-left: auto; background: none; border: 0; color: var(--mut); cursor: pointer; font-size: 12px; }
+  .card .m button:hover { color: var(--bad); }
+  .card .d { color: var(--good); font-size: 11px; margin-top: 3px; }
   .card.opt { border-style: double; border-left-width: 6px; }
-  #kdlg { background: #222; color: #ddd; border: 1px solid #444; border-radius: 6px; width: min(560px, 92vw); }
+  #kdlg { background: var(--pan); color: var(--fg); border: 1px solid var(--line2); border-radius: 6px; width: min(560px, 92vw); }
   #kdlg form { display: flex; flex-direction: column; gap: 8px; }
-  #kdlg input, #kdlg textarea, #kdlg select { background: #1a1a1a; color: #ddd; border: 1px solid #333; padding: 6px; border-radius: 4px; font: inherit; }
+  #kdlg input, #kdlg textarea, #kdlg select { background: var(--col); color: var(--fg); border: 1px solid var(--btn); padding: 6px; border-radius: 4px; font: inherit; }
   #kdlg .opts { display: flex; flex-direction: column; gap: 6px; }
-  #kdlg .opts button { text-align: left; background: #2a6; color: #fff; border: 0; border-radius: 4px; padding: 10px 12px; cursor: pointer; font-size: 14px; }
-  #kdlg .opts button:hover { background: #3b7; }
+  #kdlg .opts button { text-align: left; background: var(--ok); color: #fff; border: 0; border-radius: 4px; padding: 10px 12px; cursor: pointer; font-size: 14px; }
+  #kdlg .opts button:hover { background: var(--ok); }
   #kdlg .row { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
-  #kdlg .row button { background: #333; color: #ddd; border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
-  #kdlg .row button.pri { background: #2a6; color: #fff; }  #kdlg .row button.del { color: #f77; }
-  #kdlg small { color: #888; }
+  #kdlg .row button { background: var(--btn); color: var(--fg); border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  #kdlg .row button.pri { background: var(--ok); color: #fff; }  #kdlg .row button.del { color: var(--bad); }
+  #kdlg small { color: var(--mut); }
   #kHist { display: flex; flex-direction: column; gap: 4px; }
   #kHist .msg { max-width: 88%; padding: 6px 9px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; line-height: 1.35; }
-  #kHist .msg.director { align-self: flex-end; margin-left: auto; background: #1f5fa0; color: #fff; border-bottom-right-radius: 3px; }
-  #kHist .msg.pl { align-self: flex-start; margin-right: auto; background: #3a3a3a; color: #ddd; border-bottom-left-radius: 3px; }
+  #kHist .msg.director { align-self: flex-end; margin-left: auto; background: var(--blue); color: #fff; border-bottom-right-radius: 3px; }
+  #kHist .msg.pl { align-self: flex-start; margin-right: auto; background: var(--btn); color: var(--fg); border-bottom-left-radius: 3px; }
   #kHist .msg small { display: block; color: #bcd; font-size: 10px; margin-top: 3px; text-align: right; opacity: .8; }
-  #kHist .msg.pl small { color: #999; }
+  #kHist .msg.pl small { color: var(--mut); }
 </style>
 <header class="top"></header>
-<div id="tools" style="display:flex;align-items:center"><nav id="nav"></nav><span style="margin-left:auto"></span><details id="kFilt"><summary data-i18n="projects"></summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" data-i18n="plus_terminal" data-i18n-title="plain_terminal" style="margin-left:6px;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:#2a6;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer" data-i18n="plus_new"></button></div>
+<div id="tools" style="display:flex;align-items:center"><nav id="nav"></nav><span style="margin-left:auto"></span><details id="kFilt" style="margin:6px"><summary data-i18n="projects"></summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" data-i18n="plus_terminal" data-i18n-title="plain_terminal" style="margin-left:6px;background:var(--btn);color:var(--fg);border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:var(--ok);color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer" data-i18n="plus_new"></button></div>
 <div id="grid"></div>
 <div id="kb"></div>
 <datalist id="sess"></datalist>
@@ -74,7 +77,7 @@
   <form id="kfrm" method="dialog">
     <b id="kTitle"></b>
     <div id="kOpts" class="opts"></div>
-    <div id="kDec" style="color:#8c8"></div>
+    <div id="kDec" style="color:var(--good)"></div>
     <textarea id="kText" rows="3" data-i18n-placeholder="card_text" required oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
     <select id="kProj"></select>
     <input id="kWait" data-i18n-placeholder="card_wait">
@@ -82,17 +85,17 @@
     <textarea id="kOptsTxt" rows="3" data-i18n-placeholder="card_opts"></textarea>
     <small data-i18n="card_opts_hint"></small>
     <div id="kHist"></div>
-    <div style="display:flex;gap:6px"><input id="kInst" data-i18n-placeholder="card_inst" style="flex:1"><button type="button" id="kInstBtn" style="background:#28c;color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer" data-i18n="send"></button></div>
+    <div style="display:flex;gap:6px"><input id="kInst" data-i18n-placeholder="card_inst" style="flex:1"><button type="button" id="kInstBtn" style="background:var(--blue);color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer" data-i18n="send"></button></div>
     <div class="row"><button type="button" class="del" id="kDel" data-i18n="delete"></button><button type="button" id="kClose" data-i18n="close"></button><button class="pri" data-i18n="save"></button></div>
   </form>
 </dialog>
-<dialog id="dlg" style="background:#222;color:#ddd;border:1px solid #444;border-radius:6px;min-width:min(420px,90vw)">
+<dialog id="dlg" style="background:var(--pan);color:var(--fg);border:1px solid var(--line2);border-radius:6px;min-width:min(420px,90vw)">
   <form id="frm" method="dialog" style="display:flex;flex-direction:column;gap:8px">
     <b data-i18n="new_session"></b>
     <input id="fName" data-i18n-placeholder="name_ph" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}">
     <input id="fDir" list="dirs" data-i18n-placeholder="dir_ph">
     <textarea id="fCmd" rows="4" data-i18n-placeholder="cmd_ph"></textarea>
-    <span id="err" style="color:#f77"></span>
+    <span id="err" style="color:var(--bad)"></span>
     <div style="display:flex;gap:6px;justify-content:flex-end">
       <button type="button" id="dClose" data-i18n="cancel"></button><button data-i18n="create"></button>
     </div>
@@ -134,7 +137,7 @@ function render() {
     const bar = document.createElement('div'); bar.style.display = 'flex';
     const mk = (txt, title, fn) => {
       const b = document.createElement('button'); b.textContent = txt; b.title = title;
-      b.style.cssText = 'background:#333;color:#ddd;border:0;cursor:pointer;padding:0 8px';
+      b.style.cssText = 'background:var(--btn);color:var(--fg);border:0;cursor:pointer;padding:0 8px';
       b.onclick = fn; return b;
     };
     inp.style.flex = 1;
@@ -231,7 +234,7 @@ function renderKb() {
     cards.forEach(c => {
       const k = document.createElement('div'); k.className = 'card'; k.style.borderColor = cor(projOf(c)); k.draggable = true; k.dataset.id = c.id;
       if (c.opts && c.opts.length && !c.decision) k.classList.add('opt');
-      k.innerHTML = `<div class="t"><b style="color:#9ad">${esc(c.code || '')}</b> ${esc(c.text)}</div>${c.instructions && c.instructions.length ? `<div class="d" style="color:#da8">✎ ${esc(c.instructions[c.instructions.length - 1].text).slice(0, 80)}</div>` : ''}${c.decision ? `<div class="d">✔ ${esc(c.decision.opt)} (${esc(c.decision.at)})</div>` : c.opts && c.opts.length ? `<div class="d">${esc(t('to_decide', c.opts.length))}</div>` : ''}<div class="m"><span class="tag">${esc(c.proj || 'general')}</span>${c.waiting ? `<span class="tag wait">⏳ ${esc(c.waiting)}</span>` : ''}<span>${c.done ? esc(t('done_on', c.done)) : esc(c.at || '')}</span><button title="${t('delete')}">✕</button></div>`;
+      k.innerHTML = `<div class="t"><b style="color:var(--code)">${esc(c.code || '')}</b> ${esc(c.text)}</div>${c.instructions && c.instructions.length ? `<div class="d" style="color:var(--warn)">✎ ${esc(c.instructions[c.instructions.length - 1].text).slice(0, 80)}</div>` : ''}${c.decision ? `<div class="d">✔ ${esc(c.decision.opt)} (${esc(c.decision.at)})</div>` : c.opts && c.opts.length ? `<div class="d">${esc(t('to_decide', c.opts.length))}</div>` : ''}<div class="m"><span class="tag">${esc(c.proj || 'general')}</span>${c.waiting ? `<span class="tag wait">⏳ ${esc(c.waiting)}</span>` : ''}<span>${c.done ? esc(t('done_on', c.done)) : esc(c.at || '')}</span><button title="${t('delete')}">✕</button></div>`;
       k.ondragstart = e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; };
       k.onclick = e => { if (e.target.tagName !== 'BUTTON') openCard(c); };
       k.querySelector('button').onclick = () => { if (confirm(t('card_delete_confirm'))) { board.cards = board.cards.filter(x => x !== c); saveBoard(); renderKb(); } };

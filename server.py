@@ -674,6 +674,72 @@ def save_wall(d):
     return 200, {'rev': get_wall(d['project'])['rev']}
 
 
+# ---------- a project the office did not set up: shown from what is already there, read only, without running anything of it ----------
+DOCS = re.compile(r'(CLAUDE|README|AGENTS|PLANO?|BACKLOG|ROADMAP|TODO|HISTOR|CHANGELOG)[\w .-]{0,60}\.(md|txt)', re.I)
+HUSH = re.compile(r'acess|access|senha|passw|credenc|secret|segred|token|chave|\bkey', re.I)   # never listed
+
+
+def staff(room):
+    """Names of the owner's own agents (all projects) and of the project's. Only file names."""
+    names = set()
+    for d in (os.path.join(CLAUDE_DIR, 'agents'), os.path.join(folder(room), '.claude', 'agents')):
+        try: names |= {n[:-3] for n in os.listdir(d) if n.endswith('.md') and NAME.fullmatch(n[:-3])}
+        except OSError: pass
+    return sorted({'chief' if n in ('chefe', 'jefe') else n for n in names})[:40]
+
+
+def base_of(room, own):
+    """Folder the owner's session works in: the project or one inside it."""
+    for s in own:
+        rel = os.path.relpath(os.path.realpath(s['cwd']), os.path.realpath(folder(room)))
+        if not rel.startswith('..'): return [] if rel == '.' else rel.split(os.sep)
+    return []
+
+
+def commits(room, parts, n=8):
+    """Last commits, from git's own log file: git is not run, a cloned project could make it execute things."""
+    try:
+        with os.fdopen(os.open(os.path.join(inside(room, *parts, '.git', 'logs'), 'HEAD'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode): return []
+            f.seek(max(0, st.st_size - 32768)); raw = f.read(32768).decode('utf-8', 'replace')
+    except (Err, OSError): return []
+    out = []
+    for l in reversed(raw.splitlines()):
+        m = re.search(r'> (\d{9,11}) [+-]\d{4}\t(?:commit|merge)[^:]*: (.+)$', l)
+        if m and len(out) < n: out.append({'at': time.strftime('%Y-%m-%d', time.localtime(int(m[1]))), 'text': m[2][:200]})
+    return out
+
+
+def docs(room, parts):
+    out = []
+    for sub in ([], ['docs']):
+        try: d = inside(room, *parts, *sub); out += ['/'.join([*sub, n]) for n in sorted(os.listdir(d)) if DOCS.fullmatch(n) and not HUSH.search(n) and os.path.isfile(os.path.join(d, n)) and not os.path.islink(os.path.join(d, n))]
+        except (Err, OSError): continue
+    return out[:24]
+
+
+def todo(room, parts):
+    for n in docs(room, parts):
+        if re.match(r'(docs/)?(BACKLOG|TODO|ROADMAP|PLANO?)', n, re.I):
+            try: t = read_doc(os.path.join(inside(room, *parts, *n.split('/')[:-1]), n.split('/')[-1])) or ''
+            except (Err, OSError): continue
+            l = re.findall(r'^\s*[-*] \[ \] (.+)$', t, re.M)
+            if l: return [x.strip()[:200] for x in l[:50]]
+    return []
+
+
+def look(room):
+    p = base_of(room, own_sessions(room))
+    return {'commits': commits(room, p), 'todo': todo(room, p), 'docs': docs(room, p), 'staff': staff(room)}
+
+
+def doc(room, name):
+    p = base_of(room, own_sessions(room))
+    if name not in docs(room, p): raise Err(404, 'not_found')
+    return {'text': read_doc(os.path.join(inside(room, *p, *name.split('/')[:-1]), name.split('/')[-1])) or ''}
+
+
 def branch(proj):
     try: t = read_doc(os.path.join(inside(proj, '.git'), 'HEAD')) or ''
     except (Err, OSError): return None
@@ -808,10 +874,13 @@ def office():
         s = next((x for x in sessions_of(n, ss) if DEMO or x['tmux'] == n and x['pid'] in ob), None); own = own_sessions(n, ss, ob)
         try: d = inside(n, '.claude', 'agents'); est = {a['id']: agent_state(d, a['id']) for a in ag}
         except Err: est = {}
-        try: w = get_wall(n)
-        except Err: w = {'now': [], 'parking': []}
+        raw = not room_ready(n)
+        try:
+            at = base_of(n, own) if raw else None
+            w = {'now': [c['text'] for c in commits(n, at, 3)], 'parking': todo(n, at)} if raw else get_wall(n)
+        except (Err, OSError): w = {'now': [], 'parking': []}
         out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in op else None,
-                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own)} if own else {'tmux': None, 'telegram': True} if DEMO and n == 'shop' else None, 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
@@ -1921,7 +1990,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),

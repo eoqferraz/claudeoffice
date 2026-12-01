@@ -3,5 +3,6 @@
 .top h1 { font-size: 22px; margin: 0; } .top a { color: #fff; } .top h1 a { text-decoration: none; }
 .top nav { display: flex; gap: 4px; flex-wrap: wrap; } .top nav a { padding: 6px 12px; border-radius: 4px; text-decoration: none; } .top nav a:hover { background: #ffffff22; } .top nav a[aria-current] { background: #fff; color: #24574a; font-weight: 700; }
 .top .end { margin-left: auto; } .top button { font: inherit; font-weight: 600; border: 0; border-radius: 4px; padding: 8px 14px; background: #e8ab2e; color: #262a52; cursor: pointer; } .top button:disabled { opacity: .5; }
+.top select { font: inherit; padding: 7px 8px; border: 0; border-radius: 4px; background: #1b4438; color: #fff; }
 .top :focus-visible { outline: 3px solid #e8ab2e; outline-offset: 2px; }
-@media (max-width: 800px) { .top { padding: 8px 12px; gap: 6px 10px; } .top nav { order: 3; width: 100%; } .top nav a { min-height: 44px; display: flex; align-items: center; padding: 6px 10px; } .top button { min-height: 44px; } }
+@media (max-width: 800px) { .top { padding: 8px 12px; gap: 6px 10px; } .top nav { order: 3; width: 100%; } .top nav a { min-height: 44px; display: flex; align-items: center; padding: 6px 10px; } .top button, .top select { min-height: 44px; } }
