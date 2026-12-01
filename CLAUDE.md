@@ -5,9 +5,9 @@ Página web local para criar projetos, montar a equipe de agentes de cada um e a
 ## Se o usuário pedir para instalar ou subir
 1. Confira `python3`, `tmux`, `ttyd` e `claude`. Faltou algum? Diga o comando do sistema dele e peça antes de instalar.
 2. Pergunte onde ficam os projetos (padrão `~/Projetos`); se for outro lugar, use `ESCRITORIO_PROJETOS`.
-3. Porta 8080 ou 7681 ocupada (`ss -ltn`): escolha outra com `ESCRITORIO_PORTA` e `ESCRITORIO_TTYD`. Nunca mate o processo que a ocupa.
+3. Porta 8080 ocupada (`ss -ltn`): escolha outra com `ESCRITORIO_PORTA`. O que for permanente vai em `~/.escritorio/ambiente`. Nunca mate o processo que a ocupa.
 4. Rode `./start.sh` e entregue o endereço com `?token=`. Quem tem esse endereço controla a máquina: não publique nem registre em arquivo.
-5. Nunca exponha as portas na internet. Acesso remoto: `ssh -L` nas duas portas ou `ESCRITORIO_TAILSCALE=1`.
+5. Nunca exponha as portas na internet. Acesso remoto: `ssh -L` na mesma porta ou `ESCRITORIO_TAILSCALE=1`.
 
 ## Como é feito
 | Arquivo | Papel |

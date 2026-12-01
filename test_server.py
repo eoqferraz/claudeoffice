@@ -1,5 +1,5 @@
 """python3 -m unittest -v   (não toca em sessões nem projetos reais: pastas temporárias e tmux próprio)"""
-import http.client, json, os, subprocess, sys, tempfile, threading, time, unittest
+import http.client, socket, json, os, subprocess, sys, tempfile, threading, time, unittest
 T = tempfile.mkdtemp(prefix='escritorio-teste-')
 os.environ.update(ESCRITORIO_DADOS=T + '/dados', ESCRITORIO_PROJETOS=T + '/proj', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T)
 os.environ.pop('TMUX', None)
@@ -16,7 +16,7 @@ class Teste(unittest.TestCase):
     def req(self, m, p, d=None, cookie=True, **h):
         k = http.client.HTTPConnection('127.0.0.1', self.porta, timeout=10)
         H = {'Host': self.host}
-        if cookie: H['Cookie'] = 'escritorio=' + self.srv.token
+        if cookie: H['Cookie'] = 'escritorio=' + self.srv.cookie
         if m == 'POST': H.update({'Origin': 'http://' + self.host, 'Content-Type': 'application/json'})
         H.update({a.replace('_', '-'): b for a, b in h.items()})
         k.request(m, p, json.dumps(d) if d is not None else None, {a: b for a, b in H.items() if b is not None})
@@ -47,7 +47,7 @@ class Teste(unittest.TestCase):
             self.assertEqual(self.req('GET', p)[0], 404, p)
 
     def test_projeto_e_agentes(self):
-        for n in ('..', '.', 'a/b', 'a.b', 'a:b', '-x', '', 'x' * 41, 'plantao', 'a\n', None, 3):
+        for n in ('..', '.', 'a/b', 'a.b', 'a:b', '-x', '', 'x' * 41, 'a\n', None, 3):
             self.assertIn(self.req('POST', '/api/project', {'name': n})[0], (400, 409), n)
         self.assertEqual(self.req('POST', '/api/project', {'name': 'zzz', 'agentes': ['../x']})[0], 400)
         self.assertFalse(os.path.exists(s.PROJECTS + '/zzz'))
@@ -72,6 +72,7 @@ class Teste(unittest.TestCase):
 
     def test_cartoes(self):
         ps = [subprocess.Popen([sys.executable, 'server.py', '--cartao', 'p9', f'q{i}', 'A', 'B'], stdout=subprocess.PIPE, text=True) for i in range(8)]
+        os.makedirs(s.PROJECTS + '/p9', exist_ok=True)
         cod = [p.communicate()[0].strip() for p in ps]; self.assertEqual(len(set(cod)), 8)
         b = self.req('GET', '/api/kanban')[1]; c = next(x for x in b['cards'] if x['code'] == cod[0])
         self.assertEqual(self.req('POST', '/api/decide', {'id': c['id'], 'opt': 'C'})[0], 400)
@@ -88,12 +89,38 @@ class Teste(unittest.TestCase):
         s.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'alvo', '-x', '200', 'exec cat')
         pane, pid, jan = s.tmux('display', '-p', '-t', 'alvo', '#{pane_id} #{pane_pid} #{window_id}').stdout.split()
         os.makedirs(s.CLAUDE_DIR + '/sessions', exist_ok=True)
+        os.makedirs(s.PROJECTS + '/alvo', exist_ok=True)
         def grava(p, **k):
-            with open(f'{s.CLAUDE_DIR}/sessions/{pid}.json', 'w') as f: json.dump({'pid': int(p), 'cwd': '/', 'status': 'idle', 'tmux': f'alvo:{jan}.{pane}', **k}, f)
+            with open(f'{s.CLAUDE_DIR}/sessions/{pid}.json', 'w') as f: json.dump({'pid': int(p), 'cwd': s.PROJECTS + '/alvo', 'status': 'idle', 'tmux': f'alvo:{jan}.{pane}', **k}, f)
         self.assertFalse(s.digitar('alvo', 'x'))   # sem arquivo de sessão (diálogo de confiança)
         for st in ('busy', 'waiting', 'shell', None): grava(pid, status=st); self.assertFalse(s.digitar('alvo', 'x'), st)
         grava(os.getpid()); self.assertFalse(s.digitar('alvo', 'x'))   # pid do painel não é o do Claude
+        grava(pid, cwd='/'); self.assertFalse(s.digitar('alvo', 'x'))   # nome igual, pasta de outro lugar
         grava(pid); self.assertFalse(s.digitar('outra', 'x')); self.assertTrue(s.digitar('alvo', "oi $(id) `id` ; -x"))
         time.sleep(.3); self.assertIn("oi $(id) `id` ; -x", s.tmux('capture-pane', '-p', '-t', 'alvo').stdout)
+
+    def test_fila(self):
+        orig, plant, feitos = s.digitar, s.PLANTAO, []
+        def falso(d, m): feitos.append((d, m)); return d != 'ocupado'
+        def por(*a):
+            with s.quadro(rev=False) as b: b['avisos'] = [{'proj': p, 'msg': m} for p, m in a]
+        try:
+            s.digitar = falso
+            por(('a', '1'), ('a', '2'), ('ocupado', '3'), ('b', '4')); rev = s.load_board().get('rev'); s.entregar()
+            self.assertEqual(feitos, [('a', '1'), ('ocupado', '3'), ('b', '4')])   # um por destino a cada volta
+            self.assertEqual([x['msg'] for x in s.load_board()['avisos']], ['2', '3']); self.assertEqual(s.load_board().get('rev'), rev)
+            s.PLANTAO = 'chefia'; feitos.clear(); por(('a', '1')); s.entregar(); self.assertEqual(feitos, [('chefia', '1')])
+            por(('x', '1')); self.assertEqual(self.req('POST', '/api/descartar', {})[0], 200); self.assertEqual(s.load_board()['avisos'], [])
+        finally: s.digitar, s.PLANTAO = orig, plant; por()
+
+    def test_terminal_repassado(self):
+        self.assertEqual(self.req('GET', '/tty/')[0], 503)
+        u = socket.socket(socket.AF_UNIX); u.bind(s.TTYD); u.listen(); rec = []
+        def eco():
+            c, _ = u.accept(); rec.append(c.recv(9999)); c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\noi'); c.close()
+        threading.Thread(target=eco, daemon=True).start()
+        self.assertEqual(self.req('GET', '/tty/', cookie=False)[0], 401)
+        for o in (None, 'http://mal.example'): self.assertEqual(self.req('GET', '/tty/ws', Upgrade='websocket', Origin=o)[0], 403)
+        self.assertEqual(self.req('GET', '/tty/?arg=x'), (200, b'oi')); self.assertNotIn(b'escritorio=', rec[0]); u.close()
 
 if __name__ == '__main__': unittest.main()

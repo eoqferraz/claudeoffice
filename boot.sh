@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pós-reboot (cron @reboot): recria as sessões tmux do último save do resurrect já com o claude dentro, e sobe a interface web.
+# Pós-reboot (cron @reboot): recria as sessões tmux do último save do resurrect com o comando que cada painel rodava, e sobe a interface web.
 # O continuum-restore fica off no ~/.tmux.conf: ele só restaura shells vazios e duplicaria as sessões. Requer tmux-resurrect.
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:$PATH"
 cd "$(dirname "$0")" || exit 1

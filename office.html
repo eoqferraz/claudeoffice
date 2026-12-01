@@ -14,13 +14,15 @@
   header a { color: #fff; } header .fim { margin-left: auto; }
   #maq.alerta { background: var(--mostarda); color: var(--carbono); padding: 2px 10px; border-radius: 3px; }
   button { font: inherit; border: 0; border-radius: 4px; padding: 8px 14px; background: var(--azulejo); color: #fff; cursor: pointer; }
-  button.leve { background: #dfeaea; color: var(--carbono); } button:disabled { opacity: .5; }
+  button.leve { background: #dfeaea; color: var(--carbono); } button[aria-pressed=true] { background: var(--mostarda); } button:disabled { opacity: .5; }
   header button { background: var(--mostarda); color: var(--carbono); font-weight: 600; }
   :focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2px; }
   #cena { width: 100%; height: 100%; min-height: 0; display: block; }
-  main { min-height: 0; min-width: 0; position: relative; }
-  #vazio { position: absolute; inset: 0; display: none; place-content: center; text-align: center; padding: 20px; }
-  .sala { cursor: pointer; outline: none; } .sala:hover .piso, .sala:focus-visible .piso { stroke: var(--mostarda); stroke-width: 5; }
+  main { min-height: 0; min-width: 0; position: relative; overflow: auto; }
+  #falha { background: var(--tijolo); color: #fff; padding: 2px 10px; border-radius: 3px; } #falha:empty { display: none; }
+  .pe { position: sticky; bottom: -22px; background: var(--papel); padding: 10px 0; }
+  #vazio { position: absolute; inset: 0; display: none; place-content: start center; padding-top: 12vh; text-align: center; padding: 20px; }
+  .sala { cursor: pointer; outline: none; } .sala:focus-visible { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px var(--mostarda)); } .sala:hover .piso, .sala:focus-visible .piso { stroke: var(--mostarda); stroke-width: 5; }
   .gente { transition: transform 2.6s cubic-bezier(.45,.05,.4,1); }
   .digita { animation: d .45s ease-in-out infinite alternate; } @keyframes d { to { transform: translateY(-2px); } }
   aside { background: var(--papel); padding: 18px; overflow-y: auto; }
@@ -36,23 +38,24 @@
   .cracha { display: flex; gap: 9px; padding: 9px; background: #e6f0ee; border-top: 6px solid var(--c); cursor: pointer; font-size: 14px; line-height: 1.3; }
   .cracha:has(:checked) { background: #fbe7b6; } .cracha small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .linha { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; } .erro { color: var(--tijolo); min-height: 1.4em; }
-  @media (max-width: 800px) { body { grid-template: auto 46vh auto / 1fr; height: auto; } }
+  @media (max-width: 800px) { body { grid-template: auto auto 60vh / 1fr; height: auto; } aside { order: 1; max-height: 45vh; } main { order: 2; } }
   @media (prefers-reduced-motion: reduce) { .gente { transition: none; } .digita { animation: none; } }
 </style>
-<header><h1>Escritório</h1><span id="maq"></span><a href="/terminais">Terminais</a><a href="/terminais#kanban">Kanban</a><a href="/wiki.html">Wiki</a><button class="fim" id="bNovo">Novo projeto</button></header>
-<main><svg id="cena" xmlns="http://www.w3.org/2000/svg" aria-label="Planta do escritório"><g id="salas"></g><g id="fila"></g></svg>
-  <div id="vazio"><h2>O escritório está vazio</h2><p>Crie o primeiro projeto e escolha a equipe.</p></div></main>
-<aside><h2>Sua mesa</h2><p id="resumo" aria-live="polite"></p><div id="decisoes"></div><div id="plantao"></div></aside>
-<dialog id="dNovo"><form id="fNovo"><h2>Novo projeto</h2><label>Nome da pasta<input type="text" id="nome" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" autocomplete="off"></label>
-  <div class="linha" id="prontas"></div><div id="base"></div><p class="erro" id="eNovo" role="alert"></p>
-  <div class="linha"><button>Criar projeto</button><button type="button" class="leve" id="xNovo">Cancelar</button></div></form></dialog>
-<dialog id="dSala"><h2 id="sNome"></h2><p id="sStatus"></p><div class="linha"><button id="sAbrir"></button><button class="leve" id="xSala">Fechar</button></div>
+<header><h1>Escritório</h1><span id="maq"></span><span id="falha" role="status"></span><a href="/terminais">Terminais</a><a href="/terminais#kanban">Kanban</a><a href="/wiki.html">Wiki</a><button class="fim" id="bNovo" disabled>Novo projeto</button></header>
+<main><svg id="cena" role="group" xmlns="http://www.w3.org/2000/svg" aria-label="Planta do escritório"><g id="salas"></g><g id="fila"></g></svg>
+  <div id="vazio"><h2>O escritório está vazio</h2><p>Crie o primeiro projeto e escolha a equipe.</p><p><button id="bVazio">Novo projeto</button></p></div></main>
+<aside><h2>Sua mesa</h2><p id="resumo" aria-live="polite" tabindex="-1"></p><div id="decisoes"></div><div id="plantao"></div><p><small>Clique numa sala para abrir. Luz verde: trabalhando. Amarela: livre. Azul: comando rodando. Vermelha: pede você no terminal. Cinza: fechada.</small></p></aside>
+<dialog id="dNovo" aria-labelledby="tNovo"><form id="fNovo"><h2 id="tNovo">Novo projeto</h2><label>Nome da pasta<input type="text" id="nome" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" autocomplete="off" title="Letras, números, _ e -, até 40 caracteres"><small>Letras, números, _ e -, até 40 caracteres.</small></label>
+  <h3>Equipes prontas</h3>
+  <div class="linha" id="prontas"></div><div id="base"></div><div class="pe"><p class="erro" id="eNovo" role="alert"></p>
+  <div class="linha"><button id="cNovo">Criar projeto</button><button type="button" class="leve" id="xNovo">Cancelar</button></div></div></form></dialog>
+<dialog id="dSala" aria-labelledby="sNome"><h2 id="sNome"></h2><p id="sStatus"></p><div class="linha"><button id="sAbrir"></button><button class="leve" id="xSala">Fechar</button></div>
   <p class="erro" id="eSala" role="alert"></p><div id="sBase"></div></dialog>
 <script type="module">
 const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
 const el = (t, a = {}, ...f) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); e.append(...f); return e; };
 const h = (t, p = {}, ...f) => { const e = Object.assign(document.createElement(t), p); e.append(...f); return e; };
-const post = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json(); if (!r.ok) throw Error(j.error); return j; };
+const post = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(j.error || 'Não deu certo. Tente de novo.'); return j; };
 const matiz = s => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7), cor = s => `hsl(${matiz(s)} 48% 45%)`;
 const AREAS = { Planejar: ['architect', 'planner', 'story-writer', 'story-challenger'], Construir: ['tdd-guide', 'characterization-test-writer', 'legacy-mapper', 'refactor-cleaner'],
   Revisar: ['code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], Operar: ['chefe', 'doc-updater', 'commit-historian'] };
@@ -80,8 +83,8 @@ function sala(p, X, Y) {
   g.append(poli([[X, Y, 0], [X, Y + L, 0], [X, Y + L, 3], [X, Y, 3]], '#b9d1c8'), poli([[X, Y, 0], [X + L, Y, 0], [X + L, Y, 3], [X, Y, 3]], 'var(--reboco)'),
     poli([[X, Y, 0], [X + L, Y, 0], [X + L, Y, .8], [X, Y, .8]], 'var(--azulejo)'), poli([[X, Y, 0], [X, Y + L, 0], [X, Y + L, .8], [X, Y, .8]], '#215a82'),
     poli([[X + .6, Y, 1.1], [X + L - .6, Y, 1.1], [X + L - .6, Y, 2.7], [X + .6, Y, 2.7]], 'var(--lousa)'));
-  const [tx, ty] = P(X + 1, Y, 2.05), nome = el('text', { transform: `matrix(.866 .5 0 1 ${tx} ${ty})`, fill: '#fff', 'font-size': Math.min(18, 150 / p.name.length), 'font-weight': 700 }, p.name);
-  g.append(nome, el('text', { transform: `matrix(.866 .5 0 1 ${tx} ${ty + 15})`, fill: '#e8f3ee', 'font-size': 10.5 }, txt));
+  const [tx, ty] = P(X + 1, Y, 1.9), nome = el('text', { transform: `matrix(.866 .5 0 1 ${tx} ${ty})`, fill: '#fff', 'font-size': Math.min(18, 150 / p.name.length), 'font-weight': 700 }, p.name);
+  g.append(nome, el('text', { transform: `matrix(.866 .5 0 1 ${tx} ${ty + 15})`, fill: '#e8f3ee', 'font-size': 11.5 }, txt + (Object.keys(p.agentes).length > 6 ? ` (+${Object.keys(p.agentes).length - 6})` : '')));
   const ags = Object.keys(p.agentes).slice(0, 6), pos = [[1, 1], [3, 1], [5, 1], [1, 3.6], [3, 3.6], [5, 3.6]];
   ags.map((a, i) => [a, pos[i]]).sort((a, b) => a[1][0] + a[1][1] - b[1][0] - b[1][1]).forEach(([a, [dx, dy]], i) => {
     const [px, py] = P(X + dx + .55, Y + dy - .05), quem = pessoa(cor(a)); if (p.status === 'busy') { quem.setAttribute('class', 'digita'); quem.style.animationDelay = `${-i * .13}s`; }
@@ -103,10 +106,11 @@ function desenhar() {
   M.append(poli([[mesa[0] - 1, mesa[1], 0], [mesa[0] + 8, mesa[1], 0], [mesa[0] + 8, mesa[1] + 5, 0], [mesa[0] - 1, mesa[1] + 5, 0]], '#e4f0f0'));
   for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2) M.append(poli([[mesa[0] - 1 + i, mesa[1] + j], [mesa[0] + i, mesa[1] + j], [mesa[0] + i, mesa[1] + j + 1], [mesa[0] - 1 + i, mesa[1] + j + 1]], '#7fb0cc'));
   M.append(caixa(mesa[0], mesa[1] + 2.6, 0, 3.6, 1.5, 1, ['#7b4a2a', '#5c3519', '#4a2a13']), caixa(mesa[0] + .4, mesa[1] + 3, 1, 1, .7, .12 + .1 * E.decisoes.length, ['#fff', '#ddd', '#ccc']));
-  const [ex, ey] = P(mesa[0] + 3.5, mesa[1] + 6.2); M.append(el('text', { x: ex, y: ey + 8, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: 'var(--carbono)' }, 'Sua mesa'));
+  const [ex, ey] = P(mesa[0] + 3.5, mesa[1] + 6.2); M.append(el('text', { x: ex, y: ey + 8, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: 'var(--carbono)' }, 'Sua mesa' + (E.decisoes.length > 8 ? ` (+${E.decisoes.length - 8})` : '')));
   $('salas').append(M);
   const c = [[0, 0, 3.4], [tam, 0, 0], [0, my, 0], [mesa[0] + 8, mesa[1] + 5, 0], [mesa[0] - 1, mesa[1] + 5, 0]].map(q => P(...q)), xs = c.map(q => q[0]), ys = c.map(q => q[1]), m = 34;
   $('cena').setAttribute('viewBox', [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 2 * m].join(' '));
+  const vb = $('cena').viewBox.baseVal; $('cena').style.minWidth = n > 6 ? vb.width * .62 + 'px' : ''; $('cena').style.minHeight = n > 6 ? vb.height * .62 + 'px' : '';   // muitas salas: rola em vez de encolher o texto
   if (foco) document.querySelector(`[data-p="${CSS.escape(foco)}"]`)?.focus();
 }
 // quem precisa de você sai da sala e vai até a mesa com um papel
@@ -124,8 +128,10 @@ function painel() {
   const n = E.decisoes.length; $('resumo').textContent = n ? `${n} ${n > 1 ? 'decisões esperam' : 'decisão espera'} você.` : 'Ninguém precisa de você agora.';
   if (E.pendentes) $('resumo').textContent += ` ${E.pendentes} resposta(s) na fila até a sessão ficar livre.`;
   $('decisoes').replaceChildren(...E.decisoes.map(d => { const e = h('p', { className: 'erro' }); e.setAttribute('role', 'alert');
-    return h('div', { className: 'decisao' }, h('small', {}, `${d.proj}, ${d.code}`), h('b', {}, d.text), d.desc || '', h('div', { className: 'ops' }, ...d.opts.map(o => h('button', { textContent: o, onclick: async ev => { ev.target.disabled = true; try { await post('/api/decide', { id: d.id, opt: o }); await ver(); } catch (x) { e.textContent = x.message; ev.target.disabled = false; } } }))), e); }));
-  $('plantao').replaceChildren(E.plantao ? h('a', { href: `/terminais?sessao=${encodeURIComponent(E.plantao)}`, textContent: 'Falar com o plantão' }) : h('button', { className: 'leve', textContent: 'Abrir o plantão', onclick: () => abrirSessao(E.nomePlantao, $('resumo')) }));
+    return h('div', { className: 'decisao' }, h('small', {}, `${d.proj}, ${d.code}`), h('b', {}, d.text), d.desc || '', h('div', { className: 'ops' }, ...d.opts.map(o => h('button', { textContent: o, onclick: async ev => { ev.target.disabled = true; try { await post('/api/decide', { id: d.id, opt: o }); await ver(); $('resumo').focus(); } catch (x) { e.textContent = x.message; ev.target.disabled = false; } } }))), e); }));
+  $('plantao').replaceChildren(...(E.pendentes ? [h('p', {}, h('button', { className: 'leve', textContent: 'Descartar respostas na fila', onclick: async () => { if (confirm('As sessões não vão receber essas respostas. Descartar?')) { await post('/api/descartar', {}).catch(() => {}); ver(); } } }))] : []), !E.plantao ? '' : E.plantaoVivo ? h('a', { href: `/terminais?sessao=${encodeURIComponent(E.plantao)}`, textContent: 'Falar com o plantão' }) : h('button', { className: 'leve', textContent: 'Abrir o plantão', onclick: () => abrirSessao(E.plantao, $('resumo')) }));
+}
+function maq() {
   const m = E.maquina, cheio = m.livre && (m.livre < m.total * .2 || m.load > m.cpus * .55);
   $('maq').className = cheio ? 'alerta' : ''; $('maq').textContent = (m.livre ? `${(m.livre / 1024).toFixed(1)} de ${(m.total / 1024).toFixed(0)} GB livres, ` : '') + `carga ${m.load}` + (cheio ? ': espere antes de abrir mais um' : '') + (E.demo ? ' (demonstração)' : '');
 }
@@ -138,22 +144,24 @@ function crachas(marcados, mudar, travados = {}) {
     const c = h('label', { className: 'cracha', title: tem.get(a).desc }, i, h('span', {}, h('b', {}, a), h('small', {}, travados[a] === 'diferente' ? 'Editado neste projeto; não mexo nele.' : tem.get(a).desc))); c.style.setProperty('--c', cor(a)); return c;
   }))]);
 }
-$('bNovo').onclick = () => { $('eNovo').textContent = ''; $('base').replaceChildren(...crachas(PRONTAS['Fluxo completo'])); $('prontas').replaceChildren(...Object.entries(PRONTAS).map(([n, l]) => h('button', { type: 'button', className: 'leve', textContent: n, onclick: () => $('base').replaceChildren(...crachas(l)) }))); $('dNovo').showModal(); };
+$('bNovo').onclick = () => { $('eNovo').textContent = ''; $('base').replaceChildren(...crachas(PRONTAS['Fluxo completo'])); $('prontas').replaceChildren(...Object.entries(PRONTAS).map(([n, l]) => h('button', { type: 'button', className: 'leve', textContent: n, ariaPressed: n === 'Fluxo completo', onclick: e => { $('base').replaceChildren(...crachas(l)); for (const b of $('prontas').children) b.ariaPressed = b === e.target; } }))); $('dNovo').showModal(); };
+$('bVazio').onclick = () => $('bNovo').click();
 $('xNovo').onclick = () => $('dNovo').close(); $('xSala').onclick = () => $('dSala').close();
-$('fNovo').onsubmit = async e => { e.preventDefault(); try { await post('/api/project', { name: $('nome').value, agentes: [...$('base').querySelectorAll(':checked')].map(i => i.value) }); $('dNovo').close(); $('fNovo').reset(); await ver(); } catch (x) { $('eNovo').textContent = x.message; } };
+$('fNovo').onsubmit = async e => { e.preventDefault(); const ags = [...$('base').querySelectorAll(':checked')].map(i => i.value); if (!ags.length && !confirm('Criar sem nenhum agente?')) return; $('cNovo').disabled = true; try { await post('/api/project', { name: $('nome').value, agentes: ags }); $('dNovo').close(); $('fNovo').reset(); await ver(); } catch (x) { $('eNovo').textContent = x.message; } finally { $('cNovo').disabled = false; } };
 function abrirSala(n) {
   const p = E.projetos.find(x => x.name === n); if (!p) return;
   $('sNome').textContent = n; $('sStatus').textContent = st(p.status)[0] + (p.status && !p.tmux ? '. Esta sessão roda fora do tmux; só dá para acompanhar.' : ''); $('eSala').textContent = '';
   $('sAbrir').textContent = p.tmux ? 'Ver terminal' : 'Abrir sessão do Claude'; $('sAbrir').disabled = !!p.status && !p.tmux;
   $('sAbrir').onclick = () => p.tmux && !E.demo ? location.href = `/terminais?sessao=${encodeURIComponent(p.tmux)}` : abrirSessao(n, $('eSala'));
-  $('sBase').replaceChildren(h('h3', {}, 'Equipe (vale na próxima sessão)'), ...crachas(Object.keys(p.agentes), async (a, i) => { try { await post('/api/agent', { projeto: n, agente: a, acao: i.checked ? 'instalar' : 'remover' }); ver(); } catch (x) { $('eSala').textContent = x.message; i.checked = !i.checked; } }, p.agentes));
+  $('sBase').replaceChildren(h('h3', {}, 'Equipe (vale na próxima sessão)'), ...crachas(Object.keys(p.agentes), async (a, i) => { i.disabled = true; try { await post('/api/agent', { projeto: n, agente: a, acao: i.checked ? 'instalar' : 'remover' }); ver(); } catch (x) { $('eSala').textContent = x.message; i.checked = !i.checked; } finally { i.disabled = false; } }, p.agentes));
   $('dSala').showModal();
 }
 async function ver() {
-  try { const r = await fetch('/api/office'); if (!r.ok) throw 0; E = await r.json(); } catch { $('resumo').textContent = 'Sem contato com o servidor. Rode ./start.sh.'; return; }
+  try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('falha').textContent = x === 401 ? 'Sua entrada expirou. Abra de novo o endereço com ?token=.' : 'Sem contato com o servidor; a tela pode estar velha. Rode ./start.sh.'; return; }
+  $('falha').textContent = ''; $('bNovo').disabled = false; maq();
   const s = JSON.stringify([E.projetos, E.decisoes]); if (s !== assinatura) { assinatura = s; desenhar(); fila(); }
-  const p = JSON.stringify([E.decisoes, E.pendentes, E.plantao]); if (p !== painel.p) { painel.p = p; painel(); }
+  const p = JSON.stringify([E.decisoes, E.pendentes, E.plantao, E.plantaoVivo]); if (p !== painel.p) { painel.p = p; painel(); }
   $('vazio').style.display = E.projetos.length ? 'none' : 'grid';
 }
-await ver(); setInterval(() => document.hidden || ver(), 3000); setInterval(() => E && painel(), 30000);
+await ver(); setInterval(() => document.hidden || ver(), 3000);
 </script>

@@ -86,7 +86,7 @@
 <dialog id="dlg" style="background:#222;color:#ddd;border:1px solid #444;border-radius:6px;min-width:min(420px,90vw)">
   <form id="frm" method="dialog" style="display:flex;flex-direction:column;gap:8px">
     <b>Nova sessão tmux</b>
-    <input id="fName" placeholder="nome (ex: meuprojeto)" required pattern="[A-Za-z0-9_.\-]{1,40}">
+    <input id="fName" placeholder="nome (ex: meuprojeto)" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}">
     <input id="fDir" list="dirs" placeholder="pasta (ex: ~/DEVELOPMENT/app)">
     <textarea id="fCmd" rows="4" placeholder="comandos (um por linha, opcional)"></textarea>
     <span id="err" style="color:#f77"></span>
@@ -99,9 +99,10 @@
 // layout -> [colunas, linhas]; o número de células é cols*rows
 const LAYOUTS = { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
 const CFG = await fetch('/api/config').then(r => r.json());
-const TTYD = CFG.ttyd && `${location.protocol}//${location.hostname}:${CFG.porta}${CFG.ttyd}`;   // caminho secreto: só quem tem o token conhece
+const TTYD = CFG.ttyd;
 const load = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
-const save = (k, v) => { try { localStorage[k] = JSON.stringify(v); } catch {} };
+const alvo = new URLSearchParams(location.search).get('sessao');   // vindo do escritório: abre só essa sessão, sem mexer no layout salvo
+const save = (k, v) => { if (!alvo || k === 'kanban') try { localStorage[k] = JSON.stringify(v); } catch {} };
 
 let layout = load('layout', 2);
 let sessions = load('sessions', []);   // nome da sessão tmux por célula
@@ -121,7 +122,7 @@ function render() {
     inp.setAttribute('list', 'sess'); inp.placeholder = 'sessão tmux (Enter)';
     inp.value = sessions[i] || '';
     const fr = document.createElement('iframe');
-    const open = () => { fr.src = TTYD && inp.value ? `${TTYD}?arg=${encodeURIComponent(inp.value)}` : 'about:blank'; };
+    const open = () => { fr.src = TTYD && inp.value ? `${TTYD}?arg=${encodeURIComponent('=' + inp.value)}` : 'about:blank'; };
     inp.onchange = () => { sessions[i] = inp.value; save('sessions', sessions); open(); };
     open();
     const bar = document.createElement('div'); bar.style.display = 'flex';
@@ -289,8 +290,7 @@ kInstBtn.onclick = async () => {
 };
 kDel.onclick = () => { if (kCur && confirm('Apagar este cartão?')) { board.cards = board.cards.filter(x => x !== kCur); saveBoard(); renderKb(); kdlg.close(); } };
 kClose.onclick = () => kdlg.close(); dClose.onclick = () => dlg.close();
-const alvo = new URLSearchParams(location.search).get('sessao');   // vindo do escritório: abre só essa sessão
 if (alvo) { layout = 1; sessions = [alvo]; render(); }
 setKb(!alvo && (location.hash === '#kanban' || kbOn));
-setInterval(() => { if (kbOn && !document.hidden) loadBoard(); }, 30000);   // pega o que outro aparelho (ou o plantão) mudou
+setInterval(() => { if (kbOn && !document.hidden && !kdlg.open) loadBoard(); }, 30000);   // pega o que outro aparelho (ou o plantão) mudou
 </script>

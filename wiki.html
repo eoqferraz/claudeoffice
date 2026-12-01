@@ -74,7 +74,7 @@ function load(f){
   st.textContent='';
   for(const a of navEl.children) a.classList.toggle('on', a.dataset.f===f);
   location.hash = f;
-  fetch('/wiki/'+encodeURIComponent(f)).then(r=>r.text()).then(t=>{
+  fetch('/wiki/'+encodeURIComponent(f)).then(r=>{ if(!r.ok) throw 0; return r.text(); }).then(t=>{
     document.getElementById('doc').innerHTML = md(t);
     document.querySelectorAll('[data-wiki]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault(); load(a.dataset.wiki);}));
     document.getElementById('doc').scrollTop=0;
@@ -84,6 +84,7 @@ fetch('/api/wiki').then(r=>r.json()).then(fs=>{
   files = fs.sort((a,b)=> order(a)-order(b) || a.localeCompare(b));
   navEl.innerHTML='';
   for(const f of files){ const a=document.createElement('a'); a.textContent = f==='INDEX.md'?'🏠 Índice':label(f); a.href='#'+f; a.dataset.f=f; a.addEventListener('click',e=>{e.preventDefault(); load(f);}); navEl.appendChild(a); }
+  if(!files.length){ document.getElementById('doc').innerHTML='<p class="mut">Wiki vazia. Ponha arquivos .md em ~/.escritorio/wiki.</p>'; return; }
   const start = (location.hash||'').replace('#','');
   load(files.includes(start)?start : (files.includes('INDEX.md')?'INDEX.md':files[0]));
 }).catch(()=>{ document.getElementById('doc').innerHTML='<p class="mut">Wiki indisponível (server.py sem /api/wiki?).</p>'; });
