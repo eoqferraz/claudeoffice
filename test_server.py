@@ -612,6 +612,8 @@ class Test(Base):
             put(s.DATA + '/panic.json', json.dumps({'id': 'x', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}))
             try: s.hold(rid, True); self.assertEqual(get_()['state'], 'missed'); self.assertEqual(self.post('/api/routine/now', id=rid)[1]['error'], 'stopped')
             finally: os.remove(s.DATA + '/panic.json')
+        with s.board(rev=False) as b: b['outside'] = ['agc']
+        self.assertEqual(self.post('/api/outside', room='agc')[0], 200); self.assertNotIn('agc', s.load_board()['outside'])
         os.remove(s.root() + '/agb/.office/history.md'); os.symlink('/etc/passwd', s.root() + '/agb/.office/history.md'); self.assertEqual(s.news('agb', '2000-01-01')[0], '')
         self.assertIn('outside', {**s.load_board(), 'outside': []}); self.assertEqual(s.can_meet('agc', {**s.load_board(), 'outside': ['agc']}, {}, [], set()), 'out_phone'); self.assertEqual(self.post('/api/routine/remove', id=rid)[1]['routines'], []); self.consent(False)
 
@@ -620,8 +622,15 @@ class Test(Base):
         os.remove(h); put(T + '/victim', 'v'); os.symlink(T + '/victim', h); s.log_done('hs', p); self.assertEqual(get(T + '/victim'), 'v')   # a planted link is not followed
         os.remove(h); os.mkfifo(h); s.log_done('hs', p)
 
+    def test_who_is_working(self):
+        self.new('ac', 'chief', 'qa'); ev = lambda **k: s.hook(json.dumps({'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, **k}), room='ac')
+        ev(agent_type='office:qa'); self.assertEqual(s.acting('ac', 'busy', None), ['qa']); self.assertEqual(s.acting('ac', 'idle', None), []); ev(agent_type='<b>x'); self.assertEqual(s.acting('ac', 'busy', None), ['chief', 'qa'])
+        s.ACTING['ac'] = {'qa': 1}; self.assertEqual(s.acting('ac', 'busy', {'state': 'reviewing'}), ['code-reviewer', 'security-reviewer']); self.assertEqual(s.acting('ac', 'busy', None), ['chief'])
+        with s.board(rev=False) as b: j = {'id': 'W-X', 'room': 'ac', 'state': 'cancelled', 'plans': 0}; s.tally(j, 'qa', 'tested', 13); s.tally(j, 'qa', 'caught'); b.setdefault('jobs', []).append(j)
+        r = self.req('GET', '/api/agent?project=ac&agent=qa')[1]; self.assertEqual(r['sums'], {'tested': 13, 'caught': 1}); self.assertEqual(self.req('GET', '/api/agent?project=ac&agent=chief')[1]['sums'], {}); self.assertEqual(self.req('GET', '/api/agent?project=nope&agent=qa')[0], 404)
+
     def test_scrub(self):
-        for t, gone in (('mail a.b@c.com.br', 'c.com'), ('tel (11) 98888-7777', '8888'), ('cpf 123.456.789-09', '789'), ('cnpj 12.345.678/0001-90', '0001'), ('see https://x.y/z', 'x.y'), ('ip 10.0.0.1', '10.0'), ('file /home/joe/a', 'joe'), ('sk-' + 'ant-abcdefghijk', 'abcdef'), ('ｓｋ-ant-abcdefghijk', 'abcdef'), ('Lo\u200bja sells', 'sells Loja'), ('a senha: 123', 'senha'), ('fone １１ ９８８８８-７７７７', '8888')): self.assertNotIn(gone, s.scrub(t, ['Loja'], []), t)
+        for t, gone in (('mail a.b@c.com.br', 'c.com'), ('tel (11) 98888-7777', '8888'), ('cpf 123.456.789-09', '789'), ('cnpj 12.345.678/0001-90', '0001'), ('see https://x.y/z', 'x.y'), ('ip 10.0.0.1', '10.0'), ('db mysql://root:hunter2@db:3306/app', 'hunter2'), ('root:hunter2@db', 'hunter2'), ('file /home/joe/a', 'joe'), ('sk-' + 'ant-abcdefghijk', 'abcdef'), ('ｓｋ-ant-abcdefghijk', 'abcdef'), ('Lo\u200bja sells', 'sells Loja'), ('a senha: 123', 'senha'), ('fone １１ ９８８８８-７７７７', '8888')): self.assertNotIn(gone, s.scrub(t, ['Loja'], []), t)
         self.assertEqual(s.scrub('the Loja team', ['Loja'], []), 'the [project] team'); self.assertEqual(s.scrub('we chose simple over clever', [], []), 'we chose simple over clever')
         for big in ('1' * 60000, 'a@' * 30000, '/' * 60000, '1.' * 30000, ' ' * 60000): t0 = time.time(); s.scrub(big, ['x1y'], []); self.assertLess(time.time() - t0, 2, big[:4])
 

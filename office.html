@@ -7,8 +7,8 @@
 <script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
 <link rel="stylesheet" href="/top.css">
 <style>
-  :root { --taco:#b5713a; --taco2:#9c5d2c; --lousa:#24574a; --azulejo:#2a6a96; --mostarda:#e8ab2e; --carbono:#262a52; --reboco:#cfe2da; --chao:#8fb4bd; --papel:#fbfdfc; --tijolo:#b53c32; --ink:#262a52; --soft:#dfeaea; --tint:#e6f0ee; --warm:#fff8e2; --alert:#fdecea; --past:#bfdccb; --sel:#fbe7b6; --field:#fff; --bad:#b53c32; color-scheme: light; }
-  [data-theme=dark] { --chao:#16242b; --papel:#1c262d; --ink:#e4ecea; --soft:#2f3d45; --tint:#25323a; --warm:#3a331c; --alert:#43221f; --past:#25503f; --sel:#5a4715; --field:#11191e; --bad:#ff9a8f; color-scheme: dark; }
+  :root { --taco:#b5713a; --taco2:#9c5d2c; --lousa:#24574a; --azulejo:#2a6a96; --mostarda:#e8ab2e; --carbono:#262a52; --reboco:#cfe2da; --chao:#8fb4bd; --papel:#fbfdfc; --tijolo:#b53c32; --corr:#cfd9dc; --rug:#b7c6cb; --ink:#262a52; --soft:#dfeaea; --tint:#e6f0ee; --warm:#fff8e2; --alert:#fdecea; --past:#bfdccb; --sel:#fbe7b6; --field:#fff; --bad:#b53c32; color-scheme: light; }
+  [data-theme=dark] { --corr:#3a4a52; --rug:#2f3d45; --chao:#16242b; --papel:#1c262d; --ink:#e4ecea; --soft:#2f3d45; --tint:#25323a; --warm:#3a331c; --alert:#43221f; --past:#25503f; --sel:#5a4715; --field:#11191e; --bad:#ff9a8f; color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body { display: grid; grid-template: auto 1fr / 1fr 340px; background: var(--chao); color: var(--ink); font: 16px/1.45 'Avenir Next', 'Century Gothic', 'URW Gothic', Futura, 'Trebuchet MS', sans-serif; }
@@ -54,11 +54,13 @@
   [role=tabpanel] { min-height: 46vh; } [role=tabpanel][hidden] { display: none; } .docs { display: grid; grid-template-columns: minmax(150px, 30%) 1fr; gap: 14px; } .docs .list { display: flex; flex-direction: column; gap: 4px; } .docs .list button { text-align: left; overflow-wrap: anywhere; } .docs .doc { max-height: 52vh; margin: 0; }
   @media (max-width: 800px) { .docs { grid-template-columns: 1fr; } }
   .agrow { border-top: 1px solid var(--soft); padding: 8px 0; margin: 0; } .minute { align-items: flex-start; border-top: 1px solid var(--soft); padding: 8px 0; } #agForm fieldset { border: 2px solid var(--soft); border-radius: 4px; margin: 0 0 12px; } #agForm legend { font-weight: 700; padding: 0 6px; } #agForm label[hidden] { display: none; }
+  #tip { position: fixed; z-index: 9; pointer-events: none; background: var(--carbono); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 14px; max-width: 240px; } #tip[hidden] { display: none; } .who { cursor: pointer; } .who:hover .person { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 2px var(--mostarda)); } .spin { animation: spin 2.4s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
+  .nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; } .num { background: var(--tint); padding: 10px 12px; border-radius: 4px; } .num b { display: block; font-size: 28px; line-height: 1.1; } .num span { font-size: 14px; }
   #flList { margin-top: 10px; } #flList label[hidden] { display: none; } #flList label { padding: 7px 0; margin: 0; border-top: 1px solid var(--soft); } .tags { margin-left: auto; text-align: right; }
   @media (max-width: 800px) { #zoom { right: 10px; bottom: 76px; padding: 4px; } #zoom input, #zoom output, #zFit { display: none; } }
   @media (max-width: 800px) { body { padding-bottom: 76px; } dialog { max-height: calc(100dvh - 150px); } }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
-  @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types, .spin { animation: none; } }
 </style>
 <header class="top"></header>
 <div id="stopBar" role="alert" hidden><b id="stopTxt"></b><button id="bStopSee" data-i18n="panic_see"></button></div>
@@ -85,6 +87,8 @@
 <dialog id="dFloor" aria-labelledby="tFloor"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tFloor" data-i18n="choose_projects"></h2><p data-i18n="floor_hint"></p>
   <label><span data-i18n="floor_filter"></span><input id="flQ" type="search" autocomplete="off"></label><div class="row"><button type="button" class="soft" id="flRun" data-i18n="floor_running"></button><button type="button" class="soft" id="flNone" data-i18n="floor_none"></button><button type="button" class="soft" id="flNew" data-i18n="floor_new"></button></div>
   <div id="flList"></div><div class="foot"><p class="err" id="eFloor" role="alert"></p><div class="row"><button id="flSave" data-i18n="floor_show"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></dialog>
+<dialog id="dAgent" aria-labelledby="aName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="aName"></h2><p id="aRoom"></p><p id="aDesc" class="says"></p><div id="aStats"></div></dialog>
+<div id="tip" hidden></div>
 <dialog id="dMeet" aria-labelledby="tMeet"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tMeet" data-i18n="meeting_room"></h2><div class="tabs" id="mTabs" role="tablist" data-i18n-aria-label="meeting_room"><button type="button" role="tab" id="t-mday" aria-controls="p-mday" data-i18n="ag_agenda"></button><button type="button" role="tab" id="t-mrou" aria-controls="p-mrou" data-i18n="ag_routines"></button><button type="button" role="tab" id="t-mlook" aria-controls="p-mlook" data-i18n="ag_look"></button><button type="button" role="tab" id="t-mpast" aria-controls="p-mpast" data-i18n="ag_past"></button><button type="button" role="tab" id="t-mform" aria-controls="p-mform" data-i18n="ag_new"></button></div><p class="err" id="eMeet" role="alert"></p>
   <div role="tabpanel" id="p-mday" aria-labelledby="t-mday" tabindex="0" hidden><div id="agDay"></div></div>
   <div role="tabpanel" id="p-mrou" aria-labelledby="t-mrou" tabindex="0" hidden><div id="agRou"></div><div class="row"><button id="agNew" data-i18n="ag_new"></button></div><details class="adv"><summary data-i18n="ag_hush"></summary><p><small data-i18n="ag_hush_hint"></small></p><textarea id="agHush" rows="4"></textarea><div class="row"><button class="soft" id="agHushSave" data-i18n="save"></button></div></details></div>
@@ -128,15 +132,29 @@ const wl = (X, Y, y, z, size, txt, fill, bold) => { const [a, b] = P(X, Y + y, z
 function person(c, paper, star) {
   const g = el('g', {}, el('ellipse', { rx: 10, ry: 5, fill: '#0003' }), el('path', { d: 'M-8 0V-17Q-8 -25 0 -25Q8 -25 8 -17V0Q0 4 -8 0Z', fill: c }),
     el('circle', { cy: -31, r: 7.5, fill: ['#8d5a3b', '#c98d64', '#5d3a26', '#e3b58f'][c.length % 2 + c.charCodeAt(5) % 2 * 2] }), el('path', { d: 'M-8 -32Q-7 -40 0 -40Q8 -40 8 -32Q3 -36 -8 -32Z', fill: '#2b1d18' }));
+  g.setAttribute('class', 'person');
   if (star) g.append(el('path', { d: 'M0 -22l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5z', fill: '#e8ab2e' }));
   if (paper) g.append(el('rect', { x: 5, y: -22, width: 11, height: 14, fill: '#fff', stroke: '#262a52', transform: 'rotate(8 5 -22)' }));
   return g;
 }
 const hit = (label, id, fn) => { const g = el('g', { class: 'hit', tabindex: 0, role: 'button', 'data-k': id, 'aria-label': label }); g.onclick = e => { e.stopPropagation(); fn(); }; g.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === g) { e.preventDefault(); fn(); } }; return g; };
-function shell(g, X, Y, w, d, f1, f2) {
+const H = 1.9, GLASS = ['#a9c9d6cc', '#86aebdcc', '#6f97a6cc'];   // low inner walls
+function shell(g, X, Y, w, d, f1, f2, z = Z, zl = z) {
   g.append(poly([[X, Y], [X + w, Y], [X + w, Y + d], [X, Y + d]], f1, { class: 'floor', 'stroke-linejoin': 'round' }));
   for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if ((i + j) % 2) g.append(poly([[X + i, Y + j], [X + i + 1, Y + j], [X + i + 1, Y + j + 1], [X + i, Y + j + 1]], f2));
-  g.append(left(X, Y, 0, d, 0, Z, '#b9d1c8'), right(X, Y, 0, w, 0, Z, 'var(--reboco)'), right(X, Y, 0, w, 0, .7, 'var(--azulejo)'), left(X, Y, 0, d, 0, .7, '#215a82'));
+  g.append(left(X, Y, 0, d, 0, zl, '#b9d1c8'), right(X, Y, 0, w, 0, z, 'var(--reboco)'), right(X, Y, 0, w, 0, .25, 'var(--azulejo)'), left(X, Y, 0, d, 0, .25, '#215a82'));
+  g.append(poly([[X, Y, z], [X + w, Y, z], [X + w, Y - .14, z], [X, Y - .14, z]], '#eef5f2'), poly([[X, Y, zl], [X, Y + d, zl], [X - .14, Y + d, zl], [X - .14, Y, zl]], '#d3e2dc'));   // thickness
+}
+function kerb(g, X, Y, w, d) {   // low glass in front, with the door in the middle
+  const k = (w - 1.8) / 2; g.append(box(X + w - .1, Y, 0, .1, d, .5, GLASS), box(X, Y + d - .1, 0, k, .1, .5, GLASS), box(X + w - k, Y + d - .1, 0, k, .1, .5, GLASS));
+}
+function plant(x, y) {
+  const [a, b] = P(x + .3, y + .3, .6); return el('g', {}, box(x, y, 0, .6, .6, .6, ['#8a5424', '#a5692f', '#7b4a2a']), el('path', { transform: `translate(${a} ${b})`, d: 'M0 2Q-16 -8 -11 -24Q-3 -16 0 -6Q-1 -24 3 -32Q9 -20 2 -5Q9 -18 15 -19Q15 -6 0 2Z', fill: '#2f8f57', stroke: '#1f6b3c' }));
+}
+function lounge(x, y, w) {   // coffee corner, where the back row has room left
+  const g = el('g', {}, box(x + .4, y + .3, 0, 1.6, .8, 1, ['#e4e9ea', '#b9c5c8', '#9aa8ac']), box(x + .6, y + .4, 1, .5, .5, .8, ['#444', '#333', '#222']), plant(x + w - 1.1, y + .4));
+  if (w > 5) g.append(box(x + 1, y + 4.2, 0, 2.8, .9, .55, ['#d9825b', '#b8633f', '#9c5233']), box(x + 1, y + 4, 0, 2.8, .25, 1.15, ['#e39a78', '#c57350', '#a85d3d']), box(x + 1.6, y + 5.8, 0, 1.6, .9, .45, WOOD));
+  return g;
 }
 // each agent has a desk: the chief in front of the board, the others in islands of four; the room grows with the team
 const crew = p => p.staff?.length ? p.staff : Object.keys(p.agents);   // a project the office did not set up shows the owner's own agents
@@ -146,34 +164,44 @@ function plan(p) {
 }
 const chair = (x, y) => box(x, y, 0, .5, .12, 1.1, ['#4a5068', '#3a3f55', '#2d3145']);
 const screen = (x, y, on) => box(x, y, .9, .65, .1, .55, ['#333', on ? '#8ff0b0' : '#4a5068', '#222']);
+const GEAR = Array.from({ length: 16 }, (_, i) => { const r = i % 2 ? 6 : 9, w = .17; return [-w, w].map(d => { const q = i * Math.PI / 8 + d; return `${(r * Math.cos(q)).toFixed(1)} ${(r * Math.sin(q)).toFixed(1)}`; }).join('L'); }).join('L');
+const gear = () => el('g', { class: 'gear', transform: 'translate(0 -52)' }, el('g', { class: 'spin' }, el('path', { d: `M${GEAR}Z`, fill: '#e8ab2e', stroke: '#5c3519', 'stroke-width': 1 }), el('circle', { r: 2.6, fill: '#5c3519' })));
+const tip = $('tip'), tipAt = e => { tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px'; };
+const agName = a => { const k = 'an_' + a, v = t(k); return v === k ? a.replaceAll('-', ' ') : v; }, agDesc = a => { const k = 'ad_' + a, v = t(k); return v === k ? t('ad_other') : v; };
+// hover says who it is; a click opens the card. By keyboard the same card is in the room's Team tab
+function worker(a, p, px, py, i, back) {
+  const on = p.acting?.includes(a), who = person(color(a), false, a === 'chief'), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
+  if (on) { who.setAttribute('class', 'person types'); who.style.animationDelay = `${-i * .13}s`; g.append(gear()); }
+  g.onpointerenter = e => { tip.replaceChildren(h('b', {}, agName(a)), h('br'), p.title, ...(on ? [h('br'), t('working_now')] : [])); tip.hidden = false; tipAt(e); }; g.onpointermove = tipAt; g.onpointerleave = () => { tip.hidden = true; };
+  g.onclick = e => { e.stopPropagation(); tip.hidden = true; openAgent(p.name, a); };
+  return g;
+}
 function desk(x, y, a, p, i) {   // seen from the front: the person sits behind it
-  const [px, py] = P(x + .7, y - .15), who = person(color(a), false, a === 'chief'); if (p.busy) { who.setAttribute('class', 'types'); who.style.animationDelay = `${-i * .13}s`; }
-  return [el('g', { transform: `translate(${px} ${py})` }, el('title', {}, a), who), box(x, y + .1, 0, 1.5, .85, .9, a === 'chief' ? DARK : WOOD), screen(x + .42, y + .3, p.busy)];
+  const [px, py] = P(x + .7, y - .15); return [worker(a, p, px, py, i), box(x, y + .1, 0, 1.5, .85, .9, a === 'chief' ? DARK : WOOD), screen(x + .42, y + .3, p.acting?.includes(a))];
 }
 function deskBack(x, y, a, p, i) {   // the other side of the island: the person has their back to us
-  const [px, py] = P(x + .7, y + 1.15), who = person(color(a), false, false); if (p.busy) { who.setAttribute('class', 'types'); who.style.animationDelay = `${-i * .13}s`; }
-  return [box(x, y, 0, 1.5, .85, .9, WOOD), screen(x + .42, y + .15, false), chair(x + .45, y + 1.0), el('g', { transform: `translate(${px} ${py})` }, el('title', {}, a), who)];
+  const [px, py] = P(x + .7, y + 1.15); return [box(x, y, 0, 1.5, .85, .9, WOOD), screen(x + .42, y + .15, false), chair(x + .45, y + 1.0), worker(a, p, px, py, i)];
 }
 function phone(x, y, z) {
   const g = box(x, y, z, .5, .4, .16, ['#c8382c', '#9c261c', '#7d1c14']), [a, b] = P(x + .25, y + .2, z + .2);
   return el('g', {}, el('title', {}, t('sign_phone')), g, el('path', { transform: `translate(${a} ${b})`, d: 'M-9 -4Q-9 -10 0 -10Q9 -10 9 -4L5 -3L4 -6Q0 -7 -4 -6L-5 -3Z', fill: '#c8382c', stroke: '#fff', 'stroke-width': 1.2 }));
 }
-function wifi(x, y) {   // a sign hanging from a bracket on the outside of the wall
-  const g = el('g', {}, el('title', {}, t('sign_running')), poly([[x, y, 3.95], [x + 1.5, y, 3.95], [x + 1.5, y, 4.05], [x, y, 4.05]], '#333')), [a, b] = P(x + .75, y, 2.75);
-  for (const q of [.35, 1.15]) g.append(poly([[x + q, y, 3.5], [x + q + .05, y, 3.5], [x + q + .05, y, 3.95], [x + q, y, 3.95]], '#555'));
-  g.append(poly([[x + .05, y, 2.3], [x + 1.45, y, 2.3], [x + 1.45, y, 3.5], [x + .05, y, 3.5]], '#1f6b3c', { stroke: '#fff', 'stroke-width': 1.5 }),
+function wifi(x, y) {   // a sign on two posts over the low wall
+  const g = el('g', {}, el('title', {}, t('sign_running'))), [a, b] = P(x + .75, y, 2.75);
+  for (const q of [.3, 1.15]) g.append(poly([[x + q, y, H], [x + q + .06, y, H], [x + q + .06, y, 2.4], [x + q, y, 2.4]], '#555'));
+  g.append(poly([[x + .05, y, 2.3], [x + 1.45, y, 2.3], [x + 1.45, y, 3.4], [x + .05, y, 3.4]], '#1f6b3c', { stroke: '#fff', 'stroke-width': 1.5 }),
     el('g', { transform: `matrix(.866 .5 0 1 ${a} ${b})`, fill: 'none', stroke: '#fff', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, el('path', { d: 'M-10 -6Q0 -15 10 -6M-6 -2Q0 -8 6 -2' }), el('circle', { cy: 3, r: 1.6, fill: '#fff' })));
   return g;
 }
-function room(p, X, Y) {
-  const { ids, c, w, d } = plan(p = p.own && !p.status ? { ...p, status: null, busy: p.own.status === 'busy' } : { ...p, busy: p.status === 'busy' }), run = p.tmux || p.own?.tmux, tel = p.own?.telegram, own = p.own && !p.status, [s, l] = stat(p.status), txt = own ? t('own_here') : s, light = own ? LIGHT[p.own.status] || '#2a6a96' : l;
+function room(p, X, Y, D) {
+  let { ids, c, w, d } = plan(p = p.own && !p.status ? { ...p, status: null, busy: p.own.status === 'busy' } : { ...p, busy: p.status === 'busy' }), run = p.tmux || p.own?.tmux, tel = p.own?.telegram, own = p.own && !p.status, [s, l] = stat(p.status), txt = own ? t('own_here') : s, light = own ? LIGHT[p.own.status] || '#2a6a96' : l;
   const g = hit(`${p.title}: ${txt}. ${run ? t('sign_running') + '. ' : ''}${tel ? t('sign_phone') + '. ' : ''}${p.job ? t('st_' + p.job.state) + '.' : ''} ${t('now')}: ${p.now.join(', ') || '-'}. ${t('parking')}: ${p.parkingTotal}`, p.name, () => openRoom(p.name));
-  g.append(el('title', {}, p.title)); shell(g, X, Y, w, d, 'var(--taco)', 'var(--taco2)');
-  g.append(right(X, Y, .5, L - .4, 1.05, 3.75, 'var(--lousa)'), wr(X, Y, .75, 3.15, Math.min(14, 150 / Math.min(16, p.title.length)), cut(p.title, 16), '#fff', 1), wr(X, Y, .75, 2.62, 9.5, p.job ? t('st_' + p.job.state) : txt, '#bfe3d3'));
-  p.now.slice(0, 2).forEach((x, i) => g.append(wr(X, Y, .75, 2 - i * .55, 9.5, '• ' + cut(x, 23), '#fff6d8')));
-  if (p.ready || p.parkingTotal) { g.append(left(X, Y, .5, L - .5, 1.05, 3.75, '#fdfefe'), wl(X, Y, L - .8, 3.2, 10.5, `${t('parking')} (${p.parkingTotal})`, '#262a52', 1)); p.parking.slice(0, 3).forEach((x, i) => g.append(wl(X, Y, L - .8, 2.6 - i * .55, 9.5, '• ' + cut(x, 23), '#262a52'))); }
-  if (run) g.append(wifi(X + w, Y));
-  const cx0 = X + w / 2 - .75, cy0 = Y + 1.2;   // the chief, facing the team
+  g.append(el('title', {}, p.title)); d = D || d; shell(g, X, Y, w, d, 'var(--taco)', 'var(--taco2)', H);
+  g.append(right(X, Y, .3, w - .3, .25, H - .12, 'var(--lousa)'), wr(X, Y, .55, 1.28, Math.min(14, 170 / Math.min(18, p.title.length)), cut(p.title, 18), '#fff', 1), wr(X, Y, .55, .82, 9.5, p.job ? t('st_' + p.job.state) : txt, '#bfe3d3'));
+  p.now.slice(0, 1).forEach(x => g.append(wr(X, Y, .55, .4, 9, '• ' + cut(x, Math.floor(w * 3.4)), '#fff6d8')));
+  if (p.ready || p.parkingTotal) { g.append(left(X, Y, .3, d - .3, .25, H - .12, '#fdfefe'), wl(X, Y, d - .55, 1.28, 10.5, `${t('parking')} (${p.parkingTotal})`, '#262a52', 1)); p.parking.slice(0, 2).forEach((x, i) => g.append(wl(X, Y, d - .55, .82 - i * .42, 9, '• ' + cut(x, 26), '#262a52'))); }
+  if (run) g.append(wifi(X + w - 1.8, Y));
+  const cx0 = X + w / 2 - .75, cy0 = Y + 1.3;   // the chief, facing the team
   if (crew(p).includes('chief')) g.append(...desk(cx0, cy0, 'chief', p, 0)); else if (tel) g.append(box(cx0, cy0 + .1, 0, 1.5, .85, .9, WOOD));
   if (tel) g.append(phone(cx0 + .95, cy0 + .5, .9));
   for (let n = 0; n * 4 < ids.length; n++) {
@@ -182,6 +210,7 @@ function room(p, X, Y) {
     if (team.length > 2) { g.append(box(x - .05, y + 1, 0, 3.3, .1, 1.25, ['#a9c9d6', '#86aebd', '#6f97a6'])); team.slice(2).forEach((a, i) => g.append(...deskBack(x + i * 1.65, y + 1.15, a, p, n * 4 + i + 2))); }
   }
   const [cx, cy] = P(X + w - .72, Y + d - .42, 2.1); g.append(box(X + w - .9, Y + d - .6, 0, .35, .35, 1.7, ['#555', '#444', '#333']), el('circle', { cx, cy, r: 9, fill: light, stroke: '#fff', 'stroke-width': 2 }));
+  kerb(g, X, Y, w, d);
   return g;
 }
 function boss(X, Y) {
@@ -196,15 +225,15 @@ function boss(X, Y) {
   const [sx, sy] = P(X + .9, Y + 5.35, 2.55); cab.append(el('text', { x: sx, y: sy, 'text-anchor': 'middle', 'font-size': 22, fill: '#262a52' }, '⚙')); g.append(cab);
   const fol = hit(t('choose_projects'), '>floor', () => openFloor()), [fx, fy] = P(X + 7.2, Y + 3.6, 1.0);
   fol.append(el('title', {}, t('choose_projects')), box(X + 6.5, Y + 3, 0, 1.4, 1.2, .9, WOOD), el('path', { transform: `translate(${fx} ${fy})`, d: 'M-20 8V-20Q-20 -23 -17 -23H-6L-2 -18H17Q20 -18 20 -15V8Q20 11 17 11H-17Q-20 11 -20 8Z', fill: '#e8ab2e', stroke: '#7b5310', 'stroke-width': 1.5 }), el('path', { transform: `translate(${fx} ${fy})`, d: 'M-20 8L-16 -11H24L19 8Q18 11 15 11H-17Q-20 11 -20 8Z', fill: '#f6cb62', stroke: '#7b5310', 'stroke-width': 1.5 }));
-  if (!E.projects.length) { const lines = [t('balloon1'), t('balloon2')], bw = Math.max(...lines.map(x => x.length)) * 8.4 + 32; fol.append(el('g', { transform: `translate(${fx - bw / 2} ${fy - 118})` }, el('path', { d: `M14 0H${bw - 14}Q${bw} 0 ${bw} 14V52Q${bw} 66 ${bw - 14} 66H${bw / 2 + 14}L${bw / 2} 90L${bw / 2 - 10} 66H14Q0 66 0 52V14Q0 0 14 0Z`, fill: '#fff', stroke: '#262a52', 'stroke-width': 2 }), ...lines.map((x, i) => el('text', { x: bw / 2, y: 28 + i * 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 700, fill: '#262a52' }, x)))); }
+  boss.balloon = () => { const lines = [t('balloon1'), t('balloon2')], bw = Math.max(...lines.map(x => x.length)) * 8.4 + 32; return el('g', { 'pointer-events': 'none', transform: `translate(${fx - bw / 2} ${fy - 118})` }, el('path', { d: `M14 0H${bw - 14}Q${bw} 0 ${bw} 14V52Q${bw} 66 ${bw - 14} 66H${bw / 2 + 14}L${bw / 2} 90L${bw / 2 - 10} 66H14Q0 66 0 52V14Q0 0 14 0Z`, fill: '#fff', stroke: '#262a52', 'stroke-width': 2 }), ...lines.map((x, i) => el('text', { x: bw / 2, y: 28 + i * 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 700, fill: '#262a52' }, x))); };
   const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, needs().length), ['#fff', '#ddd', '#ccc']), fol);
   return g;
 }
 function meet(X, Y) {
-  const n = E.meetings.filter(m => m.state !== 'closed').length, pend = E.agenda?.pending || 0, g = hit(`${t('meeting_room')} (${n})${pend ? '. ' + t('ag_pending', pend) : ''}`, '>meet', openMeet); shell(g, X, Y, L, L, '#c9b8d8', '#b5a1c8');
-  g.append(right(X, Y, .5, L - .5, 1.4, 3.4, '#fdfefe'), wr(X, Y, .8, 2.4, Math.min(14, 190 / t('meeting_room').length), t('meeting_room'), '#262a52', 1), wr(X, Y, .8, 1.75, 10, n > 3 ? `+${n - 3}` : '', '#262a52', 1));
+  const n = E.meetings.filter(m => m.state !== 'closed').length, pend = E.agenda?.pending || 0, g = hit(`${t('meeting_room')} (${n})${pend ? '. ' + t('ag_pending', pend) : ''}`, '>meet', openMeet); shell(g, X, Y, L, L, '#c9b8d8', '#b5a1c8', Z, 1.1);
+  g.append(right(X, Y, .5, L - 1.7, 1.4, 3.4, '#fdfefe'), wr(X, Y, .8, 2.4, Math.min(14, 150 / t('meeting_room').length), t('meeting_room'), '#262a52', 1), wr(X, Y, .8, 1.75, 10, n > 3 ? `+${n - 3}` : '', '#262a52', 1));
   const [cx, cy] = P(X + 3.6, Y + 3.6, .9), [bx, by] = P(X + 3.6, Y + 3.6); g.append(el('ellipse', { cx: bx, cy: by, rx: 42, ry: 22, fill: '#0002' }), el('rect', { x: bx - 8, y: cy, width: 16, height: by - cy, fill: '#4a2a13' }), el('ellipse', { cx, cy: cy + 5, rx: 52, ry: 27, fill: '#5c3519' }), el('ellipse', { cx, cy, rx: 52, ry: 27, fill: '#a5692f' }));
-  const [kx, ky] = P(X + L - 1.3, Y, 2.9); g.append(el('g', { transform: `matrix(.866 .5 0 1 ${kx} ${ky})` }, el('rect', { x: -13, y: -16, width: 26, height: 30, rx: 2, fill: '#fff', stroke: '#262a52' }), el('rect', { x: -13, y: -16, width: 26, height: 8, fill: '#b53c32' }), el('text', { y: 9, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#262a52' }, String(new Date().getDate())), ...(pend ? [el('circle', { cx: 13, cy: -16, r: 6, fill: '#e8ab2e', stroke: '#fff' })] : [])));
+  const [kx, ky] = P(X + L - .9, Y, 2.5); g.append(el('g', { transform: `matrix(.866 .5 0 1 ${kx} ${ky})` }, el('rect', { x: -13, y: -16, width: 26, height: 30, rx: 2, fill: '#fff', stroke: '#262a52' }), el('rect', { x: -13, y: -16, width: 26, height: 8, fill: '#b53c32' }), el('text', { y: 9, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#262a52' }, String(new Date().getDate())), ...(pend ? [el('circle', { cx: 13, cy: -16, r: 6, fill: '#e8ab2e', stroke: '#fff' })] : [])));
   return g;
 }
 
@@ -226,15 +255,26 @@ $('zFit').onclick = () => { zoomTo(fit()); }; addEventListener('resize', () => z
 $('scene').parentElement.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomTo($('zR').value / 100 - Math.sign(e.deltaY) * .1); }, { passive: false });
 let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0]; const walking = new Map();
 function draw() {
-  const n = E.projects.length, col = Math.max(1, Math.ceil(Math.sqrt(n))), focus = document.activeElement?.dataset?.k;
-  $('rooms').replaceChildren(); place = {}; let y = 0, w = 20, right0 = 0;
-  for (let i = 0; i < n; i += col) {   // shelves: back row first, left to right
-    const row = E.projects.slice(i, i + col).map(p => [p, plan(p)]); let x = 0;
-    for (const [p, q] of row) { place[p.name] = [x + q.w / 2, y + q.d]; $('rooms').append(room(p, x, y)); x += q.w + V; }
-    right0 = Math.max(right0, x - V); y += Math.max(...row.map(r => r[1].d)) + V + 1;
+  const n = E.projects.length, col = Math.max(1, Math.round(Math.sqrt(n * 1.15))), focus = document.activeElement?.dataset?.k, M = 2, C = 2.3, G = .25;
+  const rows = []; for (let i = 0; i < n; i += col) { const l = E.projects.slice(i, i + col).map(p => [p, plan(p)]); rows.push({ l, d: Math.max(...l.map(r => r[1].d)), w: l.reduce((s, r) => s + r[1].w + G, 0) }); }
+  const top = 9 + G + L, W = Math.max(top, ...rows.map(r => r.w)) + 2 * M, D = L + C + rows.reduce((s, r) => s + r.d + C, 0);
+  const b = $('rooms'); b.replaceChildren(); place = {}; bx = [M, 0]; mx = [M + 9 + G, 0];
+  // one building: slab, corridors, outer walls with windows
+  b.append(poly([[0, D, 0], [W, D, 0], [W, D, -.6], [0, D, -.6]], '#6f8288'), poly([[W, 0, 0], [W, D, 0], [W, D, -.6], [W, 0, -.6]], '#5b6c72'), poly([[0, 0], [W, 0], [W, D], [0, D]], 'var(--corr)'));
+  for (let y = L + C / 2, i = 0; i <= rows.length; y += (rows[i]?.d || 0) + C, i++) b.append(poly([[.6, y - .5], [W - .6, y - .5], [W - .6, y + .5], [.6, y + .5]], 'var(--rug)'));
+  b.append(poly([[.5, L], [1.5, L], [1.5, D - .6], [.5, D - .6]], 'var(--rug)'), left(0, 0, 0, D, 0, Z, '#c3d6ce'), right(0, 0, 0, W, 0, Z, 'var(--reboco)'), left(0, 0, 0, D, 0, .5, '#215a82'), right(0, 0, 0, W, 0, .5, 'var(--azulejo)'));
+  for (let y = L + 1; y + 2.4 < D; y += 3.6) b.append(left(0, 0, y, y + 2.4, 1.3, 3.3, '#9fd0e6'), left(0, 0, y + 1.15, y + 1.25, 1.3, 3.3, '#fff'));
+  for (let x = mx[0] + L + .8; x + 2.2 < W; x += 3.2) b.append(right(0, 0, x, x + 2.2, 1.3, 3.3, '#9fd0e6'), right(0, 0, x + 1.05, x + 1.15, 1.3, 3.3, '#fff'));
+  b.append(poly([[0, 0, Z], [W, 0, Z], [W, -.3, Z], [-.3, -.3, Z], [-.3, D, Z], [0, D, Z]], '#f3f8f6'));
+  b.append(boss(...bx), meet(...mx)); const free = W - M - top; if (free > 2.6) b.append(lounge(M + top + .6, 0, free + M - 1));
+  let y = L + C;
+  for (const r of rows) {   // back to front, left to right
+    let x = M; b.append(plant(.2, y + .4));
+    for (const [p, q] of r.l) { place[p.name] = [x + q.w / 2, y + r.d + C / 2]; b.append(room(p, x, y, r.d)); x += q.w + G; }
+    if (W - x > 3) b.append(plant(x + .6, y + .3), plant(W - 1.4, y + r.d - 1)); y += r.d + C;
   }
-  const my = y; w = Math.max(w, right0); bx = [w / 2 - 10.5, my]; mx = [w / 2 + 2, my]; $('rooms').append(boss(...bx), meet(...mx));
-  const c = [...(n ? [[0, 0, Z], [right0 + 1.6, 0, Z], [0, my, 0]] : []), [bx[0], bx[1], Z + (n ? 0 : 2)], [bx[0], bx[1] + L, 0], [mx[0] + L, mx[1], Z], [mx[0] + L, mx[1] + L, 0]].map(q => P(...q)), xs = c.map(q => q[0]), ys = c.map(q => q[1]), m = 26;
+  if (!n) b.append(plant(.2, L + .6), plant(W - 1.2, L + .8), boss.balloon());
+  const c = [[-.3, -.3, Z], [W, 0, Z], [0, D, -.6], [W, D, -.6], [0, D, Z]].map(q => P(...q)), xs = c.map(q => q[0]), ys = c.map(q => q[1]), m = 22;
   const vw = Math.max(...xs) - Math.min(...xs) + 2 * m, vh = Math.max(...ys) - Math.min(...ys) + 2 * m; $('scene').setAttribute('viewBox', [Math.min(...xs) - m, Math.min(...ys) - m, vw, vh].join(' '));
   size = [vw, vh]; zoomTo(zoom, true);
   if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus();
@@ -349,7 +389,16 @@ for (const [id, kind, label] of [['bChange', 'change', 'describe_change'], ['bFi
 $('reqForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur; try { const r = await call('/api/job/new', { project: n, kind: $('reqForm').dataset.kind, text: $('reqText').value }); $('reqForm').reset(); $('reqForm').hidden = true; $('eRoom').textContent = r.warning ? t(r.warning) : ''; await see(); flow(n); } catch (x) { $('eRoom').textContent = x.message; } };
 $('bReopen').onclick = act($('eRoom'), async () => { await call('/api/reopen', { project: openRoom.cur }); await see(); openRoom(openRoom.cur); });
 
+// ---------- an agent's card
 // ---------- tabs of a room ----------
+async function openAgent(room, a) {
+  const p = E.projects.find(x => x.name === room); if (!p) return; const d = $('dAgent'); $('aName').textContent = agName(a); $('aRoom').textContent = p.title + (p.acting?.includes(a) ? '. ' + t('working_now') : ''); $('aDesc').textContent = agDesc(a); $('aStats').replaceChildren(); if (!d.open) d.showModal();
+  let r; try { r = await call(`/api/agent?project=${encodeURIComponent(room)}&agent=${encodeURIComponent(a)}`); } catch (x) { $('aStats').textContent = x.message; return; }
+  const num = (n, k) => h('div', { className: 'num' }, h('b', {}, String(n)), h('span', {}, t(k))), s = r.sums;
+  $('aStats').replaceChildren(h('div', { className: 'nums' }, ...['plans', 'tested', 'reviewed', 'caught'].filter(k => k in s).map(k => num(s[k], 'as_' + k)), num(r.done, 'as_done'), ...(r.commits ? [num(r.commits, 'as_commits')] : [])),
+    ...(r.last.length ? [h('h3', {}, t('as_last')), h('ul', {}, ...r.last.map(x => h('li', {}, x)))] : []), h('p', {}, h('small', {}, t(Object.keys(s).length ? 'as_hint' : 'as_hint0'))));
+}
+const crewButtons = p => crew(p).length ? [h('h3', {}, t('tab_team')), h('div', { className: 'row' }, ...crew(p).map(a => h('button', { type: 'button', className: 'soft', textContent: agName(a) + (p.acting?.includes(a) ? ' ⚙' : ''), onclick: () => openAgent(p.name, a) })))] : [];
 function tabset(root, then) {
   const all = [...root.children], s = { cur: '', all };
   s.show = (id, focus) => { for (const b of all) { const on = b.id === 't-' + id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; if (on && focus) b.focus(); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } s.cur = id; then?.(id); };
@@ -373,7 +422,7 @@ function docsIn(n, docs) {
 }
 async function lookIn(n) {
   $('rLookIn').replaceChildren(h('p', {}, '…')); $('rDocs').replaceChildren(); let r; try { r = await call('/api/look?project=' + encodeURIComponent(n)); } catch (x) { $('rLookIn').textContent = x.message; return; } if (openRoom.cur !== n) return;
-  docsIn(n, r.docs); $('rStaff').replaceChildren(...(r.staff.length ? [h('h3', {}, t('look_team')), h('p', {}, r.staff.map(a => a === 'chief' ? t('chief') : a).join(', '))] : []));
+  docsIn(n, r.docs);
   const ul = (k, l) => l.length ? [h('h3', {}, t(k)), h('ul', {}, ...l.map(x => h('li', {}, x)))] : [];
   $('rLookIn').replaceChildren(...ul('look_done', r.commits.map(c => `${c.at}: ${c.text}`)), ...ul('look_todo', r.todo.slice(0, 15)),
     ...(r.commits.length + r.docs.length + r.todo.length ? [] : [h('p', {}, t('look_nothing'))]));
@@ -384,7 +433,7 @@ async function openRoom(n) {
   const term = p.tmux || p.own?.tmux; $('rOpen').textContent = t(term ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.own && !term; $('rOpen').onclick = act(err, () => term && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(term)}` : session(n));
   $('rStale').hidden = !p.stale; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
   $('rBoxes').hidden = !p.ready || E.demo; tabsFor(p); if (p.ready && !E.demo) boxesIn(n);
-  $('rStaff').replaceChildren(); if (!p.ready) lookIn(n);
+  $('rStaff').replaceChildren(...crewButtons(p)); if (!p.ready) lookIn(n);
   $('rBase').replaceChildren(h('h3', {}, t('team_next')), ...badges(Object.keys(p.agents), async (a, i) => { i.disabled = true; try { await call('/api/agent', { project: n, agent: a, act: i.checked ? 'install' : 'remove' }); see(); } catch (x) { err.textContent = x.message; i.checked = !i.checked; } finally { i.disabled = a === 'chief' && i.checked; } }, p.agents));
   if (!$('dRoom').open) $('dRoom').showModal();
   if (p.ready) { flow(n); talk(n); }
@@ -417,7 +466,7 @@ async function agendaIn(got) {
   $('agDay').replaceChildren(...sec('ag_now', now), ...sec('ag_today', tod.map(row)), ...sec('ag_week', week.map(row)), ...sec('ag_later', later.map(row)), ...(now.length + on.length ? [] : [h('p', {}, t('ag_empty')), why ? h('p', {}, why) : add]));
   $('agNew').hidden = !!why || A.routines.length >= 5; $('t-mform').hidden = !!why && !editing;
   $('agRou').replaceChildren(...(A.routines.length ? A.routines.map(r => { const sw = h('input', { type: 'checkbox', checked: r.on }); sw.ariaLabel = `${t('round_on')}: ${r.name}`; sw.onchange = act($('eMeet'), async () => agendaIn(await call('/api/routine', { ...r, on: sw.checked })));
-    return h('div', { className: 'card' }, h('label', { className: 'line' }, sw, h('b', {}, r.name)), h('p', {}, `${whenText(r.when)}: ${subj(r.subjects)}. ${andList(r.rooms.map(titleOf))}.`), h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ag_change'), ariaLabel: `${t('ag_change')}: ${r.name}`, onclick: () => newRoutine(r) }), h('button', { className: 'soft', textContent: t('ag_meet_now'), ariaLabel: `${t('ag_meet_now')}: ${r.name}`, onclick: act($('eMeet'), async () => { await call('/api/routine/now', { id: r.id }); $('eMeet').textContent = t('ag_started'); setTimeout(agendaIn, 1500); }) }), h('button', { className: 'soft', textContent: t('ag_remove'), ariaLabel: `${t('ag_remove')}: ${r.name}`, onclick: act($('eMeet'), async () => { if (confirm(t('ag_remove_confirm'))) agendaIn(await call('/api/routine/remove', { id: r.id })); }) }))); }) : [h('p', {}, why || t('ag_empty'))]), ...A.rounds.filter(r => r.on).map(r => h('p', {}, h('small', {}, t('ag_round', r.name)))));
+    return h('div', { className: 'card' }, h('label', { className: 'line' }, sw, h('b', {}, r.name)), h('p', {}, `${whenText(r.when)}: ${subj(r.subjects)}. ${andList(r.rooms.map(titleOf))}.`), h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ag_change'), ariaLabel: `${t('ag_change')}: ${r.name}`, onclick: () => newRoutine(r) }), h('button', { className: 'soft', textContent: t('ag_meet_now'), ariaLabel: `${t('ag_meet_now')}: ${r.name}`, onclick: act($('eMeet'), async () => { await call('/api/routine/now', { id: r.id }); $('eMeet').textContent = t('ag_started'); setTimeout(agendaIn, 1500); }) }), h('button', { className: 'soft', textContent: t('ag_remove'), ariaLabel: `${t('ag_remove')}: ${r.name}`, onclick: act($('eMeet'), async () => { if (confirm(t('ag_remove_confirm'))) agendaIn(await call('/api/routine/remove', { id: r.id })); }) }))); }) : [h('p', {}, why || t('ag_empty'))]), ...A.rooms.filter(r => r.why === 'out_phone' && r.marked).map(r => h('div', { className: 'row' }, h('span', {}, `${r.title}: ${t('out_phone')}`), h('button', { className: 'soft', textContent: t('ag_only_me'), onclick: act($('eMeet'), async () => { if (confirm(t('ag_only_me_confirm', r.title))) agendaIn(await call('/api/outside', { room: r.name })); }) }))), ...A.rounds.filter(r => r.on).map(r => h('p', {}, h('small', {}, t('ag_round', r.name)))));
   if (document.activeElement !== $('agHush')) $('agHush').value = A.hush.join('\n');
   const wait = A.minutes.filter(m => m.state === 'pending'); $('t-mlook').classList.toggle('dot', wait.length > 0);
   const key = wait.map(m => m.id).join(); if ($('agLook').dataset.k !== key) { $('agLook').dataset.k = key; $('agLook').replaceChildren(...(wait.length ? await Promise.all(wait.map(minutesCard)) : [h('p', {}, t('ag_nothing'))])); }

@@ -653,7 +653,7 @@ def create_project(name, ags):
     for a in ags: change_agent(name, a, 'install')
     set_up_room(name, False)
     create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
-    ok = git_init(p)
+    ok = git_init(p); shutil.rmtree(os.path.join(DATA, 'bank', name), ignore_errors=True)   # notes of an old project with this name
     with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
     return 201, {'name': name, 'warning': None if ok else 'git_failed'}
 
@@ -919,7 +919,7 @@ def office():
             w = {'now': [c['text'] for c in commits(n, at, 3)], 'parking': todo(n, at)} if raw else get_wall(n)
         except (Err, OSError): w = {'now': [], 'parking': []}
         out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in op else None,
-                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'acting': acting(n, s['status'], active(b, n)) if s else ['chief'] if own and own[0]['status'] == 'busy' else [], 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
@@ -988,7 +988,7 @@ def move(b, j, state):
     if state in OVER:
         nxt = not active(b, j['room']) and next((x for x in b['jobs'] if x['room'] == j['room'] and x['state'] == 'queued'), None)
         if nxt: move(b, nxt, 'asking')
-        if state == 'done': notice(b, j['room'], f"WORK {j['id']}: it is done. Record it in history and update the board.", meeting=True, keep=True)
+        if state == 'done': notice(b, j['room'], f"WORK {j['id']}: it is done and recorded in history. Update the board.", meeting=True, keep=True)
     elif state not in (*WAITS, 'queued'): notice(b, j['room'], f"WORK {j['id']}: the state is {state}. Run: {office_cmd()} work read {j['room']}", meeting=True, keep=True)
 
 
@@ -1078,7 +1078,7 @@ def job_plan(room, t):
     with board(rev=False) as b:
         j = active(b, room)
         if not j or j['state'] not in ('asking', 'refining'): raise Err(409, 'request_moved')
-        j['plans'] += 1; j.pop('approved', None); j['sha'] = hashlib.sha256(raw.encode()).hexdigest()
+        tally(j, 'architect', 'plans'); tally(j, 'tech-lead', 'plans'); j['plans'] += 1; j.pop('approved', None); j['sha'] = hashlib.sha256(raw.encode()).hexdigest()
         write_atomic(os.path.join(job_dir(j), f"plan-{j['plans']}.json"), raw); move(b, j, 'plan_review')   # the copy shown and approved is ours
     return 'ok: end your turn, the Director is reading the plan'
 
@@ -1512,6 +1512,7 @@ def job_qa(room, t):
         if now_tree != j['tree']: j['result'] = 'The code changed after the checks: run work test again.'; move(b, j, 'building'); return 'the code changed after the checks: run work test again'
         j['qa'] = {'cases': [{k: c[k] for k in ('item', 'how', 'what', 'result')} for c in cs], 'not_tested': r.get('not_tested', [])}
         bad = [c for c in cs if c['result'] == 'FAIL']
+        tally(j, 'qa', 'tested', len(cs)); tally(j, 'qa', 'caught', len(bad))
         if r['verdict'] == 'FAIL' and not bad: raise Err(400, 'bad_qa')   # nothing to fix
         if bad or r['verdict'] == 'FAIL': fail(b, j, 'QA FAILED\n' + '\n'.join(f"- {c['item']}: {c['how']} -> {c['what']}" for c in bad)); return 'QA failed it: fix and run work test again'
         if not script.strip(): raise Err(400, 'qa_no_script')
@@ -1543,6 +1544,7 @@ def job_review(room, t):
         if now_tree != j['tree']: j['result'] = 'The code changed after the checks: run work test again.'; move(b, j, 'building'); return 'the code changed after the checks: run work test again'
         j['reviews'] = {k: {'verdict': r[k]['verdict'], 'report': r[k]['report']} for k in need}
         bad = [k for k in need if r[k]['verdict'] == 'FAIL']
+        for k in need: tally(j, k, 'reviewed'); tally(j, k, 'caught', int(k in bad))
         if bad: fail(b, j, 'REVIEW FAILED\n' + '\n\n'.join(f"{k}: {r[k]['report'][:5000]}" for k in bad)); return 'reviewers failed it: fix and run work test again'
         if plan_of(j)['publish']['kind'] != 'none' and not script_of(j): fail(b, j, 'deploy/office.sh is missing.'); return 'deploy/office.sh is missing: write it and run work test again'
         j['fails'] = 0; move(b, j, 'ready')
@@ -1771,6 +1773,47 @@ TOOLS = ('Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', '
 WRITES, GUARDED = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'), {'.git', '.claude', '.husky', '.vscode', '.idea', '.devcontainer', '.cargo', '.yarn', '.mvn', '.mcp.json', '.envrc'}
 
 
+ACTING = {}   # {room: {agent: last time it used a tool}}
+
+
+def acts(room, kind):
+    a = str(kind or '').split(':')[-1]; a = a if re.fullmatch(r'[a-z0-9-]{1,40}', a) else 'chief'
+    r = ACTING.setdefault(room, {}); r[a] = time.time()
+    for k in [k for k, v in r.items() if v < time.time() - 600]: del r[k]
+
+
+STAGE = {'asking': ['architect', 'tech-lead'], 'refining': ['architect', 'tech-lead'], 'building': ['tdd-guide'], 'fixing': ['tdd-guide'], 'qa': ['qa'], 'reviewing': ['code-reviewer', 'security-reviewer']}
+
+
+def acting(room, status, j):
+    """Who is working right now: who used a tool in the last minute and a half; until then, who the stage belongs to."""
+    if status != 'busy': return []
+    return sorted(k for k, v in ACTING.get(room, {}).items() if v > time.time() - 90) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
+
+
+def tally(j, agent, key, n=1): t = j.setdefault('tally', {}).setdefault(agent, {}); t[key] = t.get(key, 0) + n
+
+
+def agent_card(room, agent):
+    """What this agent did in this room, from the office's own records only."""
+    folder(room); jobs = [j for j in load_board().get('jobs', []) if j['room'] == room]; done = [j for j in jobs if j['state'] == 'done']; sums, last = {}, []
+    for j in jobs:
+        for k, n in j.get('tally', {}).get(agent, {}).items(): sums[k] = sums.get(k, 0) + n
+    for j in done[::-1][:3]:
+        try: last.append(plan_of(j)['title'])
+        except (Err, OSError, TypeError, KeyError): continue
+    return {'agent': agent, 'done': len(done), 'doing': sum(j['state'] not in OVER for j in jobs), 'sums': sums, 'last': last, 'commits': commit_count(room)}
+
+
+def commit_count(room):
+    """Changes recorded in the project's git, from its own log file (git is not run)."""
+    try:
+        with os.fdopen(os.open(os.path.join(inside(room, *base_of(room, own_sessions(room)), '.git', 'logs'), 'HEAD'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): return 0
+            return len(re.findall(rb'\t(?:commit|merge)[^\n:]{0,40}:', f.read(8 << 20)))
+    except (Err, OSError): return 0
+
+
 def target_of(tool, i): return str((i.get('command') or '') if tool == 'Bash' else i.get('file_path') or i.get('notebook_path') or i.get('path') or i.get('url') or i.get('query') or i.get('pattern') or '')
 
 
@@ -1804,7 +1847,7 @@ def hook(raw, wait=3600, room=None, gone=lambda: False):
     try: d = json.loads(raw)
     except (ValueError, RecursionError): d = None
     if isinstance(d, dict) and d.get('hook_event_name') == 'PreToolUse':   # rooms behind the wall: refuses, never asks
-        who, i, tool = room or cwd_room(), d.get('tool_input'), d.get('tool_name'); what = target_of(tool, i) if isinstance(i, dict) else ''
+        who, i, tool = room or cwd_room(), d.get('tool_input'), d.get('tool_name'); acts(who, d.get('agent_type')); what = target_of(tool, i) if isinstance(i, dict) else ''
         bad = not what or len(what) > 60000 or (never(what) if tool == 'Bash' else guarded(who, what))
         why = 'The Director stopped everything. End your turn.' if stopped(who) else 'The office never allows this. Find another way inside the project.' if bad else ''
         return json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}} if why else {})
@@ -2145,7 +2188,7 @@ def news(room, since):
 
 HIDE_TEXT = [(re.compile(p, re.I), r) for p, r in (
     (r'\b(sk|pk|ghp|gho|xox[a-z]|AKIA|AIza|eyJ)[A-Za-z0-9_.\-]{8,}', '[key]'), (r'[A-Za-z0-9+/_\-]{32,}={0,2}', '[key]'), (r'\b[\w.+-]{1,64}@[\w-]{1,60}(\.[\w-]{1,20}){1,4}', '[e-mail]'),
-    (r'\b(https?|ftp|ssh)://\S{1,300}|\bwww\.\S{1,200}', '[address]'), (r'\b\d{1,3}(\.\d{1,3}){3}\b', '[address]'), (r'\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b', '[document]'),
+    (r'\b[a-z][a-z0-9+.\-]{1,15}://\S{1,300}|\bwww\.\S{1,200}', '[address]'), (r'[^\s/:@]{1,64}:[^\s/@]{1,64}@\S{1,100}', '[key]'), (r'\b\d{1,3}(\.\d{1,3}){3}\b', '[address]'), (r'\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b', '[document]'),
     (r'\+?\(?\d{2,3}\)?[ .-]?\d{4,5}[ .-]?\d{4}\b', '[phone]'), (r'\d[\d .,\-]{4,30}\d', '[number]'), (r'(?<!\w)(~|\.{1,2})?/[\w.\-]{1,80}(/[\w.\-]{1,80}){0,12}', '[file]'))]
 
 
@@ -2222,7 +2265,7 @@ def add_minutes(b, r, state, items=(), out=()):
     l = b.setdefault('minutes', []); i = f"S-{max([int(x['id'][2:]) for x in l], default=0) + 1:03d}"
     for x in l:
         if x['routine'] == r['id'] and x['state'] == 'pending' and state == 'pending': x['state'] = 'replaced'   # never two waiting: the new one read the same notes
-    l.append({'id': i, 'routine': r['id'], 'name': r['name'], 'at': now(), 'state': state, 'n': len(items), 'yours': any(x['yours'] for x in items)}); b['minutes'] = l[-60:]
+    l.append({'id': i, 'routine': r['id'], 'name': r['name'], 'at': now(), 'state': state, 'n': len(items), 'yours': any(x['yours'] for x in items)}); b['minutes'] = [x for x in l[:-60] if x['state'] == 'pending'] + l[-60:]
     write_atomic(os.path.join(DATA, 'meetings', i + '.json'), json.dumps({'items': list(items), 'out': list(out), 'rooms': r['rooms'], 'start': r.get('start', '')}, ensure_ascii=False))
     return i
 
@@ -2234,7 +2277,7 @@ def hold(rid, manual=False):
         if not r: return
         day, start = now()[:10], now()[:10]
         if not settings().get('consent') or not walled() or panic_state(): state = 'missed'
-        elif sum(x['at'][:10] == day and x['state'] not in ('quiet', 'missed') for x in b.get('minutes', [])) >= 3: state = 'limit'
+        elif sum(x['at'][:10] == day and x['state'] not in ('quiet', 'missed', 'limit') for x in b.get('minutes', [])) >= 3: state = 'limit'
         else: state = ''
         with board(rev=False) as b2:   # before anything is spent: a crash never repeats it
             x = next((y for y in b2.get('routines', []) if y['id'] == rid), None)
@@ -2255,7 +2298,7 @@ def hold(rid, manual=False):
         with board(rev=False) as b2:
             x = next((y for y in b2.get('routines', []) if y['id'] == rid), None)
             if x and items is not None: x['seen'] = seen
-            add_minutes(b2, {**r, 'start': start}, 'failed' if items is None else 'pending' if items else 'quiet', items or (), out)
+            add_minutes(b2, {**r, 'start': start}, 'failed' if items is None else 'pending' if items else 'empty', items or (), out)
     finally: HELD['running'] = None; HOLDING.release()
 
 
@@ -2334,11 +2377,18 @@ def save_hush(d):
     return 200, agenda()
 
 
+def clear_outside(d):
+    """The Director says nobody else talks to this room. With a bot on now it is marked again."""
+    folder(d.get('room'))
+    with board(rev=False) as b: b['outside'] = [x for x in b.get('outside', []) if x != d['room']]
+    return 200, agenda()
+
+
 def agenda():
     b, ss, ob, bt = load_board(), sessions(), alive(), bots()
     title = lambda n: b.get('titles', {}).get(n) or n
     return {'routines': b.get('routines', []), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'hush': b.get('hush', []), 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
-            'rooms': [{'name': n, 'title': title(n), 'why': can_meet(n, b, ob, ss, bt)} for n in floor(b)], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
+            'rooms': [{'name': n, 'title': title(n), 'why': can_meet(n, b, ob, ss, bt), 'marked': n in b.get('outside', []) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b)], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
 
 
 # ---------- rooms' command line ----------
@@ -2463,7 +2513,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': save_routine, '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/minutes/share': share, '/api/minutes/keep': keep_minutes, '/api/hush': save_hush, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': save_routine, '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/minutes/share': share, '/api/minutes/keep': keep_minutes, '/api/hush': save_hush, '/api/outside': clear_outside, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -2542,7 +2592,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/agenda': agenda, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
