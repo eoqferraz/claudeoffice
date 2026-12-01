@@ -8,6 +8,7 @@ command -v apt-get >/dev/null || { echo "This installer is for Ubuntu, Debian an
 
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { command -v python3 >/dev/null && echo "Python 3.9 or newer is needed." && exit 1; }
 need=(); for p in python3 tmux git curl; do command -v $p >/dev/null || need+=($p); done
+command -v bwrap >/dev/null || need+=(bubblewrap)
 export PATH="$HOME/.local/bin:$PATH"
 command -v claude >/dev/null && has=1
 APP="$HOME/.local/share/applications/claudeoffice.desktop"

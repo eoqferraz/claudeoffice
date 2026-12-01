@@ -21,6 +21,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 import fcntl, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import wall
 
 DEMO = '--demo' in sys.argv
 ROOT = os.path.dirname(os.path.realpath(__file__))
@@ -1012,11 +1013,16 @@ def fail(b, j, why):
     move(b, j, 'stuck' if j['fails'] >= 3 else 'fixing')
 
 
-def execute(room, cmd, limit=1800, env=None):
-    """Runs one command in the project. Returns (code, last 64 KB of output)."""
-    e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ} | (env or {})   # the server's own environment may carry keys
+def execute(room, cmd, limit=1800, env=None, walled=True):
+    """Runs one command in the project, inside the room's wall. Returns (code, last 64 KB of output)."""
+    run = ['bash', '-c', cmd]
+    if walled and not wall.off():
+        if not wall.works(): return 126, tr('no_wall')   # never outside the wall by accident
+        run = wall.command(DATA, room, folder(room), run)
+    e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ}
+    e = (wall.env() if run[0] == 'bwrap' else e) | (env or {})   # the server's own environment may carry keys
     with tempfile.TemporaryFile() as f:
-        p = subprocess.Popen(['nice', '-n', '10', 'bash', '-c', cmd], cwd=folder(room), env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); LIVE.add(p.pid)
+        p = subprocess.Popen(['nice', '-n', '10', *run], cwd=folder(room), env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); LIVE.add(p.pid)
         end = time.time() + limit
         while p.poll() is None and time.time() < end and os.fstat(f.fileno()).st_size < 50 << 20: time.sleep(.2)
         over = p.poll() is None
@@ -1141,7 +1147,7 @@ def job_accept(d):
 
 
 def deploy(room, step):
-    sec = secrets_of(room); code, out = execute(room, 'bash deploy/office.sh ' + step, env=sec)
+    sec = secrets_of(room); code, out = execute(room, 'bash deploy/office.sh ' + step, env=sec, walled=False)   # ponytail: publishing writes outside the project; it enters the wall with the badges
     for v in sorted(sec.values(), key=len, reverse=True):
         for x in [v, *[l for l in v.splitlines() if len(l) > 5]]: out = out.replace(x, '***')
     return code, f'$ deploy/office.sh {step}\n{out[-6000:]}\n[exit {code}]'
@@ -1437,7 +1443,7 @@ def ask_room(room, c):
         if not x or len(raw) + len(x) > MAX or time.time() > end: raise ValueError
         raw += x
     d = json.loads(raw); a, t = d['argv'], d.get('text')
-    if not isinstance(a, list) or not a or len(a) > 12 or not all(isinstance(x, str) and len(x) <= 8000 and '\0' not in x for x in a) or not isinstance(t, str | None): raise ValueError
+    if not isinstance(a, list) or not a or len(a) > 12 or not all(isinstance(x, str) and len(x) <= 8000 and '\0' not in x for x in a) or not isinstance(t, (str, type(None))): raise ValueError
     if a == ['hook']:
         def gone():
             try: return c.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) == b''

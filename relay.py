@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""First process inside the wall: gives the room a local proxy whose only way out is the office's socket, then runs the command."""
+import socket, subprocess, sys, threading
+
+
+def pump(a, b):
+    try:
+        while d := a.recv(65536): b.sendall(d)
+    except OSError: pass
+    try: b.shutdown(socket.SHUT_WR)
+    except OSError: pass
+
+
+def both(a, b):
+    t = threading.Thread(target=pump, args=(a, b), daemon=True); t.start(); pump(b, a); t.join()
+    a.close(); b.close()
+
+
+def out(c):
+    u = socket.socket(socket.AF_UNIX)
+    try: u.connect('/run/net/s')
+    except OSError: c.close(); return
+    both(c, u)
+
+
+def serve(l):
+    while True: threading.Thread(target=out, args=(l.accept()[0],), daemon=True).start()
+
+
+if __name__ == '__main__':
+    l = socket.socket(); l.bind(('127.0.0.1', 3128)); l.listen(64)
+    threading.Thread(target=serve, args=(l,), daemon=True).start()
+    r = subprocess.call(sys.argv[1:]); sys.exit(128 - r if r < 0 else r)

@@ -405,6 +405,21 @@ class Test(Base):
             time.sleep(.1)
         self.assertEqual(a[0]['room'], 'ga'); k.close(); time.sleep(1.5); self.assertEqual([x for x in s.asks() if x['room'] == 'ga'], [])   # the room left: the card goes away
 
+    def test_isolation(self):
+        import wall
+        if not wall.works(): self.skipTest('no bwrap here')
+        self.new('wa'); self.new('wb'); put(s.root() + '/wb/secret', 'x'); put(T + '/owner-key', 'k'); R = lambda c: s.execute('wa', c, 20)
+        self.assertEqual(R('echo hi > made && cat made && python3 -c "print(1)"'), (0, 'hi\n1\n')); self.assertEqual(get(s.root() + '/wa/made'), 'hi\n')
+        for c in (f'cat {s.root()}/wb/secret', f'ls {s.root()}/wb', f'cat {T}/owner-key', f'ls {s.DATA}', f'cat {s.DATA}/token', 'ls ' + os.path.dirname(os.path.realpath(__file__)), 'ls /run/docker.sock /var/run', 'cat /etc/passwd', 'touch /x', 'touch /usr/x', 'touch /run/net/x', f'kill -0 {os.getpid()}', 'unshare -U true', 'curl -s -m 3 https://1.1.1.1 --noproxy "*"'): self.assertNotEqual(R(c)[0], 0, c)
+        os.symlink(s.root() + '/wb', s.root() + '/wa/ln'); self.assertNotEqual(R('cat ln/secret')[0], 0)
+        self.assertNotEqual(R(f'python3 -c "import socket;socket.create_connection((\'127.0.0.1\',{self.port}),2)"')[0], 0)   # the office itself
+        ask = lambda w: R(f'python3 -c "import socket;k=socket.create_connection((\'127.0.0.1\',3128),5);k.sendall(b\'{w} HTTP/1.1\\r\\n\\r\\n\');print(k.recv(99))"')[1]
+        for w in ('CONNECT 127.0.0.1:443', 'CONNECT localhost:443', 'CONNECT 10.0.0.1:443', 'CONNECT 169.254.169.254:443', 'CONNECT [::1]:443', 'CONNECT 1.1.1.1:80', 'GET http://1.1.1.1/', 'CONNECT 2130706433:443', 'CONNECT 0x7f.1:443', 'CONNECT 100.64.0.1:443'): self.assertIn('403', ask(w), w)
+        self.assertEqual(s.execute('wa', 'echo $HOME $MY')[1], '/home/room\n'); self.assertEqual(s.execute('wa', 'exit 7')[0], 7); self.assertEqual(s.execute('wa', 'sleep 60 & sleep 60', 1)[0], 124)
+        old, wall.works = wall.works, lambda: False
+        try: self.assertEqual(s.execute('wa', 'touch no')[0], 126); self.assertFalse(os.path.exists(s.root() + '/wa/no'))   # no wall: nothing runs
+        finally: wall.works = old
+
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')
 
