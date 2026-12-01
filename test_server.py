@@ -403,6 +403,12 @@ class Test(Base):
             a = [x for x in s.asks() if x['room'] in ('ga', 'gb')]
             if a: break
             time.sleep(.1)
+        time.sleep(12); s.permission({'id': a[0]['id'], 'allow': True}); self.assertIn('allow', json.loads(k.makefile('rb').readline())['out'])   # the answer arrives, even after a while
+        k.close(); k = socket.socket(socket.AF_UNIX); k.connect(P['ga']); k.sendall(json.dumps({'argv': ['hook'], 'text': ev}).encode() + b'\n')
+        for _ in range(50):
+            a = [x for x in s.asks() if x['room'] in ('ga', 'gb')]
+            if a: break
+            time.sleep(.1)
         self.assertEqual(a[0]['room'], 'ga'); k.close(); time.sleep(1.5); self.assertEqual([x for x in s.asks() if x['room'] == 'ga'], [])   # the room left: the card goes away
 
     def test_isolation(self):
@@ -429,6 +435,20 @@ class Test(Base):
         old, wall.works = wall.works, lambda: False
         try: self.assertEqual(s.execute('wa', 'touch no')[0], 126); self.assertFalse(os.path.exists(s.root() + '/wa/no'))   # no wall: nothing runs
         finally: wall.works = old
+
+    def test_walled_room(self):
+        import wall
+        self.new('wr', 'chief'); put(s.DATA + '/claude-token', 'k' * 40); os.chmod(s.DATA + '/claude-token', 0o644); self.assertIsNone(wall.key(s.DATA))   # others could read it
+        os.chmod(s.DATA + '/claude-token', 0o600); self.assertEqual(wall.key(s.DATA), 'k' * 40)
+        try:
+            if not s.walled(): self.skipTest('no bwrap here')
+            d = s.room_files('wr'); self.assertIn('/office/office hook', get(d + '/room.json')); self.assertIn('/office/office', get(d + '/rules.md')); self.assertNotIn('k' * 40, ' '.join(s.wall_cmd('wr', s.folder('wr'), [])))
+            H = s.DATA + '/home/wr'; out = T + '/owner-sessions'; os.makedirs(out + '/sessions', exist_ok=True); put(out + '/sessions/1.json', '{"status":"idle"}')
+            os.symlink(out, H + '/.claude')   # the room plants a link: the server does not follow it, nor deletes through it
+            s.walled_sessions(clear='wr'); self.assertTrue(os.path.exists(out + '/sessions/1.json')); self.assertRaises(OSError, s.open_home, 'wr', '.claude', 'sessions', flags=1)
+            put(s.root() + '/wr/a.txt', 'x'); put(s.root() + '/wr/.env', 'K=1'); subprocess.run(['git', 'init', '-q', s.root() + '/wr'], check=True); s.record('wr', "title 'q'; touch pwned")
+            log = subprocess.run(['git', '-C', s.root() + '/wr', 'log', '--format=%s', '--name-only'], capture_output=True, text=True).stdout; self.assertIn("title 'q'; touch pwned", log); self.assertIn('a.txt', log); self.assertNotIn('.env', log); self.assertFalse(os.path.exists(s.root() + '/wr/pwned'))
+        finally: os.remove(s.DATA + '/claude-token')
 
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')

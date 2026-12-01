@@ -1,6 +1,6 @@
 """The wall around a room: it sees its project, its own home and the system's programs. No other project, no home of the
 owner, no network except the office's door. Uses bubblewrap (bwrap), which the installer puts on the computer."""
-import ipaddress, os, shutil, socket, stat, subprocess, threading
+import ipaddress, os, shutil, socket, stat, subprocess, sys, threading
 from relay import both
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
@@ -33,26 +33,25 @@ def node():
     return None if base == '/usr' or base.startswith('/usr/') else base
 
 
-def command(data, room, project, cmd):
+def command(data, room, project, cmd, guard=GUARD, extra=()):
     """The command wrapped by the wall. `project` was already checked by the caller: a real folder, not a link."""
     mine = {}
     for k in ('home', 'tmp', 'net'):
         mine[k] = os.path.join(data, k, room); os.makedirs(mine[k], mode=0o700, exist_ok=True)
         if os.path.realpath(mine[k]) != os.path.join(os.path.realpath(data), k, room): raise OSError('not a real folder')
-    door(os.path.join(mine['net']), room)
     a = ['bwrap', *FENCE, '--ro-bind', '/usr', '/usr', *LINKS, '--proc', '/proc', '--dev', '/dev', '--dir', '/etc']
     for x in ETC: a += ['--ro-bind-try', '/etc/' + x, '/etc/' + x]
     n = node()
     if n: a += ['--ro-bind', n + '/bin', '/opt/node/bin', '--ro-bind', n + '/lib', '/opt/node/lib']
     a += ['--bind', mine['tmp'], '/tmp', '--bind', mine['home'], '/home/room', '--ro-bind', mine['net'], '/run/net', '--ro-bind', os.path.join(ROOT, 'relay.py'), '/office/relay.py',
           '--bind', project, project]
-    for x in GUARD:   # what they hold runs later, outside the wall: hooks, settings
+    for x in guard:   # what they hold runs later, outside the wall: hooks, settings
         p = os.path.join(project, x); empty = os.path.join(data, 'empty')
         try: m = os.lstat(p).st_mode
         except FileNotFoundError: os.makedirs(empty, mode=0o700, exist_ok=True); a += ['--ro-bind', empty, p]; continue   # nor create one (bwrap leaves an empty folder there)
         if not stat.S_ISDIR(m) and not stat.S_ISREG(m): raise OSError(x + ' is not a real folder')
-        a += ['--ro-bind', p, p]   # ponytail: a room outside the wall could swap it here; closes when its session is inside
-    a += ['--remount-ro', '/', '--chdir', project]
+        a += ['--ro-bind', p, p]
+    a += [*extra, '--remount-ro', '/', '--chdir', project]
     return [*a, '/usr/bin/python3', '-I', '/office/relay.py', *cmd]
 
 
@@ -61,6 +60,35 @@ def env():
     e = {'HOME': '/home/room', 'PATH': '/opt/node/bin:/usr/local/bin:/usr/bin:/bin', 'TMPDIR': '/tmp', 'LANG': os.environ.get('LANG', 'C.UTF-8'), 'USER': 'room', 'LOGNAME': 'room', 'SHELL': '/bin/bash', 'NO_PROXY': 'localhost,127.0.0.1', 'no_proxy': 'localhost,127.0.0.1'}
     if 'TZ' in os.environ: e['TZ'] = os.environ['TZ']
     return e | {k: proxy for k in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy')}
+
+
+def key(data):
+    """The room's Claude key. None if absent or if others could read it."""
+    try: fd = os.open(os.path.join(data, 'claude-token'), os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError: return None
+    with os.fdopen(fd) as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid(): return None
+        return f.read(4096).strip() or None
+
+
+def session(data, room, project, args):
+    """Claude's own command inside the wall. Its settings, rules and the office's command come from the server, read only."""
+    r, exe = os.path.join(data, 'rooms', room), os.path.realpath(shutil.which('claude') or '/')
+    with open(exe, 'rb') as f:
+        if f.read(4) != b'\x7fELF': raise OSError('claude is not a single program')   # the npm kind would need its whole folder
+    empty = os.path.join(r, 'empty.json')
+    x = ['--ro-bind', exe, '/office/claude', '--ro-bind', os.path.join(ROOT, 'room.py'), '/office/office', '--ro-bind', r, '/office/room', '--ro-bind', os.path.join(data, 'gates', room), '/run/office']
+    for n in ('settings.json', 'settings.local.json'): x += ['--ro-bind', empty, '/home/room/.claude/' + n]   # the room does not give itself permissions
+    return command(data, room, project, ['/office/claude', *args], extra=x)
+
+
+def enter(data, room, project, *args):
+    """The room's pane. The key goes only in the environment: never in a file, an argument or a log."""
+    k = key(data)
+    if not k or not works(): sys.exit('The wall or the key is missing.')
+    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM') if n in os.environ} | {'CLAUDE_CODE_OAUTH_TOKEN': k, 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
+    os.execvpe('bwrap', session(data, room, project, args), e)
 
 
 def allowed(ip):
@@ -110,3 +138,6 @@ def pass_(c, slots):
                 c.sendall(b'HTTP/1.1 200 OK\r\n\r\n'); u.sendall(rest); both(c, u)
     except OSError: pass
     finally: slots.release()
+
+
+if __name__ == '__main__': enter(*sys.argv[1:])
