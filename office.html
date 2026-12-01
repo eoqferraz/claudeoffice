@@ -466,9 +466,9 @@ async function archIn() { const n = $('arSel').value; $('eArch').textContent = '
 $('arSel').onchange = archIn;
 // ---------- server room ----------
 const big = n => new Intl.NumberFormat(document.documentElement.lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n), num_ = (n, k) => h('div', { className: 'num' }, h('b', {}, n), h('span', {}, k));
-async function openSrv() { if (!$('dSrv').open) { $('dSrv').showModal(); srvTabs.show('spc'); } srvIn(); }
+async function openSrv() { if (!$('dSrv').open) { $('dSrv').showModal(); srvTabs.show('spc'); srvIn.was = ''; } srvIn(); }
 async function srvIn() {
-  let r; try { r = await call('/api/server'); } catch (x) { $('eSrv').textContent = x.message; return; } $('eSrv').textContent = ''; const m = r.machine, u = r.usage.data || {};
+  let r; try { r = await call('/api/server'); } catch (x) { $('eSrv').textContent = x.message; return; } $('eSrv').textContent = ''; const now_ = JSON.stringify(r); if (srvIn.was === now_) return; srvIn.was = now_; const m = r.machine, u = r.usage.data || {};
   $('srPc').replaceChildren(h('div', { className: 'nums' }, num_(m.free ? (m.free / 1024).toFixed(1) + ' GB' : '-', t('srv_mem', (m.total / 1024).toFixed(0))), num_(Math.min(100, Math.round(m.load / m.cpus * 100)) + '%', t('srv_cpu')), num_((r.disk.free / 1024).toFixed(0) + ' GB', t('srv_disk', (r.disk.total / 1024).toFixed(0))), num_(String(r.working), t('srv_working'))), h('p', {}, t('srv_limits')));
   $('srRooms').replaceChildren(...(r.rooms.length ? r.rooms.map(x => h('div', { className: 'row agrow' }, h('b', {}, x.title), h('span', {}, t('srv_room_mem', x.mem) + (x.own ? ` (${t('own_here')})` : '')))) : [h('p', {}, t('srv_noroom'))]));
   const days = [...new Set(Object.values(u).flatMap(Object.keys))].sort(), today = days.at(-1), sum = (x, i, d) => Object.entries(x).filter(([k]) => !d || k === d).reduce((s, [, v]) => s + v[i], 0), rows = Object.entries(u).sort((a, b) => sum(b[1], 1) - sum(a[1], 1)), cell = (x, d) => `${big(sum(x, 0, d))} ${t('tok_read')}, ${big(sum(x, 1, d))} ${t('tok_written')}`, all = Object.fromEntries(days.map(d => [d, [0, 1].map(i => rows.reduce((s, [, x]) => s + (x[d]?.[i] || 0), 0))]));

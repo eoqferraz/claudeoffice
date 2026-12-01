@@ -982,21 +982,22 @@ def usage():
 
 def count_usage(days=7, most=48 << 20):
     """{project: {day: [read, written]}}. Only numbers are taken from the transcripts; the rooms' ones are opened without following links."""
-    since, got = time.time() - days * 86400, {}
+    since, got, left_ = time.time() - days * 86400, {}, [2 << 30]   # never reads more than 2 GB in all
     def one(fd, room):
         with os.fdopen(fd, 'rb') as f:
             st = os.fstat(fd)
-            if not stat.S_ISREG(st.st_mode) or st.st_mtime < since: return
+            if not stat.S_ISREG(st.st_mode) or st.st_mtime < since or left_[0] <= 0: return
+            left_[0] -= min(st.st_size, most)
             if st.st_size > most: f.seek(st.st_size - most); f.readline()
             seen, r = {}, room
             for l in f:
                 if b'"usage"' not in l or len(l) > 4 << 20: continue
                 try: d = json.loads(l); m = d['message']; u = m['usage']; t = datetime.fromisoformat(d['timestamp'].replace('Z', '+00:00')).astimezone()
-                except (ValueError, KeyError, TypeError, RecursionError, AttributeError): continue
+                except (ValueError, KeyError, TypeError, RecursionError, AttributeError, OverflowError, OSError): continue
                 if t.timestamp() < since or not isinstance(u, dict): continue
                 if r is None: r = cwd_room(d['cwd']) if isinstance(d.get('cwd'), str) else None
                 n = lambda k: u.get(k) if type(u.get(k)) is int and u.get(k) >= 0 else 0
-                seen[str(m.get('id'))] = (t.strftime('%Y-%m-%d'), n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens'), n('output_tokens'))   # the same answer is written more than once
+                seen[str(m.get('id') or d.get('uuid') or len(seen))] = (t.strftime('%Y-%m-%d'), n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens'), n('output_tokens'))   # the same answer is written more than once
             for day, a, b in seen.values(): x = got.setdefault(r or '', {}).setdefault(day, [0, 0]); x[0] += a; x[1] += b
     def walk_(fd, room, depth=0):
         try:
@@ -2449,9 +2450,10 @@ def people(rooms):
     for n in rooms:
         try:
             with os.fdopen(os.open(os.path.join(inside(n, '.git', 'logs'), 'HEAD'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
-                if stat.S_ISREG(os.fstat(f.fileno()).st_mode): out |= {m.decode('utf-8', 'replace') for m in re.findall(rb'^[0-9a-f]+ [0-9a-f]+ ([^<\n]{2,60}) <', f.read(1 << 20), re.M)}
+                st = os.fstat(f.fileno())
+                if stat.S_ISREG(st.st_mode): f.seek(max(0, st.st_size - (4 << 20))); out |= {m.decode('utf-8', 'replace') for m in re.findall(rb'^[0-9a-f]+ [0-9a-f]+ ([^<\n]{2,60}) <', f.read(4 << 20), re.M)}
         except (Err, OSError): continue
-    return sorted({w for x in out if x != 'claudeoffice' for w in (x.strip(), *[p for p in x.split() if len(p) >= 4])})[:200]
+    return sorted({w for x in out if x != 'claudeoffice' for w in (x.strip(), *[p for p in x.split() if len(p) >= 4])})[:3000]
 
 
 def meeting_room():
@@ -2582,8 +2584,8 @@ def meet_now(d):
     return 200, {}
 
 
-def get_minutes(i):
-    m = next((x for x in load_board().get('minutes', []) if x['id'] == i), None)
+def get_minutes(i, b=None):
+    m = next((x for x in (b or load_board()).get('minutes', []) if x['id'] == i), None)
     if not m: raise Err(404, 'no_routine')
     c = json.loads(read(os.path.join(DATA, 'meetings', m['id'] + '.json')))
     return {**m, **c, 'sha': minutes_sha(c['items'])}
@@ -2597,6 +2599,7 @@ def suggestion(d):
     if type(k) is not int or not 0 <= k < len(m['items']) or not isinstance(ok, bool): raise Err(400, 'bad_request')
     b = load_board(); ss, ob, bt = sessions(), alive(), bots(); it = m['items'][k]
     to = [n for n in it['to'] if n in projects() and not can_meet(n, b, ob, ss, bt)] if ok else []
+    if ok and not to: raise Err(409, 'sug_nobody')   # nothing would happen: it stays on the desk
     with board(rev=False) as b:
         x = next((y for y in b.get('minutes', []) if y['id'] == m['id']), None)
         if not x or x['state'] != 'pending' or str(k) in x.get('did', {}): raise Err(409, 'minutes_changed')
@@ -2613,7 +2616,7 @@ def suggestions(b):
     out = []
     for x in b.get('minutes', []):
         if x['state'] != 'pending': continue
-        try: c = get_minutes(x['id'])
+        try: c = get_minutes(x['id'], b)
         except (Err, OSError, ValueError, KeyError): continue
         r = next((y for y in b.get('routines', []) if y['id'] == x['routine']), {})
         out.append({'id': x['id'], 'at': x['at'], 'subjects': r.get('subjects', []), 'name': x['name'], 'sha': c['sha'], 'items': [{'i': k, 'kind': it['kind'], 'text': it['text'], 'to': it['to'], 'yours': it['yours']} for k, it in enumerate(c['items']) if str(k) not in x.get('did', {})]})
