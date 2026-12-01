@@ -119,19 +119,17 @@ def get_settings():
 
 
 EVERY = {'twice': 360, 'day': 1200, 'two': 2640, 'week': 9840}   # minutes; a little less than the name says, so the hour it ran does not push it to the next day
-ROUNDS = ('status', 'memory')   # always there; the Director may create others
+ROUNDS = ('status', 'memory', 'security', 'ideas')   # suggested by the office; the Director only turns them on
 
 
 def rounds(b):
     """The cards of the rounds. Everybody on the floor takes part except who was taken out."""
     cfg = b.get('round_cfg')
-    if cfg is None:   # how they were kept before, in the settings
+    if cfg is None:   # how they were kept before, in the settings; the ones written by hand are gone
         cfg, all_, old = {}, projects(), {tr(f'round_{k}_text', lang=l): k for k in ROUNDS for l in LANGS}
         for r in settings().get('rounds') or []:
-            k = old.get(r['text']); every = next((f for f, m in (('twice', 600), ('day', 1500), ('two', 2900)) if r['every'] <= m), 'week')
-            cfg[k or r['id']] = {'on': r['on'], 'freq': every, 'out': [n for n in all_ if n not in r['rooms']] if r['rooms'] else [], **({} if k else {'name': r['name'], 'text': r['text']})}
-    one = lambda i: {'on': False, 'freq': 'day', 'out': [], **cfg.get(i, {}), 'id': i}
-    return [{**one(k), 'name': tr(f'round_{k}_name'), 'text': tr(f'round_{k}_text'), 'own': False} for k in ROUNDS] + [{**one(i), 'own': True} for i in cfg if i not in ROUNDS]
+            if r['text'] in old: cfg[old[r['text']]] = {'on': r['on'], 'freq': next((f for f, m in (('twice', 600), ('day', 1500), ('two', 2900)) if r['every'] <= m), 'week'), 'out': [n for n in all_ if n not in r['rooms']] if r['rooms'] else []}
+    return [{'on': False, 'freq': 'day', 'out': [], **cfg.get(k, {}), 'id': k, 'name': tr(f'round_{k}_name'), 'text': tr(f'round_{k}_text')} for k in ROUNDS]
 
 
 def get_rounds(b=None):
@@ -140,24 +138,26 @@ def get_rounds(b=None):
 
 
 def save_round(d):
-    i, on, freq, out, gone = d.get('id'), d.get('on'), d.get('freq'), d.get('out'), d.get('remove')
-    if not (on is None or isinstance(on, bool)) or not (freq is None or isinstance(freq, str) and freq in EVERY) or not (out is None or isinstance(out, list) and len(out) <= 200 and all(isinstance(x, str) and NAME.fullmatch(x) for x in out)): raise Err(400, 'bad_request')
-    k = {n: v for n, v in (('on', on), ('freq', freq), ('out', out)) if v is not None}
-    for f, size in (('name', 60), ('text', 1000)):
-        if f in d or i is None:
-            v = d.get(f).strip() if isinstance(d.get(f), str) else ''
-            if not v or len(v) > size or i in ROUNDS or re.search(r'[\x00-\x09\x0b-\x1f\x7f]', v): raise Err(400, 'round_bad')
-            k[f] = v
+    i, on, freq, out = d.get('id'), d.get('on'), d.get('freq'), d.get('out')
+    if i not in ROUNDS or not (on is None or isinstance(on, bool)) or not (freq is None or isinstance(freq, str) and freq in EVERY) or not (out is None or isinstance(out, list) and len(out) <= 200 and all(isinstance(x, str) and NAME.fullmatch(x) for x in out)): raise Err(400, 'bad_request')
     with board(rev=False) as b:
-        cfg = {r['id']: {n: r[n] for n in ('on', 'freq', 'out', *(('name', 'text') if r['own'] else ()))} for r in rounds(b)}
-        if i is None:
-            if len(cfg) >= 20: raise Err(409, 'round_many')
-            i = secrets.token_hex(4); cfg[i] = {'on': False, 'freq': 'day', 'out': []}
-        if not isinstance(i, str) or i not in cfg: raise Err(404, 'round_bad')
-        if gone is True and i not in ROUNDS: del cfg[i]
-        else: cfg[i].update(k)
-        b['round_cfg'] = cfg
+        b['round_cfg'] = {r['id']: {n: r[n] for n in ('on', 'freq', 'out')} for r in rounds(b)}
+        b['round_cfg'][i].update({n: v for n, v in (('on', on), ('freq', freq), ('out', out)) if v is not None})
     return 200, get_rounds()
+
+
+TOUR = {}   # room -> the round being done there, for the page. ponytail: in memory, a restart only loses the drawing
+
+
+def tour(b, ss):
+    """Rooms doing a round right now: the message was typed and the room has not finished yet."""
+    wait = {a['proj'] for a in b.get('notices', []) if a['msg'].startswith('DIRECTOR ROUND')}; out = []
+    for n, x in list(TOUR.items()):
+        if n in wait and time.time() - x['at'] < 3600: continue
+        x.setdefault('sent', time.time())
+        if time.time() - x['sent'] > 1800 or active(b, n) or panic_state() or not any(s['status'] == 'busy' for s in sessions_of(n, ss)) and time.time() - x['sent'] > 12: TOUR.pop(n, None)
+        else: out.append({'room': n, 'id': x['id']})
+    return out
 
 
 def save_settings(d):
@@ -554,7 +554,7 @@ def run_rounds(t=None):
             for n in idle:
                 if n not in r['out'] and n not in waiting:
                     b.setdefault('rounds', {})[r['id']] = t   # only counts if it reached a room
-                    notice(b, n, f"DIRECTOR ROUND \"{r['name']}\": {r['text']}", meeting=True); waiting.add(n)
+                    TOUR[n] = {'id': r['id'], 'at': time.time()}; notice(b, n, f"DIRECTOR ROUND \"{r['name']}\": {r['text']}", meeting=True); waiting.add(n)
 
 
 ALERT = {}   # what only the person can solve, in plain words on the page
@@ -1143,7 +1143,7 @@ def office():
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'suggest': suggestions(b), 'boot': BOOT, 'update': not DEMO and newer(), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'tour': tour(b, ss), 'suggest': suggestions(b), 'boot': BOOT, 'update': not DEMO and newer(), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -2744,21 +2744,26 @@ def restart(d):
     """Starts again with the files on disk, in the same process: the rooms keep open, and nobody types a command. Refused in the middle of a test, a publication or a meeting."""
     if DEMO or not ARGV: raise Err(409, 'demo_only')
     if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
-    if HOLDING.locked(): RUN.release(); raise Err(409, 'office_busy')
+    if not HOLDING.acquire(blocking=False): RUN.release(); raise Err(409, 'office_busy')
+    free = lambda: (RUN.release(), HOLDING.release())
     try:
         for f in CODE:
             t = read(os.path.join(ROOT, f)).decode()
             if f.endswith('.py'): compile(t, f, 'exec')
             elif f.endswith('.json'): json.loads(t)
-    except (SyntaxError, ValueError, OSError) as e: RUN.release(); print('restart:', repr(e), file=sys.stderr, flush=True); raise Err(409, 'update_bad')
-    def go():   # RUN stays taken: nothing heavy starts now
+    except (SyntaxError, ValueError, OSError) as e: free(); print('restart:', repr(e), file=sys.stderr, flush=True); raise Err(409, 'update_bad')
+    def go():   # both stay taken: nothing heavy starts now
         time.sleep(.5)
-        with open(os.path.join(DATA, '.lock'), 'w') as t:
-            fcntl.flock(t, fcntl.LOCK_EX)   # no board half written
+        try:
+            t = open(os.path.join(DATA, '.lock'), 'w'); fcntl.flock(t, fcntl.LOCK_EX)   # no board half written
             try:
-                if stat.S_ISREG(os.fstat(1).st_mode): os.ftruncate(1, 0); os.lseek(1, 0, 0)   # the address is printed again
+                if os.path.samestat(os.fstat(1), os.stat(os.path.join(DATA, 'server.log'))): os.ftruncate(1, 0); os.lseek(1, 0, 0)   # the address is printed again
             except OSError: pass
-            os.execv(sys.executable, [sys.executable, os.path.join(ROOT, 'server.py'), *ARGV])
+            os.environ['CLAUDEOFFICE_AGAIN'] = '1'; os.execv(sys.executable, [sys.executable, os.path.join(ROOT, 'server.py'), *ARGV])
+        except Exception as e:
+            try: t.close()
+            except NameError: pass
+            os.environ.pop('CLAUDEOFFICE_AGAIN', None); free(); print('restart:', repr(e), file=sys.stderr, flush=True)
     threading.Thread(target=go, daemon=True).start()
     return 200, {'boot': BOOT}
 
@@ -3053,7 +3058,7 @@ def main():
                 os.path.isdir(os.path.join(DATA, 'gates', r)) and gate(r)
                 os.path.isdir(os.path.join(DATA, 'net', r)) and wall.door(os.path.join(DATA, 'net', r), r)   # or an open room would lose Claude
             except (OSError, Err) as e: print('room socket:', r, type(e).__name__, flush=True)   # one room does not stop the others
-        for f in (courier, worker, wake): threading.Thread(target=f, daemon=True).start()
+        for f in (courier, worker, *(() if os.environ.pop('CLAUDEOFFICE_AGAIN', None) else (wake,))): threading.Thread(target=f, daemon=True).start()
     print(f'page: http://claudeoffice.localhost:{s.server_address[1]}/?token={s.token}', flush=True)
     try: s.serve_forever()
     except KeyboardInterrupt: pass

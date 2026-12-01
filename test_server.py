@@ -180,30 +180,29 @@ class Test(Base):
 
     def test_rounds(self):
         self.assertTrue(all(not r['on'] and r['out'] == [] for r in s.rounds({})))
-        for bad in ({}, {'name': 'x'}, {'name': 'x', 'text': ' '}, {'id': 'status', 'text': 'x', 'name': 'y'}, {'id': 'status', 'on': 1}, {'id': 'status', 'freq': 'hour'}, {'id': 'status', 'freq': []}, {'id': 'status', 'out': ['../x']}, {'id': 'status', 'out': 'x'}): self.assertEqual(self.post('/api/round', **bad)[0], 400, bad)
-        self.assertEqual(self.post('/api/round', id='nope', on=True)[0], 404); self.assertEqual(self.post('/api/round', id=5, on=True)[0], 404); self.assertEqual(self.post('/api/round', id=[], on=True)[0], 404)
+        for bad in ({}, {'id': 'mine', 'on': True}, {'id': []}, {'id': 5}, {'id': 'status', 'on': 1}, {'id': 'status', 'freq': 'hour'}, {'id': 'status', 'freq': []}, {'id': 'status', 'out': ['../x']}, {'id': 'status', 'out': 'x'}): self.assertEqual(self.post('/api/round', **bad)[0], 400, bad)
         for r in ('r1', 'r2', 'r3'): self.new(r)
-        self.notices(); new = lambda **k: [r['id'] for r in self.post('/api/round', name='r', text='do it', **k)[1]['rounds']][-1]
-        off = [x for x in s.projects() if x not in ('r1', 'r2')]; i = new(on=True, freq='twice', out=off); self.assertEqual([r['id'] for r in self.req('GET', '/api/rounds')[1]['rounds']], ['status', 'memory', i]); self.post('/api/settings', language='en'); self.assertEqual(len(s.rounds(s.load_board())), 3)
-        self.assertEqual(self.post('/api/round', id='status', remove=True)[0], 200); self.assertEqual(len(s.rounds(s.load_board())), 3)   # the two of the office are never removed
+        self.notices(); off = [x for x in s.projects() if x not in ('r1', 'r2')]; s.TOUR.clear(); self.post('/api/round', id='status', on=True, freq='twice', out=off); self.assertEqual([r['id'] for r in self.req('GET', '/api/rounds')[1]['rounds']], list(s.ROUNDS)); self.post('/api/settings', language='en'); self.assertTrue(s.rounds(s.load_board())[0]['on'])
         ss, cr = s.sessions, s.crowded; full = [True]; real, s.ours = s.ours, lambda *_: True; self.addCleanup(setattr, s, 'ours', real)
         s.sessions = lambda: [{'cwd': s.root() + '/' + n, 'status': st, 'tmux': n, 'pane': '%0', 'pid': 1} for n, st in (('r1', 'idle'), ('r2', 'busy'), ('r3', 'idle'), ('raw', 'idle'))]; s.crowded = lambda: full[0]
         try:
             t = time.mktime((2026, 11, 3, 8, 0, 0, 0, 0, -1)); os.mkdir(s.root() + '/raw'); s.run_rounds(t); self.assertEqual(self.notices(), [])   # machine full
             full[0] = False; s.run_rounds(t - 3600); self.assertEqual(self.notices(), [])   # too early in the day
-            s.run_rounds(t); self.assertEqual([(n['proj'], 'do it' in n['msg']) for n in self.notices(False)], [('r1', True)])
+            s.run_rounds(t); self.assertEqual([(n['proj'], 'Update the board' in n['msg']) for n in self.notices(False)], [('r1', True)]); self.assertEqual(s.tour(s.load_board(), s.sessions()), [])   # not delivered yet
             s.run_rounds(t + 6 * 3600); self.assertEqual(len(self.notices(False)), 1)   # does not pile up
-            self.notices(); s.run_rounds(t + 6 * 3600 + 60); self.assertEqual(len(self.notices()), 1)   # reached nobody before: still due
+            self.notices(); self.assertEqual(s.tour(s.load_board(), s.sessions()), [{'room': 'r1', 'id': 'status'}]); s.TOUR['r1']['sent'] -= 60; self.assertEqual(s.tour(s.load_board(), s.sessions()), [])   # idle again: done
+            s.TOUR['r2'] = {'id': 'ideas', 'at': 0, 'sent': time.time() - 60}; self.assertEqual(s.tour(s.load_board(), s.sessions()), [{'room': 'r2', 'id': 'ideas'}]); s.TOUR['r2']['sent'] -= 1800; self.assertEqual(s.tour(s.load_board(), s.sessions()), [])   # busy for too long is not the round any more
+            s.run_rounds(t + 6 * 3600 + 60); self.assertEqual(len(self.notices()), 1)   # reached nobody before: still due
             s.run_rounds(t + 6 * 3600 + 120); self.assertEqual(self.notices(), [])   # not due yet
             s.run_rounds(t + 12 * 3600); self.assertEqual(self.notices(), [])   # the day is over: twice a day is twice
             s.run_rounds(t + 24 * 3600); self.assertEqual(len(self.notices()), 1)
-            self.assertEqual(len(self.post('/api/round', id=i, remove=True)[1]['rounds']), 2); z = new(on=True, out=[x for x in s.projects() if x != 'r2']); s.run_rounds(t); self.assertNotIn(z, s.load_board().get('rounds', {}))   # reached nobody: still due
-            self.post('/api/round', id=z, out=[x for x in s.projects() if x not in ('raw', 'r3')]); s.run_rounds(t); self.assertEqual([n['proj'] for n in self.notices()], ['r3'])   # raw is not a room
-            old = [{'id': 'a', 'name': 'Status round', 'text': s.tr('round_status_text', lang='pt'), 'every': 240, 'from': 8, 'to': 20, 'rooms': [], 'on': True}, {'id': 'b', 'name': 'mine', 'text': 'x', 'every': 1440, 'from': 8, 'to': 20, 'rooms': ['r1'], 'on': False}]
+            self.post('/api/round', id='status', on=False); self.post('/api/round', id='memory', on=True, out=[x for x in s.projects() if x != 'r2']); self.notices(); s.run_rounds(t); self.assertNotIn('memory', s.load_board().get('rounds', {}))   # reached nobody: still due
+            self.post('/api/round', id='memory', out=[x for x in s.projects() if x not in ('raw', 'r3')]); s.run_rounds(t); self.assertEqual([n['proj'] for n in self.notices()], ['r3'])   # raw is not a room
+            old = [{'id': 'a', 'name': 'Status round', 'text': s.tr('round_status_text', lang='pt'), 'every': 240, 'from': 8, 'to': 20, 'rooms': [], 'on': True}, {'id': 'b', 'name': 'mine', 'text': 'x', 'every': 1440, 'from': 8, 'to': 20, 'rooms': ['r1'], 'on': False}, {'id': 'c', 'name': 'm', 'text': s.tr('round_memory_text', lang='es'), 'every': 1440, 'from': 8, 'to': 20, 'rooms': ['r1'], 'on': False}]
             cur = s.settings()
-            with unittest.mock.patch.object(s, 'settings', lambda: {**cur, 'language': 'en', 'rounds': old}): l = s.rounds({}); self.assertEqual([(r['id'], r['on'], r['freq']) for r in l], [('status', True, 'twice'), ('memory', False, 'day'), ('b', False, 'day')]); self.assertEqual(l[0]['out'], []); self.assertIn('r2', l[2]['out']); self.assertNotIn('r1', l[2]['out'])   # how they were kept before
+            with unittest.mock.patch.object(s, 'settings', lambda: {**cur, 'language': 'en', 'rounds': old}): l = s.rounds({}); self.assertEqual([(r['id'], r['on'], r['freq']) for r in l], [('status', True, 'twice'), ('memory', False, 'day'), ('security', False, 'day'), ('ideas', False, 'day')]); self.assertEqual(l[0]['out'], []); self.assertIn('r2', l[1]['out']); self.assertNotIn('r1', l[1]['out'])   # how they were kept before
         finally:
-            s.sessions, s.crowded = ss, cr
+            s.sessions, s.crowded = ss, cr; s.TOUR.clear()
             with s.board(rev=False) as b: b.pop('round_cfg', None); b.pop('rounds', None)
 
     def test_card_limits_and_quotes(self):
@@ -727,19 +726,19 @@ class Test(Base):
     def test_update_button(self):
         import shutil
         D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
-        k = socket.socket(); k.bind(('127.0.0.1', 0)); port = k.getsockname()[1]; k.close(); log = open(D + '/log', 'w'); p = subprocess.Popen([sys.executable, 'server.py', '127.0.0.1', str(port)], cwd=C, env=e, stdout=log, stderr=log); self.addCleanup(log.close); self.addCleanup(p.wait); self.addCleanup(p.kill)
+        k = socket.socket(); k.bind(('127.0.0.1', 0)); port = k.getsockname()[1]; k.close(); log = open(D + '/d/server.log', 'w'); p = subprocess.Popen([sys.executable, 'server.py', '127.0.0.1', str(port)], cwd=C, env=e, stdout=log, stderr=log); self.addCleanup(log.close); self.addCleanup(p.wait); self.addCleanup(p.kill)
         def q(m, path, d=None):
             for _ in range(60):
                 try:
                     h = http.client.HTTPConnection('127.0.0.1', port, timeout=10); h.request(m, path, json.dumps(d) if d is not None else None, {'Host': f'127.0.0.1:{port}', 'Cookie': 'claudeoffice=' + ck, 'Origin': f'http://127.0.0.1:{port}', 'Content-Type': 'application/json'}); r = h.getresponse(); x = json.loads(r.read()); h.close(); return r.status, x
                 except OSError: time.sleep(.2)
         for _ in range(60):
-            if 'page:' in get(D + '/log'): break
+            if 'page:' in get(D + '/d/server.log'): break
             time.sleep(.1)
         ck = __import__('hashlib').sha256(('cookie:' + get(D + '/d/token').strip()).encode()).hexdigest(); c, a = q('GET', '/api/office'); self.assertEqual((c, a['update']), (200, False))
         put(C + '/i18n.json', get(C + '/i18n.json').replace('Update', 'Upgrade')); put(C + '/server.py', get(C + '/server.py').replace('> 15:\n        try: SEEN_VER', '> 0:\n        try: SEEN_VER'))
         put(C + '/relay.py', 'def ('); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/relay.py', C); self.assertEqual(q('GET', '/api/office')[1]['boot'], a['boot'])   # an incomplete version never starts
-        self.assertEqual(q('POST', '/api/restart', {})[0], 200); time.sleep(1.5); c, b = q('GET', '/api/office'); self.assertEqual(c, 200); self.assertNotEqual(a['boot'], b['boot']); self.assertFalse(b['update']); self.assertIsNone(p.poll()); self.assertEqual(get(D + '/log').count('page:'), 1)   # same process, same login, same address
+        self.assertEqual(q('POST', '/api/restart', {})[0], 200); time.sleep(1.5); c, b = q('GET', '/api/office'); self.assertEqual(c, 200); self.assertNotEqual(a['boot'], b['boot']); self.assertFalse(b['update']); self.assertIsNone(p.poll()); self.assertEqual(get(D + '/d/server.log').count('page:'), 1)   # same process, same login, same address
         put(C + '/top.css', get(C + '/top.css') + ' '); self.assertTrue(q('GET', '/api/office')[1]['update']); p.kill(); p.wait(); shutil.rmtree(D)
         self.assertEqual(self.post('/api/restart')[1]['error'], 'demo_only')
 
