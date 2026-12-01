@@ -20,3 +20,14 @@ here(); addEventListener('hashchange', here);
 // the terminals are a technical screen: shown only to who asked for it in Settings > Advanced
 const tech = async () => { try { nav.children[1].hidden = !(await (await fetch('/api/config')).json()).advanced; } catch {} };
 nav.children[1].hidden = true; tech(); addEventListener('settings', tech);
+
+// a click outside a window closes it, unless something was typed there and not sent
+let pressed = null;
+document.addEventListener('pointerdown', e => { pressed = e.target; }, true);
+document.addEventListener('input', e => { if (e.target.matches?.('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range])')) { const d = e.target.closest('dialog'); if (d) d.dataset.typed = '1'; } }, true);
+for (const k of ['submit', 'close']) document.addEventListener(k, e => { const d = e.target.closest?.('dialog'); if (d) delete d.dataset.typed; }, true);
+document.addEventListener('click', e => {
+  const d = e.target; if (d.tagName !== 'DIALOG' || pressed !== d || !d.open || d.dataset.typed) return;
+  const r = d.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+  if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
+});

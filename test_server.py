@@ -151,6 +151,8 @@ class Test(Base):
         n = self.notices(); self.assertEqual([(x['proj'], x['meeting']) for x in n], [('mb', True)])
         for w in ('rm -rf', 'ignore'): self.assertNotIn(w, n[0]['msg'])
         self.assertIn('room_busy', [self.err(lambda: s.open_meeting('mc', 'ma', 'q'))])   # no A>B>C>A
+        for x, y in (('mc', 'mb'), ('mb', 'mc')):
+            with unittest.mock.patch.object(s, 'bot_set_up', lambda r: r == 'mc'): self.assertEqual(self.err(lambda: s.open_meeting(x, y, 'q')), 'room_not_ready')   # who talks to people outside neither gives nor receives
         self.assertNotEqual(self.cli('mc', 'meeting', 'read', m)[0], 0)   # not in it
         out = self.cli('mb', 'meeting', 'read', m)[1]; self.assertTrue(out.startswith('DATA FROM ANOTHER ROOM')); self.assertNotIn('\x1b', out)
         self.assertNotEqual(self.cli('ma', 'meeting', 'say', m, 'ma', 'x')[0], 0)   # not its turn
@@ -179,6 +181,7 @@ class Test(Base):
         except s.Err as e: return e.args[1]
 
     def test_rounds(self):
+        self.post('/api/settings', language='en', git_init=False, git_name='A', git_email='a@b.c'); r = self.post('/api/settings', language='en')[1]; self.assertEqual((r['git_init'], r['git_name'], r['git_email']), (False, 'A', 'a@b.c')); self.post('/api/settings', language='en', git_init=False, git_name='', git_email='')   # what the page does not send is kept
         self.assertTrue(all(not r['on'] and r['out'] == [] for r in s.rounds({})))
         for bad in ({}, {'id': 'mine', 'on': True}, {'id': []}, {'id': 5}, {'id': 'status', 'on': 1}, {'id': 'status', 'freq': 'hour'}, {'id': 'status', 'freq': []}, {'id': 'status', 'out': ['../x']}, {'id': 'status', 'out': 'x'}): self.assertEqual(self.post('/api/round', **bad)[0], 400, bad)
         for r in ('r1', 'r2', 'r3'): self.new(r)
@@ -704,8 +707,12 @@ class Test(Base):
         self.new('us'); day = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()); L = lambda i, a, b, **k: json.dumps({'type': 'assistant', 'timestamp': day, 'cwd': s.root() + '/us/sub', 'message': {'id': i, 'content': 'PRIVATE TEXT', 'usage': {'input_tokens': a, 'cache_read_input_tokens': 10, 'output_tokens': b}}, **k}) + '\n'
         p = s.DATA + '/claude/us/projects/x'; os.makedirs(p + '/sid/subagents'); put(p + '/a.jsonl', L('m1', 1, 5) + L('m1', 1, 5) + L('mx', 1, 999).replace(day, '0001-01-01T00:00:00Z') + '"usage" junk\n' + L('m2', 1, 5)); put(p + '/sid/subagents/b.jsonl', L('m3', 1, 7)); put(T + '/other.jsonl', L('m9', 1, 999)); os.symlink(T + '/other.jsonl', p + '/ln.jsonl'); os.mkfifo(p + '/ff.jsonl')
         o = s.CLAUDE_DIR + '/projects/own'; os.makedirs(o, exist_ok=True); put(o + '/c.jsonl', L('m4', 2, 3)); put(o + '/old.jsonl', L('m5', 1, 1000)); os.utime(o + '/old.jsonl', (1, 1))
-        got = s.count_usage()['us']; self.assertEqual([sum(v[i] for v in got.values()) for i in (0, 1)], [11 + 11 + 11 + 12, 5 + 5 + 7 + 3]); self.assertNotIn('PRIVATE', json.dumps(got))
-        r = subprocess.run([sys.executable, s.ROOT + '/server.py', '--usage'], capture_output=True, text=True, env=os.environ); self.assertIn('us', json.loads(r.stdout))
+        got = s.count_usage(); self.assertEqual({k: list(v.values())[0] for k, v in got.items() if k in ('us:a', 'us:sid', ':c')}, {'us:a': [22, 10], 'us:sid': [11, 7], ':c': [12, 3]}); self.assertNotIn('PRIVATE', json.dumps(got)); self.assertFalse([k for k in got if k.endswith((':ln', ':ff', ':old'))])
+        with unittest.mock.patch.dict(s.USAGE, {'data': got}): x = s.terminals(s.load_board(), [{'sid': 'sid', 'pid': 7, 'tmux': 'us', 'cwd': s.root() + '/us', 'status': 'idle'}, {'sid': 'c', 'pid': 8, 'tmux': 'mine', 'cwd': '/', 'status': 'busy'}, {'sid': None, 'pid': 9, 'tmux': None, 'cwd': None, 'status': '?'}], {7: 'us'}); self.assertEqual([(y['name'], y['room'], y['week']) for y in x], [('us', 'us', [11, 7]), ('mine', None, [12, 3]), ('', None, [0, 0])])
+        self.assertEqual(s.read_who(json.dumps({'loggedIn': True, 'email': 'a@b.c', 'planTier': 'max_20x', 'orgId': 'secret'})), {'email': 'a@b.c', 'plan': 'max 20x'})
+        for bad in ('', '[]', '5', '{}', '{"loggedIn": false, "email": "a@b.c"}', '[' * 60000): self.assertIsNone(s.read_who(bad), bad[:9])
+        self.assertEqual(s.read_who('{"loggedIn": true, "email": 5}'), {'email': '', 'plan': ''})
+        r = subprocess.run([sys.executable, s.ROOT + '/server.py', '--usage'], capture_output=True, text=True, env=os.environ); self.assertIn('us:a', json.loads(r.stdout))
         c, r = self.req('GET', '/api/server'); self.assertEqual(c, 200); self.assertGreater(r['disk']['total'], 0); self.assertTrue(r['machine']['cpus'])
         self.assertIn('.office/knowledge.md', self.req('GET', '/api/look?project=us')[1]['docs']); self.assertEqual(self.req('GET', '/api/doc?project=us&name=.office/board.md')[0], 404)
 

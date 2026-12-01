@@ -163,7 +163,7 @@ def tour(b, ss):
 def save_settings(d):
     old, lang = settings(), d.get('language')
     if lang not in LANGS: raise Err(400, 'bad_language')
-    name, email = (str(d.get(k) or '').strip() for k in ('git_name', 'git_email'))
+    name, email = (str(d.get(k, old.get(k)) or '').strip() for k in ('git_name', 'git_email'))
     if bool(name) != bool(email): raise Err(400, 'git_both')
     for v in (name, email):
         if re.search(r'[\x00-\x1f\x7f<>]', v) or v.startswith('-') or len(v) > 200: raise Err(400, 'git_bad')
@@ -177,7 +177,7 @@ def save_settings(d):
         if inside(data, p) or inside(p, data) or inside(p, ROOT): raise Err(400, 'root_bad')
         if not os.path.isdir(p) and not os.access(os.path.dirname(p), os.W_OK): raise Err(400, 'root_bad')
     os.makedirs(p, exist_ok=True)
-    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'consent': bool(d.get('consent')), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
+    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init', old.get('git_init', True))), 'consent': bool(d.get('consent')), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
     if 'rounds' in old: new['rounds'] = old['rounds']   # read once by rounds()
     write_kept(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p); room_settings()
@@ -330,7 +330,7 @@ def end_meeting(b, m, by, text):
 
 def open_meeting(a, z, text):
     for r in (a, z):
-        if not room_ready(r) or r not in floor(load_board()): raise Err(409, 'room_not_ready', r)
+        if not room_ready(r) or r not in floor(load_board()) or talks_outside(r): raise Err(409, 'room_not_ready', r)
     if a == z: raise Err(400, 'same_room')
     with board(rev=False) as b:
         ms, day = b.setdefault('meetings', []), now()[:10]
@@ -984,10 +984,10 @@ def server_room():
     for n in projects():
         for s in own_sessions(n, ss, ob): x = rooms.setdefault(n, {'mem': 0, 'own': True}); x['mem'] += rss(s['pid'])
     return {'machine': machine(), 'disk': {'free': d.free >> 20, 'total': d.total >> 20}, 'rooms': [{'name': n, 'title': b.get('titles', {}).get(n) or n, **x} for n, x in sorted(rooms.items(), key=lambda i: -i[1]['mem']) if NAME.fullmatch(n)],
-            'working': sum(j['state'] in ('testing', 'qa_run', 'publishing') for j in b.get('jobs', [])), 'usage': usage(), 'plan': plan_usage()}
+            'working': sum(j['state'] in ('testing', 'qa_run', 'publishing') for j in b.get('jobs', [])), 'usage': usage(), 'terminals': terminals(b, ss, ob), 'plan': plan_usage()}
 
 
-PLAN = {'at': 0, 'rows': [], 'run': False, 'room': {}}
+PLAN = {'at': 0, 'rows': [], 'run': False, 'room': {}, 'who': None}
 PLAN_ROW = re.compile(r'^\s*([^:\n]{3,60}): (\d{1,3}(?:\.\d+)?)% used(?:\s*\S\s*resets (.{3,40}))?\s*$', re.M)
 
 
@@ -1011,6 +1011,14 @@ def read_plan(out):
     return rows
 
 
+def read_who(out):
+    """Who is logged in: only the e-mail and the plan are kept."""
+    try: d = json.loads(out)
+    except (ValueError, RecursionError): return None
+    v = lambda k: d[k] if isinstance(d.get(k), str) and 0 < len(d[k]) <= 120 else ''
+    return {'email': v('email'), 'plan': (v('planTier') or v('subscriptionType')).replace('_', ' ')} if isinstance(d, dict) and d.get('loggedIn') is True else None
+
+
 def plan_usage():
     """The plan's limits. Asked to Claude itself, with the owner's own login (no model is used and the office never sees the credential);
     where there is no login, the rooms tell what they were told."""
@@ -1019,12 +1027,14 @@ def plan_usage():
         def go():
             try:
                 d = os.path.join(DATA, 'empty'); os.makedirs(d, mode=0o700, exist_ok=True)
-                r = subprocess.run(['nice', '-n', '10', shutil.which('claude'), '-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config'], cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env={k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'ANTHROPIC'))})
+                env = {k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'ANTHROPIC'))}
+                a = subprocess.run([shutil.which('claude'), 'auth', 'status', '--json'], cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30, env=env); PLAN['who'] = read_who(a.stdout)
+                r = subprocess.run(['nice', '-n', '10', shutil.which('claude'), '-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config'], cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
                 PLAN['rows'] = read_plan(r.stdout)
             except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as e: PLAN['rows'] = []; print('plan:', type(e).__name__, file=sys.stderr, flush=True)
             finally: PLAN.update(run=False, at=time.time())
         threading.Thread(target=go, daemon=True).start()
-    return {'rows': PLAN['rows'] or [r for r in PLAN['room'].values() if not r['resets'] or r['resets'] > time.time()], 'running': PLAN['run'], 'at': PLAN['at'] and datetime.fromtimestamp(PLAN['at']).strftime('%H:%M')}
+    return {'rows': PLAN['rows'] or [r for r in PLAN['room'].values() if not r['resets'] or r['resets'] > time.time()], 'who': PLAN['who'], 'running': PLAN['run'], 'at': PLAN['at'] and datetime.fromtimestamp(PLAN['at']).strftime('%H:%M')}
 
 
 def room_status(raw):
@@ -1051,40 +1061,49 @@ def usage():
             except (OSError, ValueError, subprocess.SubprocessError) as e: print('usage:', type(e).__name__, file=sys.stderr, flush=True)
             finally: USAGE.update(run=False, at=time.time())
         threading.Thread(target=go, daemon=True).start()
-    return {'data': USAGE['data'], 'running': USAGE['run'], 'at': USAGE['at'] and datetime.fromtimestamp(USAGE['at']).strftime('%H:%M')}
+    return {'running': USAGE['run'] or USAGE['data'] is None, 'at': USAGE['at'] and datetime.fromtimestamp(USAGE['at']).strftime('%H:%M')}
+
+
+def terminals(b, ss, ob):
+    """Each open terminal and what its conversation has used."""
+    out, day = [], now()[:10]
+    for s in ss:
+        u = (USAGE['data'] or {}).get(f"{ob.get(s['pid'], '')}:{s['sid']}") or {}; n = cwd_room(s['cwd']) if s['cwd'] else None
+        tot = lambda i, d=None: sum(v[i] for k, v in u.items() if d in (None, k))
+        out.append({'name': s['tmux'] or '', 'room': n and (b.get('titles', {}).get(n) or n), 'status': s['status'], 'today': [tot(0, day), tot(1, day)], 'week': [tot(0), tot(1)]})
+    return sorted(out, key=lambda x: (-x['week'][1], x['name']))
 
 
 def count_usage(days=7, most=48 << 20):
-    """{project: {day: [read, written]}}. Only numbers are taken from the transcripts; the rooms' ones are opened without following links."""
+    """{"room:session": {day: [read, written]}}, with no room for the owner's own. Only numbers are taken from the transcripts; the rooms' ones are opened without following links."""
     since, got, left_ = time.time() - days * 86400, {}, [2 << 30]   # never reads more than 2 GB in all
-    def one(fd, room):
+    def one(fd, key):
         with os.fdopen(fd, 'rb') as f:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode) or st.st_mtime < since or left_[0] <= 0: return
             left_[0] -= min(st.st_size, most)
             if st.st_size > most: f.seek(st.st_size - most); f.readline()
-            seen, r = {}, room
+            seen = {}
             for l in f:
                 if b'"usage"' not in l or len(l) > 4 << 20: continue
                 try: d = json.loads(l); m = d['message']; u = m['usage']; t = datetime.fromisoformat(d['timestamp'].replace('Z', '+00:00')).astimezone()
                 except (ValueError, KeyError, TypeError, RecursionError, AttributeError, OverflowError, OSError): continue
                 if t.timestamp() < since or not isinstance(u, dict): continue
-                if r is None: r = cwd_room(d['cwd']) if isinstance(d.get('cwd'), str) else None
                 n = lambda k: u.get(k) if type(u.get(k)) is int and u.get(k) >= 0 else 0
                 seen[str(m.get('id') or d.get('uuid') or len(seen))] = (t.strftime('%Y-%m-%d'), n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens'), n('output_tokens'))   # the same answer is written more than once
-            for day, a, b in seen.values(): x = got.setdefault(r or '', {}).setdefault(day, [0, 0]); x[0] += a; x[1] += b
-    def walk_(fd, room, depth=0):
+            for day, a, b in seen.values(): x = got.setdefault(key, {}).setdefault(day, [0, 0]); x[0] += a; x[1] += b
+    def walk_(fd, room, depth=0, sid=None):   # folder/session.jsonl, and what its agents wrote in folder/session/
         try:
             for e in os.listdir(fd):
                 try:
-                    if e.endswith('.jsonl'): one(os.open(e, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), room)
-                    elif depth < 3 and not e.startswith('.'): walk_(os.open(e, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd), room, depth + 1)
+                    if e.endswith('.jsonl'): one(os.open(e, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), f'{room}:{sid or e[:-6]}')
+                    elif depth < 3 and not e.startswith('.'): walk_(os.open(e, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd), room, depth + 1, sid or (e if depth else None))
                 except OSError: continue
         finally: os.close(fd)
     for room in projects():
         try: walk_(open_home(room, 'projects', flags=1), room)
         except OSError: pass
-    try: walk_(os.open(os.path.join(CLAUDE_DIR, 'projects'), os.O_RDONLY | os.O_DIRECTORY), None)
+    try: walk_(os.open(os.path.join(CLAUDE_DIR, 'projects'), os.O_RDONLY | os.O_DIRECTORY), '')
     except OSError: pass
     return got
 
@@ -2470,10 +2489,15 @@ def bot_set_up(room):
     except (OSError, Err): return True   # cannot be told: it stays out
 
 
+def talks_outside(room, b=None, ob=None, ss=None, bt=None):
+    b = b or load_board()
+    return room in b.get('outside', []) or bot_set_up(room) and room not in b.get('only_me', []) or any(s['pid'] in (bots() if bt is None else bt) for s in own_sessions(room, sessions() if ss is None else ss, alive() if ob is None else ob))
+
+
 def can_meet(room, b, ob, ss, bt):
     """Why a room stays out, or None."""
     if room not in floor(b): return 'out_floor'
-    if room in b.get('outside', []) or bot_set_up(room) and room not in b.get('only_me', []) or any(s['pid'] in bt for s in own_sessions(room, ss, ob)): return 'out_phone'   # it talks to people outside: neither gives nor receives, ever
+    if talks_outside(room, b, ob, ss, bt): return 'out_phone'   # it talks to people outside: neither gives nor receives, ever
     if not room_ready(room): return 'out_ready'
     if own_sessions(room, ss, ob): return 'out_own'
     return 'out_stopped' if panic_state() else None
