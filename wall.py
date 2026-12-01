@@ -33,15 +33,35 @@ def node():
     return None if base == '/usr' or base.startswith('/usr/') else base
 
 
-def command(data, room, project, cmd, guard=GUARD, extra=(), src=None):
+KEEP = ('proc', 'sys', 'dev', 'tmp', 'run', 'home', 'office', 'claude', 'mnt', 'media', 'boot')   # the wall's own
+
+
+def box_root(r):
+    """A tool box (the files of an image) in the place of the system's programs."""
+    a = []
+    for n in sorted(os.listdir(r)):
+        p = os.path.join(r, n)
+        if n not in KEEP: a += ['--symlink', os.readlink(p), '/' + n] if os.path.islink(p) else ['--ro-bind', p, '/' + n]
+    return a
+
+
+def starter(box):
+    """How to run relay.py: with the system's Python, which a tool box may not have (what it starts uses the box's own programs)."""
+    if not box: return ['/usr/bin/python3', '-I', '/office/relay.py']
+    ld = os.path.realpath(glob.glob('/usr/lib*/ld-linux*.so.*')[0])[4:]; h = '/office/host'
+    return [h + ld, '--library-path', h + os.path.dirname(ld), h + '/bin/python3', '-I', '/office/relay.py']
+
+
+def command(data, room, project, cmd, guard=GUARD, extra=(), src=None, box=None, svc=None):
     """The command wrapped by the wall. `project` was already checked by the caller: a real folder, not a link."""
     mine = {}
     for k in ('home', 'tmp', 'net'):
         mine[k] = os.path.join(data, k, room); os.makedirs(mine[k], mode=0o700, exist_ok=True)
         if os.path.realpath(mine[k]) != os.path.join(os.path.realpath(data), k, room): raise OSError('not a real folder')
-    a = ['bwrap', *FENCE, '--ro-bind', '/usr', '/usr', *LINKS, '--proc', '/proc', '--dev', '/dev', '--dir', '/etc']
-    for x in [*ETC, *(d[5:] for k in ('cli', 'mods-available') for d in glob.glob('/etc/php/*/' + k))]: a += ['--ro-bind-try', '/etc/' + x, '/etc/' + x]   # PHP's extensions are switched on there
-    n = node()
+    a = ['bwrap', *FENCE, *(box_root(box) if box else ['--ro-bind', '/usr', '/usr', *LINKS]), '--proc', '/proc', '--dev', '/dev', *(['--ro-bind', '/usr', '/office/host'] if box else ['--dir', '/etc'])]
+    if svc: a += ['--ro-bind', svc, '/run/svc']
+    for x in [] if box else [*ETC, *(d[5:] for k in ('cli', 'mods-available') for d in glob.glob('/etc/php/*/' + k))]: a += ['--ro-bind-try', '/etc/' + x, '/etc/' + x]   # PHP's extensions are switched on there
+    n = None if box else node()
     if n: a += ['--ro-bind', n + '/bin', '/opt/node/bin', '--ro-bind', n + '/lib', '/opt/node/lib']
     a += ['--bind', mine['tmp'], '/tmp', '--bind', mine['home'], '/home/room', '--ro-bind', mine['net'], '/run/net', '--ro-bind', os.path.join(ROOT, 'relay.py'), '/office/relay.py',
           *(['--ro-bind', src] if src else ['--bind', project]), project]   # `src`: the approved copy, read only, in the project's place
@@ -52,7 +72,7 @@ def command(data, room, project, cmd, guard=GUARD, extra=(), src=None):
         if not stat.S_ISDIR(m) and not stat.S_ISREG(m): raise OSError(x + ' is not a real folder')
         a += ['--ro-bind', p, p]
     a += [*extra, '--remount-ro', '/', '--chdir', project]
-    return [*a, '/usr/bin/python3', '-I', '/office/relay.py', *cmd]
+    return [*a, *starter(box), *cmd]
 
 
 def env():

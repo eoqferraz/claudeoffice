@@ -553,6 +553,36 @@ class Test(Base):
         for bad in ('', '../x', 'x' * 36): put(memo, bad); self.assertIsNone(s.last_sid('cg'), bad)
         r = subprocess.run([sys.executable, s.ROOT + '/relay.py', 'echo', 'ran'], capture_output=True, text=True, env={'PATH': os.environ['PATH']}); self.assertNotEqual(r.returncode, 0); self.assertNotIn('ran', r.stdout)   # restored without its mark
 
+    def test_boxes(self):
+        import wall, shutil
+        if not wall.works(): self.skipTest('no bwrap here')
+        os.environ.pop('CLAUDEOFFICE_WALL'); self.addCleanup(os.environ.__setitem__, 'CLAUDEOFFICE_WALL', '0'); self.new('bx'); self.new('by'); B = T + '/fake'; R = B + '/root'; os.makedirs(R + '/bin'); os.makedirs(R + '/opt'); put(R + '/opt/tool', 'BOXED')
+        P = ['/usr/bin/' + x for x in ('dash', 'cat', 'env', 'bash')]
+        for f in {*P, *(x for x in re.findall(r'(/\S+)', subprocess.run(['ldd', *P], capture_output=True, text=True).stdout.replace(':', '')))}: d = R + os.path.dirname(f); os.makedirs(d, exist_ok=True); shutil.copy(f, d)
+        shutil.copy('/usr/bin/dash', R + '/bin/sh'); iid = 'a' * 64; put(B + '/inspect', json.dumps([{'Id': 'sha256:' + iid, 'Size': 10, 'Config': {'Env': ['PATH=/usr/bin:/bin', 'SECRET=x']}}])); put(B + '/docker', f'#!/bin/sh\ncase "$1" in image) [ "$3" = none ] && exit 1; cat {B}/inspect;; create) echo {"c" * 64};; export) tar -c -C {R} .;; rm) echo rm >> {B}/log;; esac\n'); os.chmod(B + '/docker', 0o755)
+        with unittest.mock.patch.dict(os.environ, {'PATH': B + ':' + os.environ['PATH']}):
+            self.assertEqual(self.req('GET', '/api/image?name=none')[1]['error'], 'no_image'); self.assertEqual(self.req('GET', '/api/image?name=--x')[0], 400); m = self.req('GET', '/api/image?name=tool:1')[1]; self.assertEqual(m['id'], iid)
+            for bad, e in (({'id': 'b' * 64}, 'image_changed'), ({'name': '../x'}, 'bad_name')): self.assertEqual(self.post('/api/box', **{'project': 'bx', 'name': 'sh', 'image': 'tool:1', 'id': iid, **bad})[1]['error'], e)
+            self.assertEqual(self.post('/api/box', project='bx', name='sh', image='tool:1', id=iid)[0], 201); self.assertEqual(get(B + '/log').split(), ['rm'])
+        self.assertEqual(s.execute('bx', '@sh cat /opt/tool; echo; echo $SECRET$DB_SOCKET')[1], 'BOXED\n\n'); self.assertEqual(s.execute('bx', '@sh echo a > made && cat made')[1], 'a\n'); self.assertEqual(s.execute('bx', '@sh exit 3')[0], 3)
+        for c in ('@sh cat ' + s.DATA + '/token', '@sh cat /run/docker.sock', '@sh echo x > /opt/tool', '@sh cat ' + s.root() + '/by/CLAUDE.md', '@sh cat /etc/hostname'): self.assertNotEqual(s.execute('bx', c)[0], 0, c)
+        for c in ('@sh+mysql true', '@nope true'): self.assertEqual(s.execute('bx', c)[0], 126, c)
+        self.assertEqual(s.execute('by', '@sh true')[0], 126)   # another room's box
+        self.assertEqual(s.qa_cmd(['@sh+mysql x']), '@sh+mysql bash .office/qa.sh'); self.assertEqual(s.qa_cmd(['x']), s.QA); self.assertEqual(self.err(lambda: s.verbs(['run', 'bx', '@sh true'], 'bx', None)), 'not_allowed_check')
+        with unittest.mock.patch.object(s, 'check_allowed', lambda *a: True): self.assertIn('[exit 0]', s.verbs(['run', 'bx', '@sh true'], 'bx', None)); self.assertEqual(self.err(lambda: s.verbs(['run', 'bx', '@sh true'], 'by', None)), 'wrong_room')
+        self.assertEqual(self.post('/api/box/remove', project='bx', name='sh')[1]['boxes'], []); self.assertEqual(os.listdir(s.DATA + '/boxes'), [])   # nobody uses it any more
+
+    def test_no_technical_questions_behind_the_wall(self):
+        h = lambda **k: json.loads(s.hook(json.dumps({'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', **k}), room='nt')); self.new('nt')
+        self.assertEqual(h(tool_input={'command': 'npm test'}), {}); self.assertEqual(s.asks(), [])
+        for bad in ({'command': 'sudo x'}, {'command': 'git push'}, {'command': ''}, {}, 'x', {'command': 'a' * 70000}): self.assertEqual(h(tool_input=bad)['hookSpecificOutput']['permissionDecision'], 'deny', str(bad)[:30])
+        put(s.DATA + '/panic.json', json.dumps({'id': 'x', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}))
+        try: self.assertEqual(h(tool_input={'command': 'ls'})['hookSpecificOutput']['permissionDecision'], 'deny')
+        finally: os.remove(s.DATA + '/panic.json')
+        r = subprocess.run([sys.executable, '-I', s.ROOT + '/room.py', 'hook'], input='{"hook_event_name":"PreToolUse"}', capture_output=True, text=True, env={'CLAUDEOFFICE_ROOM': T + '/no'}); self.assertEqual(json.loads(r.stdout)['hookSpecificOutput']['permissionDecision'], 'deny')   # office down: no
+        with unittest.mock.patch.object(s, 'walled', lambda: True): j = {'room': 'nt', 'id': 'R', 'state': 'refining'}; seen = []; m = s.move; s.move = lambda b, j, st: seen.append(st); self.addCleanup(setattr, s, 'move', m); s.set_checks({}, j, ['make'], 'testing'); self.assertEqual(seen, ['testing']); s.move = m
+        self.assertNotIn('Bash(', json.dumps(json.loads(s.walled_json())['permissions'].get('allow', [])))
+
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')
 

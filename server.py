@@ -14,6 +14,7 @@ Run by the rooms, through the DATA/office link:
   office meeting escalate M-01 ROOM "question" ["option" ...]
   office work read ROOM                           the active request: state and what is allowed next
   office work ask|plan|build|test|review ROOM FILE  send questions, the plan, the details, the checks, the QA report (work qa) or the reviews
+  office run ROOM 'CHECK'                         run an allowed check in its tool box
   office hook                                     PermissionRequest hook of the rooms (JSON on stdin)
 """
 from contextlib import contextmanager
@@ -771,7 +772,7 @@ def room_files(room):
             mine = mine.split('\n---\n', 1)[0] + '\n---\n' + body
         if st != 'absent': write_atomic(os.path.join(ag, a['id'] + '.md'), mine)
     if walled():
-        s = settings(); write_atomic(os.path.join(d, 'room.json'), room_json('/office/office', '/office/office hook')); write_atomic(os.path.join(d, 'empty.json'), '{}'); os.makedirs(os.path.join(d, 'empty'))
+        s = settings(); write_atomic(os.path.join(d, 'room.json'), walled_json()); write_atomic(os.path.join(d, 'empty.json'), '{}'); os.makedirs(os.path.join(d, 'empty'))
         one = lambda v: str(v or '').replace('\\', '').replace('"', '').replace('\n', ' ')
         write_atomic(os.path.join(d, 'gitconfig'), f'[user]\n\tname = "{one(s.get("git_name"))}"\n\temail = "{one(s.get("git_email"))}"\n' if s.get('git_name') else '')
     return d
@@ -825,7 +826,7 @@ def open_room(proj, sid=None):
     if proj != FRONTDESK: alone(proj)
     # claude is the pane's command: if it exits the pane closes and no shell is left to receive text
     if proj != FRONTDESK and not walled() and not wall.off(): raise Err(409, 'no_key' if wall.works() else 'no_wall')   # never outside the wall by accident
-    base_ = ['--permission-mode', 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config']
+    base_ = ['--permission-mode', 'bypassPermissions' if walled() and proj != FRONTDESK else 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config']
     room_settings(); cmd = [exe, *base_, '--settings', os.path.join(DATA, 'room.json')]
     # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
     if proj != FRONTDESK and walled(): cmd = wall_cmd(proj, d, base_)
@@ -1091,7 +1092,7 @@ def job_read(room):
     b = load_board(); j = active(b, room)
     if not j: return {'state': 'none', 'allowed': []}
     return {**{k: j[k] for k in ('id', 'kind', 'state')}, 'allowed': ALLOWED.get(j['state'], []), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
-            'questions_and_answers': j['asked'], 'corrections': j['fixes'], 'plan': plan_of(j), 'last_result': j.get('result'), 'failures': j.get('fails', 0), 'reviewers': reviewers(j) if j['plans'] else []}
+            'questions_and_answers': j['asked'], 'corrections': j['fixes'], 'plan': plan_of(j), 'last_result': j.get('result'), 'tool_boxes': [x['name'] for x in boxes(room)['boxes']], 'failures': j.get('fails', 0), 'reviewers': reviewers(j) if j['plans'] else []}
 
 
 def job_brief(b, room):
@@ -1103,7 +1104,7 @@ def job_get(room):
     folder(room); b = load_board(); j = active(b, room)
     return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
                           'questions': j['asked'][-1]['questions'] if j['state'] == 'answering' else None, 'plan': plan_of(j),
-                          'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': QA, 'folder': published(room), 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
+                          'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': qa_cmd(j.get('checks')), 'folder': published(room), 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
             'points': points(room),
             'queue': [{'id': x['id'], 'kind': x['kind']} for x in b.get('jobs', []) if x['room'] == room and x['state'] == 'queued']}
 
@@ -1242,6 +1243,11 @@ def reviewers(j): return ['code-reviewer', 'security-reviewer'] + (['ux-ui-revie
 QA = 'bash .office/qa.sh'   # written by the QA agent, allowed with the checks, run by the office
 
 
+def qa_cmd(checks):
+    m = BOX.fullmatch(checks[0]) if checks else None   # in the tool box of the first check
+    return (f"@{m[1]}{m[2] or ''} " if m else '') + QA
+
+
 def parse_checks(t):
     c = parse(t)
     if not (isinstance(c, list) and not c) and not texts(c, 10, 300): raise Err(400, 'bad_checks')
@@ -1251,7 +1257,9 @@ def parse_checks(t):
 
 def set_checks(b, j, c, nxt):
     """The director allows these exact commands once per request; the room may then run them while it works."""
-    sha = hashlib.sha256(json.dumps([*c, QA]).encode()).hexdigest(); j['checks'] = c; j['checks_sha'] = sha; j['next'] = nxt
+    sha = hashlib.sha256(json.dumps([*c, qa_cmd(c)]).encode()).hexdigest(); j['checks'] = c
+    if walled(): j['checks_ok'] = sha   # they run behind the wall: no commands for the person to judge
+    j['checks_sha'] = sha; j['next'] = nxt
     move(b, j, nxt if j.get('checks_ok') == sha else 'checks_review')
 
 
@@ -1287,19 +1295,164 @@ def fail(b, j, why):
     move(b, j, 'stuck' if j['fails'] >= 3 else 'fixing')
 
 
-def execute(room, cmd, limit=1800, env=None, guard=wall.GUARD, src=None, name=None, binds=(), web=True):
+# ---------- tool boxes: the files of a container image, used as programs; the container service itself never enters a room ----------
+BOX = re.compile(r'@([a-z0-9-]{1,20})(\+mysql)? (.+)', re.S)
+IMAGE = re.compile(r'[a-z0-9][\w./:@-]{0,200}')
+
+
+def tools():
+    try: return json.loads(read(os.path.join(DATA, 'tools.json')))
+    except (OSError, ValueError): return {}
+
+
+def engine(): return shutil.which('docker') or shutil.which('podman')
+
+
+def engine_run(*a, **k):
+    if not engine(): raise Err(409, 'no_docker')
+    return subprocess.run([engine(), *a], capture_output=True, stdin=subprocess.DEVNULL, timeout=60, **k)
+
+
+def image(name):
+    """What the Director approves: the exact id. Nothing is downloaded."""
+    if not isinstance(name, str) or not IMAGE.fullmatch(name): raise Err(400, 'bad_request')
+    r = engine_run('image', 'inspect', name)
+    try: d = json.loads(r.stdout)[0]; i = d['Id'].removeprefix('sha256:')
+    except (ValueError, LookupError, TypeError): raise Err(404, 'no_image', name)
+    if not re.fullmatch(r'[0-9a-f]{64}', i): raise Err(404, 'no_image', name)
+    path = next((x[5:] for x in (d.get('Config') or {}).get('Env') or [] if x.startswith('PATH=')), '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin')
+    return {'image': name, 'id': i, 'origin': (d.get('RepoDigests') or [''])[0], 'size': int(d.get('Size') or 0), 'path': path[:1000]}
+
+
+def make_box(d):
+    room, name, im = d.get('project'), d.get('name'), image(d.get('image')); folder(room)
+    if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9-]{1,20}', name): raise Err(400, 'bad_name')
+    if d.get('id') != im['id']: raise Err(409, 'image_changed')
+    if not wall.works(): raise Err(409, 'no_wall')
+    if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
+    try:
+        base_, end = os.path.join(DATA, 'boxes'), os.path.join(DATA, 'boxes', im['id']); os.makedirs(base_, mode=0o700, exist_ok=True)
+        if not os.path.isdir(end):
+            if shutil.disk_usage(base_).free < 3 * im['size']: raise Err(409, 'no_space')
+            tmp = tempfile.mkdtemp(prefix='tmp', dir=base_); os.mkdir(tmp + '/root'); cid = engine_run('create', '--pull', 'never', '--network', 'none', im['id'], 'true').stdout.decode().strip()
+            try:
+                if not re.fullmatch(r'[0-9a-f]{12,64}', cid): raise Err(409, 'box_failed')
+                ex = subprocess.Popen([engine(), 'export', cid], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                # unpacked behind the wall: it sees the system's programs and the empty folder
+                un = subprocess.run(['nice', '-n', '10', 'bwrap', *wall.FENCE, '--ro-bind', '/usr', '/usr', *wall.LINKS, '--proc', '/proc', '--dev', '/dev', '--bind', tmp + '/root', '/box', 'tar', '-x', '-C', '/box', '--no-same-owner', '--exclude=dev/*'], stdin=ex.stdout, capture_output=True, timeout=1200)
+                ex.stdout.close()
+                if ex.wait(60) or un.returncode: raise Err(409, 'box_failed')
+                write_atomic(tmp + '/meta.json', json.dumps(im)); os.rename(tmp, end)
+            finally:
+                if cid: engine_run('rm', '-v', cid)
+                wipe(tmp)
+        t = tools(); t.setdefault(room, {})[name] = im['id']; write_atomic(os.path.join(DATA, 'tools.json'), json.dumps(t)); sweep(t)
+    finally: RUN.release()
+    return 201, boxes(room)
+
+
+def drop_box(d):
+    room, t = d.get('project'), tools(); folder(room)
+    if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
+    try:
+        if t.get(room, {}).pop(d.get('name'), None): write_atomic(os.path.join(DATA, 'tools.json'), json.dumps(t)); sweep(t)
+    finally: RUN.release()
+    return 200, boxes(room)
+
+
+def wipe(p):
+    """An image may bring folders without write permission."""
+    if os.path.isdir(p) and not os.path.islink(p):
+        subprocess.run(['chmod', '-R', 'u+rwX', '--', p], capture_output=True); shutil.rmtree(p, ignore_errors=True)
+
+
+def sweep(t):
+    used = {i for r in t.values() for i in r.values()}; b = os.path.join(DATA, 'boxes')
+    for n in os.listdir(b) if os.path.isdir(b) else []:
+        if n not in used: wipe(os.path.join(b, n))
+
+
+def box_meta(i): return json.loads(read(os.path.join(DATA, 'boxes', i, 'meta.json')))
+
+
+def boxes(room):
+    out = []
+    for n, i in sorted(tools().get(room, {}).items()):
+        try: m = box_meta(i); out.append({'name': n, 'image': m['image'], 'size': m['size'], 'id': i[:12]})
+        except (OSError, ValueError, KeyError): continue
+    return {'boxes': out, 'engine': bool(engine())}
+
+
+def limits(mb, cpu, _ok=[]):
+    if not _ok: _ok.append(subprocess.run(['systemd-run', '--user', '--scope', '-q', 'true'], capture_output=True, stdin=subprocess.DEVNULL).returncode == 0 if shutil.which('systemd-run') else False)
+    return ['systemd-run', '--user', '--scope', '-q', '-p', f'MemoryMax={mb}M', '-p', 'MemorySwapMax=0', '-p', f'CPUQuota={cpu}%', '-p', 'TasksMax=512'] if _ok[0] else ['prlimit', f'--data={mb << 20}']   # ponytail: prlimit counts each process
+
+
+def scope_env(): return {k: os.environ[k] for k in ('XDG_RUNTIME_DIR',) if k in os.environ}
+
+
+@contextmanager
+def service(room):
+    """A MySQL of its own for one run: fresh, no network, gone at the end. User root, password test."""
+    i = tools().get(room, {}).get('mysql')
+    if not i: raise OSError('no mysql box')
+    os.makedirs(os.path.join(DATA, 'svc'), mode=0o700, exist_ok=True); d = tempfile.mkdtemp(dir=os.path.join(DATA, 'svc'))
+    for x in ('data', 's'): os.mkdir(os.path.join(d, x))
+    write_atomic(d + '/data/init.sql', "ALTER USER root@localhost IDENTIFIED WITH mysql_native_password BY 'test';\nCREATE DATABASE office_test;\n"); m = box_meta(i); p = None
+    sh = 'mysqld --no-defaults --initialize-insecure --datadir=/data/d --innodb-buffer-pool-size=64M && exec mysqld --no-defaults --datadir=/data/d --init-file=/data/init.sql --socket=/run/svc/mysql.sock --pid-file=/data/pid --skip-networking --mysqlx=OFF --tmpdir=/tmp --innodb-buffer-pool-size=128M'
+    cmd = ['nice', '-n', '10', *limits(1024, 200), 'bwrap', *wall.FENCE, *wall.box_root(os.path.join(DATA, 'boxes', i, 'root')), '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--bind', d + '/data', '/data', '--bind', d + '/s', '/run/svc', '--remount-ro', '/', 'sh', '-c', sh]
+    try:
+        with open(d + '/log', 'wb') as log, LAUNCH:
+            if stopped(room): raise Err(409, 'stopped')
+            p = subprocess.Popen(cmd, env={'PATH': m['path'], 'HOME': '/tmp', 'CLAUDEOFFICE_MARK': mark(room), **scope_env()} | {'PATH': os.environ['PATH']}, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True); LIVE.add(p.pid)
+        end = time.time() + 90
+        while time.time() < end and p.poll() is None:
+            try:
+                with socket.socket(socket.AF_UNIX) as k:
+                    fd = os.open(d + '/s', os.O_PATH | os.O_DIRECTORY)
+                    try: k.connect(f'/proc/self/fd/{fd}/mysql.sock'); break
+                    finally: os.close(fd)
+            except OSError: time.sleep(.5)
+        else: raise OSError('mysql did not start: ' + read(d + '/log')[-300:].decode('utf-8', 'replace'))
+        yield d + '/s'
+    finally:
+        if p:
+            LIVE.discard(p.pid)
+            try: os.killpg(p.pid, 9)
+            except OSError: pass
+            p.wait()
+        wipe(d)
+
+
+def execute(room, cmd, *a, **k):
+    """A check may name its tool box: `@php composer test`, `@php+mysql ...`."""
+    m = BOX.fullmatch(cmd)
+    if not m or wall.off(): return run_in(room, m[3] if m else cmd, *a, **k)
+    i = tools().get(room, {}).get(m[1])
+    if not i: return 126, f'There is no tool box called {m[1]} in this room.'
+    try:
+        if not m[2]: return run_in(room, m[3], *a, box=i, **k)
+        with service(room) as s: return run_in(room, m[3], *a, box=i, svc=s, **k)
+    except OSError as e: return 126, str(e)[:600]
+
+
+def run_in(room, cmd, limit=1800, env=None, guard=wall.GUARD, src=None, name=None, binds=(), web=True, box=None, svc=None):
     """Runs one command in the project, inside the room's wall. Returns (code, last 64 KB of output)."""
     run = ['bash', '-c', cmd]
     if not wall.off():
         if not wall.works(): return 126, tr('no_wall')   # never outside the wall by accident
         name = name or room
         try:
-            run = wall.command(DATA, name, folder(room), run, guard, binds, src)
+            if box: run = ['sh', '-c', cmd]
+            run = [*(limits(3072, 400) if box else []), *wall.command(DATA, name, folder(room), run, guard, binds, src, box and os.path.join(DATA, 'boxes', box, 'root'), svc)]
             if web: wall.door(os.path.join(DATA, 'net', name), name)
         except OSError as e: return 126, f'{tr("no_wall")} ({e})'
     e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ}
-    e = (wall.env() if run[0] == 'bwrap' else e) | (env or {})   # the server's own environment may carry keys
+    e = (wall.env() if 'bwrap' in run else e) | (env or {})   # the server's own environment may carry keys
     e['CLAUDEOFFICE_MARK'] = mark(room)
+    if box:
+        e |= scope_env()
+        k = len(run) - run[::-1].index('/office/relay.py'); run[k:k] = ['env', 'PATH=' + box_meta(box)['path'], *(['DB_SOCKET=/run/svc/mysql.sock'] if svc else [])]   # the box's own programs
     with tempfile.TemporaryFile() as f:
         with LAUNCH:
             if stopped(room): raise Err(409, 'stopped')
@@ -1365,12 +1518,12 @@ def job_qa(room, t):
 def run_qa(job):
     room = job['room']; before = tree_of(room)
     if hashlib.sha256(qa_script(room).encode()).hexdigest() != job['qa_sha'] or before != job['tree']: code, out = 1, 'The QA script or the code changed after the report.'
-    else: code, out = execute(room, QA)
+    else: code, out = execute(room, qa_cmd(job['checks']))
     if not code and tree_of(room) != before: code, out = 1, out + '\nThe QA script changed the project; it must leave it as it found it.'
     with board(rev=False) as b:
         j = same(b, room, job['id'], 'qa_run')
         if not j: return
-        text = f'$ {QA}\n{out[-8000:]}\n[exit {code}]'; write_atomic(os.path.join(job_dir(j), f"qa-{time.time():.0f}.txt"), text)
+        text = f'$ {qa_cmd(job["checks"])}\n{out[-8000:]}\n[exit {code}]'; write_atomic(os.path.join(job_dir(j), f"qa-{time.time():.0f}.txt"), text)
         if code: fail(b, j, 'QA SCRIPT FAILED\n' + text)
         else: j['result'] = (j.get('result') or '')[-4000:] + '\n\n' + text; move(b, j, 'reviewing')
 
@@ -1616,12 +1769,17 @@ VIEW = re.compile(r'(\s*2>&1)?(\s*\|\s*(tail|head)(\s+-n?\s*\d+)?)?\s*$')
 def check_allowed(room, cmd):
     """Exactly a check the director allowed for the request being built (seeing only part of the output is fine)."""
     j = active(load_board(), room)
-    return bool(j and j['state'] in ('building', 'fixing', 'qa', 'reviewing') and j.get('checks') is not None and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in [VIEW.sub('', c).strip() for c in (*j['checks'], QA)])
+    return bool(j and j['state'] in ('building', 'fixing', 'qa', 'reviewing') and j.get('checks') is not None and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in [VIEW.sub('', c).strip() for c in (*j['checks'], qa_cmd(j['checks']))])
 
 
 def hook(raw, wait=3600, room=None, gone=lambda: False):
     """Waits for the director. Anything unexpected is a no."""
     no = lambda why: {'behavior': 'deny', 'message': why}
+    try: d = json.loads(raw)
+    except (ValueError, RecursionError): d = None
+    if isinstance(d, dict) and d.get('hook_event_name') == 'PreToolUse':   # rooms behind the wall: refuses, never asks
+        what = str((d.get('tool_input') or {}).get('command', '')) if isinstance(d.get('tool_input'), dict) else ''; why = 'The Director stopped everything. End your turn.' if stopped(room or cwd_room()) else 'The office never allows this. Find another way inside the project.' if not what or len(what) > 60000 or never(what) else ''
+        return json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}} if why else {})
     def decide_():
         d = json.loads(raw); tool, i, who = d.get('tool_name'), d.get('tool_input'), room or cwd_room()
         if d.get('hook_event_name') != 'PermissionRequest' or not isinstance(i, dict) or not who: return no('Invalid request.')
@@ -1672,6 +1830,13 @@ def permission(d):
 
 def room_settings():
     cmd = os.path.join(DATA, 'office'); write_atomic(os.path.join(DATA, 'room.json'), room_json(cmd, shlex.quote(cmd) + ' hook'))
+
+
+def walled_json():
+    """Behind the wall the room works without asking: the person is not technical, and nothing it does leaves its own project. What is never allowed is refused by the hook;
+    what matters to the person (plan, result, money, publishing) only exists in the office, out of the room's reach."""
+    return json.dumps({'permissions': {'deny': ['AskUserQuestion', 'EnterPlanMode', 'Bash(/office/office hook:*)']}, 'skipDangerousModePermissionPrompt': True,
+                       'hooks': {'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '/office/office hook', 'timeout': 60}]}]}}, indent=1)
 
 
 def room_json(cmd, hook_cmd):
@@ -1890,6 +2055,13 @@ def verbs(a, here, text):
         if a[1] == 'read' and len(a) == 3: return json.dumps(job_read(a[2]), ensure_ascii=False, indent=1)
         steps = {'ask': job_ask, 'plan': job_plan, 'build': job_build, 'test': job_test, 'qa': job_qa, 'review': job_review}
         if a[1] in steps and len(a) == 4: return steps[a[1]](a[2], text(a[2], a[3]))
+    if a[:1] == ['run'] and len(a) == 3:
+        mine(a[1])
+        if not BOX.fullmatch(a[2]) or not check_allowed(a[1], a[2]): raise Err(403, 'not_allowed_check')
+        if crowded() or not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
+        try: code, o = execute(a[1], a[2], 590)
+        finally: RUN.release()
+        return f'{o[-12000:]}\n[exit {code}]'
     if a[:1] == ['meeting'] and len(a) >= 3:
         try: return meet(a[1], a[2:], here, mine)
         except Err as e:   # one answer for all: no way to ask which rooms and meetings exist or are busy
@@ -1982,7 +2154,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -2061,7 +2233,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
@@ -2091,6 +2263,7 @@ def prepare():
     if not os.path.islink(link) or os.readlink(link) != me:
         if os.path.lexists(link): os.remove(link)
         os.symlink(me, link)
+    for x in os.listdir(os.path.join(DATA, 'svc')) if os.path.isdir(os.path.join(DATA, 'svc')) else []: wipe(os.path.join(DATA, 'svc', x))   # left by a server that ended badly
     write_atomic(os.path.join(DATA, 'root'), root()); room_settings()
 
 

@@ -10,7 +10,8 @@ def main(a):
     text, hook = None, a == ['hook']
     def stop(why):
         if not hook: sys.exit('error: ' + why)   # a hook that fails would leave the request waiting in the terminal: it is a no
-        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why}}})); sys.exit(0)
+        pre = '"PreToolUse"' in (text or '')[:100000]
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why} if pre else {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why}}})); sys.exit(0)
     if hook: text = sys.stdin.buffer.read(1 << 20).decode('utf-8', 'replace')
     elif len(a) == 4 and a[0] == 'work':
         p = os.path.normpath(os.path.join(os.getcwd(), a[3]))
