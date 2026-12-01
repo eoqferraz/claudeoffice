@@ -742,7 +742,7 @@ class Test(Base):
             if path == '/login/device/code': self.assertEqual((data['client_id'], data['scope']), (s.GH_APP, 'repo')); return 200, {'device_code': 'DEVSECRET', 'user_code': 'ABCD-1234', 'expires_in': 900, 'interval': 0}
             if path == '/login/oauth/access_token': st['n'] += 1; return 200, ({'error': 'access_denied'} if st['deny'] else {'error': 'authorization_pending'} if st['n'] < 2 else {'error': 'slow_down'} if st['n'] == 2 else {'access_token': 'gho_' + 'x' * 30})
             if path == '/user': self.assertEqual(token, 'gho_' + 'x' * 30); return 200, {'login': 'ana', 'id': 7, 'name': 'Ana'}
-        P = unittest.mock.patch.object; self.new('gh1'); s.FLOWS.clear()
+        P = unittest.mock.patch.object; self.new('gh1'); s.FLOWS.clear(); self.post('/api/settings', language='en', git_name='', git_email='')   # a name already chosen is never replaced
         with P(s, 'github', fake), P(time, 'sleep', lambda x: None):
             for bad in ({'id': 'x'}, {'id': 'github.nope'}, {'id': 'github..x'}, {'id': 5}): self.assertIn(self.post('/api/connect', **bad)[0], (400, 404), bad)
             f = self.post('/api/connect', id='github')[1]; self.assertEqual((f['state'], f['code']), ('waiting', 'ABCD-1234')); self.assertNotIn('DEVSECRET', json.dumps(f))
