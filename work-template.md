@@ -28,11 +28,16 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
   The checks are already allowed while you work: run them exactly as written (only `2>&1` and `| tail -20` may follow), tell
   the agents you call to do the same, and avoid any other command. When done run
   `{{OFFICE}} work test {{PROJECT}} .office/checks.json`. Changed commands need a new permission.
-- **testing:** stop. The office runs the checks itself.
+- **testing / qa_run:** stop. The office runs the checks and the QA script itself.
+- **qa:** call the `qa` agent, giving it the approved plan. It did not write the code: do not tell it what to conclude, do not
+  edit its report and do not write its script. Save the report in `.office/qa.json`: `{"verdict": "PASS|FAIL", "cases":
+  [{"item": "same words as in the plan's included", "how": "what was done", "what": "what happened", "result": "PASS|FAIL"}],
+  "not_tested": []}`, with at least one case for every included item, in the Director's language, and run
+  `{{OFFICE}} work qa {{PROJECT}} .office/qa.json`. The office then runs `.office/qa.sh` itself.
 - **reviewing:** run every agent in `reviewers` (from `work read`) on the code, unmodified. Write
   `.office/reviews.json`: `{"code-reviewer": {"verdict": "PASS", "report": "..."}}`, one entry per reviewer, with what they
   really said: never edit a verdict. Any real problem is `FAIL`. Run `{{OFFICE}} work review {{PROJECT}} .office/reviews.json`.
 - **checks_review / ready / publishing / publish_failed / stuck:** stop and change nothing. Never publish any other way.
 - Corrections asked by the Director come in `work read`: revise and send a new plan.
 
-After `ask`, `plan`, `test` or `review`, end your turn. Use cards only for decisions outside the request.
+After `ask`, `plan`, `test`, `qa` or `review`, end your turn. Use cards only for decisions outside the request.

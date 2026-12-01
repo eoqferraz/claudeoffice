@@ -254,6 +254,28 @@ class Test(Base):
         put(f'{s.root()}/{n}/.office/checks.json', '["sh app.sh"]' if n == 'bld' else '["true"]'); s.job_build(n, 'steps'); self.notices(); return jid, lambda: s.active(s.load_board(), n), lambda a, **k: self.post('/api/job/' + a, project=n, id=jid, **k)
     OK = json.dumps({k: {'verdict': 'PASS', 'report': 'fine'} for k in ('code-reviewer', 'security-reviewer')})
 
+    QAOK = json.dumps({'verdict': 'PASS', 'cases': [{'item': 'a', 'how': 'used it', 'what': 'worked', 'result': 'PASS'}]})
+    def rc(self, job):
+        s.run_checks(job())
+        if job()['state'] == 'qa': put(f"{s.root()}/{job()['room']}/.office/qa.sh", 'exit 0\n'); s.job_qa(job()['room'], self.QAOK); s.run_qa(job())
+
+    def test_qa(self):
+        jid, job, P = self.ready_room('qar'); R = s.root() + '/qar/'; self.assertEqual(job()['state'], 'checks_review'); P('checks', checks=['true']); s.job_test('qar', '["true"]'); s.run_checks(job()); self.assertEqual(job()['state'], 'qa')
+        self.assertEqual(self.err(lambda: s.job_review('qar', self.OK)), 'request_moved')   # reviewers only after QA
+        self.assertTrue(s.check_allowed('qar', 'bash .office/qa.sh 2>&1 | tail -20')); self.assertFalse(s.check_allowed('qar', 'bash .office/qa.sh; id'))
+        for bad in ('{}', '{"verdict": "PASS", "cases": []}', self.QAOK.replace('PASS', 'MAYBE'), self.QAOK.replace('"used it"', '""')): self.assertEqual(self.err(lambda: s.job_qa('qar', bad)), 'bad_qa', bad)
+        self.assertEqual(self.err(lambda: s.job_qa('qar', self.QAOK.replace('"a"', '"other"'))), 'qa_missing')   # every promised item needs a case
+        self.assertEqual(self.err(lambda: s.job_qa('qar', self.QAOK)), 'qa_no_script'); put(R + '.office/qa.sh', 'sudo id'); self.assertEqual(self.err(lambda: s.job_qa('qar', self.QAOK)), 'never_allowed')
+        s.job_qa('qar', self.QAOK.replace('"result": "PASS"', '"result": "FAIL"')); self.assertEqual(job()['state'], 'fixing'); self.assertIn('used it', job()['result'])   # one failure is enough, whatever the verdict says
+        def again(script): s.job_test('qar', '["true"]'); s.run_checks(job()); put(R + '.office/qa.sh', script); s.job_qa('qar', self.QAOK)
+        again('exit 1'); s.run_qa(job()); self.assertEqual(job()['state'], 'fixing')   # says PASS but the proof fails
+        with s.board(rev=False) as b: s.active(b, 'qar')['fails'] = 0
+        again('echo x > left.txt'); s.run_qa(job()); self.assertEqual(job()['state'], 'fixing'); os.remove(R + 'left.txt')   # must leave the project as it was
+        again('exit 0'); put(R + '.office/qa.sh', 'exit 0 # changed'); s.run_qa(job()); self.assertEqual(job()['state'], 'fixing')
+        with s.board(rev=False) as b: s.active(b, 'qar')['fails'] = 0
+        s.job_test('qar', '["true"]'); s.run_checks(job()); put(R + 'x', 'changed'); s.job_qa('qar', self.QAOK); self.assertEqual(job()['state'], 'building'); os.remove(R + 'x')
+        again('exit 0'); s.work(job()); self.assertEqual(job()['state'], 'reviewing'); self.assertEqual(len(self.req('GET', '/api/job?project=qar')[1]['job']['qa']['cases']), 1); self.notices(); self.consent(False)
+
     def test_building(self):
         jid, job, P = self.ready_room('bld', manual=['see it']); R = s.root() + '/bld/'; put(R + 'app.sh', 'exit 1\n')
         for bad in ('x', '[1]', '["sudo ls"]', '["a\\nb"]', json.dumps(['a'] * 11)): self.assertIn(self.err(lambda: s.job_test('bld', bad)), ('bad_json', 'bad_checks', 'never_allowed'), bad)
@@ -262,23 +284,23 @@ class Test(Base):
         for ok in ('sh app.sh', 'sh app.sh 2>&1', 'sh app.sh 2>&1 | tail -20', ' sh app.sh | head -n 5'): self.assertTrue(s.check_allowed('bld', ok), ok)
         for bad in ('sh app.sh; id', 'sh app.sh && id', 'sh app.sh | sh', 'sh app.sh x', 'sh app.sh | tail -f /etc/passwd', 'id', 'sh app.sh > x', 'sh app.sh\nid', 'sh app.sh | tail -5; id'): self.assertFalse(s.check_allowed('bld', bad), bad)
         self.assertFalse(s.check_allowed('p1', 'sh app.sh')); s.job_test('bld', '["sh app.sh"]')
-        s.run_checks(job()); self.assertEqual((job()['state'], job()['fails']), ('fixing', 1)); self.assertIn('[exit 1]', job()['result'])
+        self.rc(job); self.assertEqual((job()['state'], job()['fails']), ('fixing', 1)); self.assertIn('[exit 1]', job()['result'])
         put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); self.assertEqual(job()['state'], 'testing')   # same commands: no new permission
-        s.run_checks(job()); self.assertEqual(job()['state'], 'reviewing'); tree = job()['tree']
+        self.rc(job); self.assertEqual(job()['state'], 'reviewing'); tree = job()['tree']
         for bad in ('{}', '{"code-reviewer": {"verdict": "PASS", "report": "x"}}', self.OK.replace('PASS', 'MAYBE')): self.assertEqual(self.err(lambda: s.job_review('bld', bad)), 'bad_reviews')
         put(R + 'app.sh', 'echo sneaky\n'); s.job_review('bld', self.OK); self.assertEqual(job()['state'], 'building')   # code changed after the checks
-        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); s.job_review('bld', self.OK.replace('PASS', 'FAIL', 1)); self.assertEqual((job()['state'], job()['fails']), ('fixing', 2))
-        s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); self.assertEqual(job()['tree'], tree); s.job_review('bld', self.OK); self.assertEqual(job()['state'], 'ready')
+        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); self.rc(job); s.job_review('bld', self.OK.replace('PASS', 'FAIL', 1)); self.assertEqual((job()['state'], job()['fails']), ('fixing', 2))
+        s.job_test('bld', '["sh app.sh"]'); self.rc(job); self.assertEqual(job()['tree'], tree); s.job_review('bld', self.OK); self.assertEqual(job()['state'], 'ready')
         self.assertEqual(P('accept', tree='x', checked=1)[1]['error'], 'plan_changed'); self.assertEqual(P('accept', tree=tree, checked=0)[1]['error'], 'check_all')
         put(R + 'app.sh', 'echo late\n'); self.assertEqual(P('accept', tree=tree, checked=1)[1]['error'], 'code_changed'); self.assertEqual(job()['state'], 'building')
         s.job_test('bld', '["sh app.sh"]'); os.makedirs(R + 'sub/.git'); s.work(job()); self.assertEqual(job()['state'], 'fixing'); self.assertIn('could not finish', job()['result']); os.rmdir(R + 'sub/.git'); os.rmdir(R + 'sub')   # tells why instead of repeating
         with s.board(rev=False) as b: s.active(b, 'bld')['fails'] = 0
-        put(R + 'app.sh', 'echo x >> log.txt; [ $(wc -l < log.txt) -gt 9 ] && exit 1; exit 0\n'); s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); self.assertEqual(job()['state'], 'testing'); s.run_checks(job()); self.assertIn(job()['state'], ('testing', 'reviewing'))   # checks that write files run once more
+        put(R + 'app.sh', 'echo x >> log.txt; [ $(wc -l < log.txt) -gt 9 ] && exit 1; exit 0\n'); s.job_test('bld', '["sh app.sh"]'); self.rc(job); self.assertEqual(job()['state'], 'testing'); self.rc(job); self.assertIn(job()['state'], ('testing', 'reviewing'))   # checks that write files run once more
         with s.board(rev=False) as b: s.move(b, s.active(b, 'bld'), 'building')
         os.remove(R + 'log.txt')
-        for _ in range(3): s.job_test('bld', '["false"]') if job()['state'] in ('building', 'fixing') else None; P('checks', checks=['false']); s.run_checks(job())
+        for _ in range(3): s.job_test('bld', '["false"]') if job()['state'] in ('building', 'fixing') else None; P('checks', checks=['false']); self.rc(job)
         self.assertEqual(job()['state'], 'stuck'); self.assertEqual(P('correct', text='again')[0], 200); self.assertEqual((job()['state'], job()['fails']), ('fixing', 0))
-        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '[]'); P('checks', checks=[]); s.run_checks(job()); s.job_review('bld', self.OK); self.assertEqual(P('accept', tree=job()['tree'], checked=1)[0], 200); self.assertIsNone(job())
+        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '[]'); P('checks', checks=[]); self.rc(job); s.job_review('bld', self.OK); self.assertEqual(P('accept', tree=job()['tree'], checked=1)[0], 200); self.assertIsNone(job())
         s.job_test  # run limits: output and time
         self.assertEqual(s.execute('bld', 'sleep 30', .5)[0], 124); os.environ['MY_API_KEY'] = 'k'; o = s.execute('bld', 'env')[1]; self.assertNotIn('CLAUDEOFFICE_DATA', o); self.assertNotIn('MY_API_KEY', o); self.assertLessEqual(len(s.execute('bld', 'yes | head -c 300000')[1]), 64 << 10)
         self.notices(); self.consent(False)
@@ -299,9 +321,9 @@ class Test(Base):
         finally: s.sessions = ss
 
     def test_publish(self):
-        jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; P('checks', checks=['true']); s.job_test('pub', '["true"]'); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
+        jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; P('checks', checks=['true']); s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
         os.makedirs(R + 'deploy'); put(R + 'deploy/office.sh', f'echo "$1 $DEPLOY_KEY"; echo $1 >> {T}/pub.log; [ "$1" = check ] && exit $(cat {T}/code); exit 0\n'); put(T + '/code', '1')
-        s.job_test('pub', '["true"]'); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
+        s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
         for k, v in (('PATH', 'x'), ('DEPLOY_x', 'y'), ('DEPLOY_KEY', ''), ('DEPLOY_KEY', 3)): self.assertEqual(self.post('/api/secret', project='pub', name=k, value=v)[0], 400)
         self.assertEqual(self.post('/api/secret', project='pub', name='DEPLOY_KEY', value='hunter2secret')[1], {'names': ['DEPLOY_KEY']}); self.assertEqual(os.stat(s.DATA + '/secrets/pub.json').st_mode & 0o777, 0o600)
         self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(get(T + '/pub.log').split(), ['up', 'check'])

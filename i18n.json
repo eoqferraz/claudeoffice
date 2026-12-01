@@ -338,7 +338,18 @@
   "nested_git": "The folder {0} has its own git inside; the office cannot save it exactly.",
   "file_too_big": "The file {0} is too big to enter a saved point.",
   "office_busy": "The office is running checks or a publication. Try again in a moment.",
-  "reviews_by_room": "The reviews were reported by the room; the office does not verify who wrote them."
+  "reviews_by_room": "The reviews were reported by the room; the office does not verify who wrote them.",
+  "bad_qa": "The QA report is not in the expected format.",
+  "qa_missing": "QA did not test what was promised: {0}",
+  "qa_no_script": "QA must deliver .office/qa.sh.",
+  "st_qa": "Trying to break it",
+  "st_qa_run": "Proving it",
+  "hint_qa": "Someone who did not create it is using it the way you would and trying to break it.",
+  "hint_qa_run": "The office is repeating the proof on its own.",
+  "qa_tried": "What was tried, and what happened",
+  "qa_not_tested": "What could not be tested",
+  "demo_w12": "The hours appeared.",
+  "demo_w13": "How it looks on an old phone"
  },
  "pt": {
   "bad_language": "Escolha um idioma.",
@@ -679,7 +690,18 @@
   "nested_git": "A pasta {0} tem um git próprio; o escritório não consegue salvá-la com exatidão.",
   "file_too_big": "O arquivo {0} é grande demais para um ponto salvo.",
   "office_busy": "O escritório está rodando verificações ou uma publicação. Tente de novo daqui a pouco.",
-  "reviews_by_room": "As revisões foram informadas pela sala; o escritório não confere quem escreveu."
+  "reviews_by_room": "As revisões foram informadas pela sala; o escritório não confere quem escreveu.",
+  "bad_qa": "O relatório do QA não está no formato esperado.",
+  "qa_missing": "O QA não testou o que foi prometido: {0}",
+  "qa_no_script": "O QA precisa entregar .office/qa.sh.",
+  "st_qa": "Tentando quebrar",
+  "st_qa_run": "Provando",
+  "hint_qa": "Alguém que não criou está usando como você usaria e tentando quebrar.",
+  "hint_qa_run": "O escritório está repetindo a prova por conta própria.",
+  "qa_tried": "O que foi experimentado, e o que aconteceu",
+  "qa_not_tested": "O que não deu para testar",
+  "demo_w12": "Os horários apareceram.",
+  "demo_w13": "Como fica num celular antigo"
  },
  "es": {
   "bad_language": "Elige un idioma.",
@@ -1020,6 +1042,17 @@
   "nested_git": "La carpeta {0} tiene su propio git; la oficina no puede guardarla con exactitud.",
   "file_too_big": "El archivo {0} es demasiado grande para un punto guardado.",
   "office_busy": "La oficina está ejecutando comprobaciones o una publicación. Inténtalo en un momento.",
-  "reviews_by_room": "Las revisiones fueron informadas por la sala; la oficina no verifica quién las escribió."
+  "reviews_by_room": "Las revisiones fueron informadas por la sala; la oficina no verifica quién las escribió.",
+  "bad_qa": "El informe de QA no tiene el formato esperado.",
+  "qa_missing": "QA no probó lo prometido: {0}",
+  "qa_no_script": "QA debe entregar .office/qa.sh.",
+  "st_qa": "Intentando romperlo",
+  "st_qa_run": "Comprobándolo",
+  "hint_qa": "Alguien que no lo creó lo está usando como tú lo harías e intentando romperlo.",
+  "hint_qa_run": "La oficina está repitiendo la prueba por su cuenta.",
+  "qa_tried": "Qué se probó y qué pasó",
+  "qa_not_tested": "Qué no se pudo probar",
+  "demo_w12": "Aparecieron los horarios.",
+  "demo_w13": "Cómo se ve en un teléfono antiguo"
  }
 }

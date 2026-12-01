@@ -16,13 +16,13 @@ Linux. Tested with Python 3.14, tmux 3.6, ttyd 1.7.7 and Claude Code 2.1.333. In
 ## What is inside
 - **Rooms:** a folder, the agents you picked, a chief, and `.office/` with `board.md` (now and parking lot), `knowledge.md` and `history.md`. Existing projects get a room in one click: it only adds files (`.office/` and the chief in `.claude/agents`) and keeps the ones it adds out of their git.
 - **Director's room:** post-it board and settings (language, git identity, rounds).
-- **Requests:** describe what you want in your own words. The architect and the tech lead ask what they need, write a plan in plain language, and you approve it or ask for corrections. Approval is tied to the exact plan you read. Then the team details, creates, tests (the office runs the checks itself, not the agent), reviews and fixes. When it is ready you try it and approve exactly that code; only then it is published and checked; if publishing fails, you can go back to how it was. Every step leaves a saved point you can go back to.
+- **Requests:** describe what you want in your own words. The architect and the tech lead ask what they need, write a plan in plain language, and you approve it or ask for corrections. Approval is tied to the exact plan you read. Then the team details, creates, tests (the office runs the checks itself, not the agent), has an independent QA use it and try to break it, reviews and fixes. When it is ready you try it and approve exactly that code; only then it is published and checked; if publishing fails, you can go back to how it was. Every step leaves a saved point you can go back to.
 - **Conversation:** talk to the chief in the room, no terminal. When an agent wants to run something, you see what it is and choose Allow or Don't allow.
 - **Decisions:** the room asks, you choose, the answer is typed into that session when it is free and nobody is typing there.
 - **Permission:** after you accept how it works, rooms may edit their own project and use one command, `~/.claudeoffice/office`. Anything else asks you, once each time, and no answer means no. Settings, hooks and MCP servers that come inside a project are not loaded.
 - **Meetings:** two rooms, taking turns, at most six lines. No conclusion? It goes to your desk. Minutes are kept.
 - **Rounds:** recurring tasks for the free rooms, on the schedule you set. Off by default: each one uses your Claude plan.
-- **Agents:** 15 ready in `agents/`. A file you edited is never overwritten or deleted.
+- **Agents:** 16 ready in `agents/`. A file you edited is never overwritten or deleted.
 - **Terminals and wiki** in the same place, and memory and load in sight.
 
 Permanent variables (`CLAUDEOFFICE_PORT`, `CLAUDEOFFICE_TAILSCALE`, `CLAUDEOFFICE_FRONTDESK`) go in `~/.claudeoffice/env` as `export NAME=value`. If `claudeoffice.localhost` does not open in your browser, use `127.0.0.1`.

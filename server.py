@@ -13,7 +13,7 @@ Run by the rooms, through the DATA/office link:
   office meeting close M-01 ROOM "conclusion"     only who opened, on their turn
   office meeting escalate M-01 ROOM "question" ["option" ...]
   office work read ROOM                           the active request: state and what is allowed next
-  office work ask|plan|build|test|review ROOM FILE  send questions, the plan, the details, the checks or the reviews
+  office work ask|plan|build|test|review ROOM FILE  send questions, the plan, the details, the checks, the QA report (work qa) or the reviews
   office hook                                     PermissionRequest hook of the rooms (JSON on stdin)
 """
 from contextlib import contextmanager
@@ -40,7 +40,7 @@ COLS = [{'id': 'director', 'name': 'Director'}, {'id': 'doing', 'name': 'Doing'}
         {'id': 'waiting', 'name': 'Waiting'}, {'id': 'done', 'name': 'Done', 'done': True}]
 LANGS = ('en', 'pt', 'es')
 MAX, MAX_DOC, MAX_LINES, MAX_DAY = 1 << 20, 64 << 10, 6, 5
-TEAM = ['chief', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer']
+TEAM = ['chief', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'qa', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer']
 BOARD = '# Board\n\n## Now\n\n## Parking lot\n'
 
 
@@ -666,6 +666,7 @@ def demo_ready(room):
     job_plan(room, json.dumps({'title': tr('demo_w1'), 'summary': tr('demo_w7'), 'included': [tr('demo_w1')], 'manual_checks': [tr('demo_w11')], 'publish': {'kind': 'none'}}))
     with board(rev=False) as b:
         j = active(b, room); j.update(approved={'sha': j['sha']}, tree='demo', checks=['npm test'], result='$ npm test\n12 passing\n[exit 0]',
+                                      qa={'cases': [{'item': tr('demo_w1'), 'how': tr('demo_w11'), 'what': tr('demo_w12'), 'result': 'PASS'}], 'not_tested': [tr('demo_w13')]},
                                       reviews={k: {'verdict': 'PASS', 'report': 'No findings.'} for k in ('code-reviewer', 'security-reviewer', 'ux-ui-reviewer')}); move(b, j, 'ready')
 
 
@@ -689,8 +690,8 @@ def demo_data():
 
 # ---------- requests (the flow: the server owns the state, approvals only exist over authenticated HTTP) ----------
 # ponytail: same Unix user, so this stops mistakes and shortcuts, not a malicious process
-OVER, WAITS = ('cancelled', 'done'), ('answering', 'plan_review', 'checks_review', 'testing', 'ready', 'publishing', 'publish_failed', 'stuck')
-ALLOWED = {'asking': ['work ask', 'work plan'], 'refining': ['work build', 'work plan'], 'building': ['work test'], 'fixing': ['work test'], 'reviewing': ['work review']}
+OVER, WAITS = ('cancelled', 'done'), ('answering', 'plan_review', 'checks_review', 'testing', 'qa_run', 'ready', 'publishing', 'publish_failed', 'stuck')
+ALLOWED = {'asking': ['work ask', 'work plan'], 'refining': ['work build', 'work plan'], 'building': ['work test'], 'fixing': ['work test'], 'qa': ['work qa'], 'reviewing': ['work review']}
 
 
 def job_dir(j):
@@ -831,7 +832,7 @@ def job_get(room):
     folder(room); b = load_board(); j = active(b, room)
     return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
                           'questions': j['asked'][-1]['questions'] if j['state'] == 'answering' else None, 'plan': plan_of(j),
-                          'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
+                          'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': QA, 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
             'points': points(room),
             'queue': [{'id': x['id'], 'kind': x['kind']} for x in b.get('jobs', []) if x['room'] == room and x['state'] == 'queued']}
 
@@ -948,7 +949,7 @@ def restore(d):
         with GIT: point(room, 'before_back'); shadow(room, 'read-tree', '--reset', '-u', pid); point(room, 'back')
         with board(rev=False) as b:
             j = active(b, room)
-            if j and j['state'] in ('checks_review', 'reviewing', 'ready', 'publish_failed', 'stuck', 'building', 'fixing'): j['result'] = 'The Director went back to a saved point. Read the code again before going on.'; move(b, j, 'building')
+            if j and j['state'] in ('checks_review', 'qa', 'reviewing', 'ready', 'publish_failed', 'stuck', 'building', 'fixing'): j['result'] = 'The Director went back to a saved point. Read the code again before going on.'; move(b, j, 'building')
     finally: RUN.release()
     return 200, {}
 
@@ -961,6 +962,9 @@ LIVE = set()   # process groups to stop when the server stops
 def reviewers(j): return ['code-reviewer', 'security-reviewer'] + (['ux-ui-reviewer'] if plan_of(j)['screen'] else [])
 
 
+QA = 'bash .office/qa.sh'   # written by the QA agent, allowed with the checks, run by the office
+
+
 def parse_checks(t):
     c = parse(t)
     if not (isinstance(c, list) and not c) and not texts(c, 10, 300): raise Err(400, 'bad_checks')
@@ -970,9 +974,8 @@ def parse_checks(t):
 
 def set_checks(b, j, c, nxt):
     """The director allows these exact commands once per request; the room may then run them while it works."""
-    if not c and not plan_of(j)['manual_checks']: raise Err(400, 'bad_checks')
-    sha = hashlib.sha256(json.dumps(c).encode()).hexdigest(); j['checks'] = c; j['checks_sha'] = sha; j['next'] = nxt
-    move(b, j, nxt if not c or j.get('checks_ok') == sha else 'checks_review')
+    sha = hashlib.sha256(json.dumps([*c, QA]).encode()).hexdigest(); j['checks'] = c; j['checks_sha'] = sha; j['next'] = nxt
+    move(b, j, nxt if j.get('checks_ok') == sha else 'checks_review')
 
 
 def job_build(room, t):
@@ -1040,8 +1043,45 @@ def run_checks(job):
         write_atomic(os.path.join(job_dir(j), f"checks-{time.time():.0f}.txt"), text)
         if ok is None: j['again'] = before; return   # stays in testing
         j.pop('again', None)
-        if ok: j['tree'] = t; j['script_sha'] = script_sha(j); j['result'] = text[-12000:]; j['reviews'] = None; move(b, j, 'reviewing')
+        if ok: j['tree'] = t; j['script_sha'] = script_sha(j); j['result'] = text[-12000:]; j['reviews'] = j['qa'] = None; move(b, j, 'qa')
         else: fail(b, j, 'CHECKS FAILED\n' + text)
+
+
+def qa_script(room): return read_doc(os.path.join(inside(room, '.office'), 'qa.sh')) or ''
+
+
+def job_qa(room, t):
+    """Every promised item needs a case. The report is the agent's; the proof is the script, which the office runs."""
+    r = parse(t); jid = (active(load_board(), room) or {}).get('id'); now_tree, script = tree_of(room), qa_script(room)
+    with board(rev=False) as b:
+        j = active(b, room)
+        if not j or j['id'] != jid or j['state'] != 'qa': raise Err(409, 'request_moved')
+        cs = r.get('cases') if isinstance(r, dict) else None
+        if not isinstance(cs, list) or not 1 <= len(cs) <= 60 or r.get('verdict') not in ('PASS', 'FAIL') or not texts(r.get('not_tested', []), 20, 400) \
+                or not all(isinstance(c, dict) and texts([c.get('item'), c.get('how'), c.get('what')], 3, 600) and c.get('result') in ('PASS', 'FAIL') for c in cs): raise Err(400, 'bad_qa')
+        left = [x for x in plan_of(j)['included'] if x not in [c['item'] for c in cs]]
+        if left: raise Err(400, 'qa_missing', left[0][:200])
+        if now_tree != j['tree']: j['result'] = 'The code changed after the checks: run work test again.'; move(b, j, 'building'); return 'the code changed after the checks: run work test again'
+        j['qa'] = {'cases': [{k: c[k] for k in ('item', 'how', 'what', 'result')} for c in cs], 'not_tested': r.get('not_tested', [])}
+        bad = [c for c in cs if c['result'] == 'FAIL']
+        if bad or r['verdict'] == 'FAIL': fail(b, j, 'QA FAILED\n' + '\n'.join(f"- {c['item']}: {c['how']} -> {c['what']}" for c in bad)); return 'QA failed it: fix and run work test again'
+        if not script.strip(): raise Err(400, 'qa_no_script')
+        if NEVER.search(script): raise Err(400, 'never_allowed')
+        j['qa_sha'] = hashlib.sha256(script.encode()).hexdigest(); write_atomic(os.path.join(job_dir(j), 'qa.sh'), script); move(b, j, 'qa_run')
+    return 'ok: end your turn, the office is running the QA script'
+
+
+def run_qa(job):
+    room = job['room']; before = tree_of(room)
+    if hashlib.sha256(qa_script(room).encode()).hexdigest() != job['qa_sha'] or before != job['tree']: code, out = 1, 'The QA script or the code changed after the report.'
+    else: code, out = execute(room, QA)
+    if not code and tree_of(room) != before: code, out = 1, out + '\nThe QA script changed the project; it must leave it as it found it.'
+    with board(rev=False) as b:
+        j = same(b, room, job['id'], 'qa_run')
+        if not j: return
+        text = f'$ {QA}\n{out[-8000:]}\n[exit {code}]'; write_atomic(os.path.join(job_dir(j), f"qa-{time.time():.0f}.txt"), text)
+        if code: fail(b, j, 'QA SCRIPT FAILED\n' + text)
+        else: j['result'] = (j.get('result') or '')[-4000:] + '\n\n' + text; move(b, j, 'reviewing')
 
 
 def job_review(room, t):
@@ -1135,7 +1175,7 @@ def worker():
     while True:
         time.sleep(3)
         try:
-            for job in [j for j in load_board().get('jobs', []) if j['state'] in ('testing', 'publishing')]:
+            for job in [j for j in load_board().get('jobs', []) if j['state'] in ('testing', 'qa_run', 'publishing')]:
                 if not crowded(): work(job)
         except Exception as e: print('worker:', repr(e), file=sys.stderr, flush=True)
 
@@ -1143,12 +1183,12 @@ def worker():
 def work(job):
     """A step that breaks tells the director why instead of repeating forever."""
     try:
-        with RUN: (run_checks if job['state'] == 'testing' else run_publish)(job)
+        with RUN: {'testing': run_checks, 'qa_run': run_qa, 'publishing': run_publish}[job['state']](job)
     except Exception as e:
         print('work:', repr(e), file=sys.stderr, flush=True); why = 'The office could not finish: ' + (tr(e.args[1], *e.args[2:], lang='en') if isinstance(e, Err) else repr(e))[:500]
         with board(rev=False) as b:
             j = same(b, job['room'], job['id'], job['state'])
-            if j and job['state'] == 'testing': fail(b, j, why)
+            if j and job['state'] != 'publishing': fail(b, j, why)
             elif j: j.pop('started', None); j['result'] = why; move(b, j, 'publish_failed')
 
 
@@ -1239,7 +1279,7 @@ VIEW = re.compile(r'(\s*2>&1)?(\s*\|\s*(tail|head)(\s+-n?\s*\d+)?)?\s*$')
 def check_allowed(room, cmd):
     """Exactly a check the director allowed for the request being built (seeing only part of the output is fine)."""
     j = active(load_board(), room)
-    return bool(j and j['state'] in ('building', 'fixing', 'reviewing') and j.get('checks') and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in j['checks'])
+    return bool(j and j['state'] in ('building', 'fixing', 'qa', 'reviewing') and j.get('checks') is not None and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in [*j['checks'], QA])
 
 
 def hook(raw, wait=3600):
@@ -1320,7 +1360,7 @@ def cli(a):
     if a[:1] == ['work'] and len(a) >= 3:
         mine(a[2])
         if a[1] == 'read' and len(a) == 3: return json.dumps(job_read(a[2]), ensure_ascii=False, indent=1)
-        steps = {'ask': job_ask, 'plan': job_plan, 'build': job_build, 'test': job_test, 'review': job_review}
+        steps = {'ask': job_ask, 'plan': job_plan, 'build': job_build, 'test': job_test, 'qa': job_qa, 'review': job_review}
         if a[1] in steps and len(a) == 4:
             p = os.path.normpath(os.path.join(os.getcwd(), a[3]))
             if os.path.dirname(p) != inside(a[2], '.office'): raise Err(400, 'office_file')
