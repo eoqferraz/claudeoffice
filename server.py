@@ -1119,7 +1119,7 @@ def office():
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'suggest': suggestions(b), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'suggest': suggestions(b), 'boot': BOOT, 'update': not DEMO and newer(), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -2694,6 +2694,54 @@ def agenda():
             'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': (n in b.get('outside', []) or bot_set_up(n) and n not in b.get('only_me', [])) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
 
 
+# ---------- new version ----------
+CODE = ('server.py', 'wall.py', 'relay.py', 'room.py', 'office.html', 'index.html', 'wiki.html', 'top.js', 'top.css', 'i18n.js', 'i18n.json')
+
+
+def version(): return hashlib.sha256(b'\0'.join(read(os.path.join(ROOT, f)) for f in CODE)).hexdigest()[:16]
+
+
+BOOT, SEEN_VER = secrets.token_hex(4), {'at': 0, 'v': None}
+
+
+def newer():
+    """The files on disk are not the ones running."""
+    if time.time() - SEEN_VER['at'] > 15:
+        try: SEEN_VER.update(v=version(), at=time.time())
+        except OSError: return False
+    return bool(VERSION and SEEN_VER['v'] != VERSION)
+
+
+try: VERSION = version()
+except OSError: VERSION = ''
+
+
+def restart(d):
+    """Starts again with the files on disk, in the same process: the rooms keep open, and nobody types a command. Refused in the middle of a test, a publication or a meeting."""
+    if DEMO or not ARGV: raise Err(409, 'demo_only')
+    if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
+    if HOLDING.locked(): RUN.release(); raise Err(409, 'office_busy')
+    try:
+        for f in CODE:
+            t = read(os.path.join(ROOT, f)).decode()
+            if f.endswith('.py'): compile(t, f, 'exec')
+            elif f.endswith('.json'): json.loads(t)
+    except (SyntaxError, ValueError, OSError) as e: RUN.release(); print('restart:', repr(e), file=sys.stderr, flush=True); raise Err(409, 'update_bad')
+    def go():   # RUN stays taken: nothing heavy starts now
+        time.sleep(.5)
+        with open(os.path.join(DATA, '.lock'), 'w') as t:
+            fcntl.flock(t, fcntl.LOCK_EX)   # no board half written
+            try:
+                if stat.S_ISREG(os.fstat(1).st_mode): os.ftruncate(1, 0); os.lseek(1, 0, 0)   # the address is printed again
+            except OSError: pass
+            os.execv(sys.executable, [sys.executable, os.path.join(ROOT, 'server.py'), *ARGV])
+    threading.Thread(target=go, daemon=True).start()
+    return 200, {'boot': BOOT}
+
+
+ARGV = []
+
+
 # ---------- rooms' command line ----------
 def cwd_room(p=None):
     p, r = os.path.realpath(p or os.getcwd()), os.path.realpath(root())
@@ -2817,7 +2865,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -2966,7 +3014,7 @@ def main():
         prepare(); r = bring(args[1], args[2], '--go' in args, '--looked' in args)
         for k in ('stop', 'look', 'ignored', 'made'): print(f'{k}:', *([r[k]] if isinstance(r.get(k), str) else r.get(k, [])), sep='\n  ')
         return
-    ip, port = (args + ['127.0.0.1', '8080'][len(args):])[:2]
+    ip, port = (args + ['127.0.0.1', '8080'][len(args):])[:2]; ARGV[:] = [ip, port]
     s = make_server(ip, int(port))
     if DEMO: demo_data(); signal.signal(signal.SIGTERM, lambda *_: (shutil.rmtree(_tmp, ignore_errors=True), os._exit(0)))
     else:

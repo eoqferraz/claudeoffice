@@ -717,6 +717,25 @@ class Test(Base):
         put(s.root() + '/ow1/.mcp.json', '{"mcpServers": {"Telegram-x": {"env": {"T": "SECRET"}}}}'); B = {'floor': ['ow1']}; self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_phone'); self.assertEqual(s.can_meet('ow1', {**B, 'only_me': ['ow1']}, {}, [], set()), 'out_ready'); self.assertNotIn('SECRET', json.dumps(s.agenda())); os.remove(s.root() + '/ow1/.mcp.json'); os.symlink('/etc/passwd', s.root() + '/ow1/.mcp.json'); self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_phone'); os.remove(s.root() + '/ow1/.mcp.json')
         self.assertEqual({n: sorted(os.listdir(f'{s.root()}/{n}')) for n in before}, before); self.consent(False)
 
+    def test_update_button(self):
+        import shutil
+        D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
+        k = socket.socket(); k.bind(('127.0.0.1', 0)); port = k.getsockname()[1]; k.close(); log = open(D + '/log', 'w'); p = subprocess.Popen([sys.executable, 'server.py', '127.0.0.1', str(port)], cwd=C, env=e, stdout=log, stderr=log); self.addCleanup(log.close); self.addCleanup(p.wait); self.addCleanup(p.kill)
+        def q(m, path, d=None):
+            for _ in range(60):
+                try:
+                    h = http.client.HTTPConnection('127.0.0.1', port, timeout=10); h.request(m, path, json.dumps(d) if d is not None else None, {'Host': f'127.0.0.1:{port}', 'Cookie': 'claudeoffice=' + ck, 'Origin': f'http://127.0.0.1:{port}', 'Content-Type': 'application/json'}); r = h.getresponse(); x = json.loads(r.read()); h.close(); return r.status, x
+                except OSError: time.sleep(.2)
+        for _ in range(60):
+            if 'page:' in get(D + '/log'): break
+            time.sleep(.1)
+        ck = __import__('hashlib').sha256(('cookie:' + get(D + '/d/token').strip()).encode()).hexdigest(); c, a = q('GET', '/api/office'); self.assertEqual((c, a['update']), (200, False))
+        put(C + '/i18n.json', get(C + '/i18n.json').replace('Update', 'Upgrade')); put(C + '/server.py', get(C + '/server.py').replace('> 15:\n        try: SEEN_VER', '> 0:\n        try: SEEN_VER'))
+        put(C + '/relay.py', 'def ('); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/relay.py', C); self.assertEqual(q('GET', '/api/office')[1]['boot'], a['boot'])   # an incomplete version never starts
+        self.assertEqual(q('POST', '/api/restart', {})[0], 200); time.sleep(1.5); c, b = q('GET', '/api/office'); self.assertEqual(c, 200); self.assertNotEqual(a['boot'], b['boot']); self.assertFalse(b['update']); self.assertIsNone(p.poll()); self.assertEqual(get(D + '/log').count('page:'), 1)   # same process, same login, same address
+        put(C + '/top.css', get(C + '/top.css') + ' '); self.assertTrue(q('GET', '/api/office')[1]['update']); p.kill(); p.wait(); shutil.rmtree(D)
+        self.assertEqual(self.post('/api/restart')[1]['error'], 'demo_only')
+
     def test_plan_usage(self):
         r = s.read_plan('You are using your subscription\n\nCurrent session: 3% used · resets 9pm (UTC)\nCurrent week (all models): 14% used · resets Dec 7, 9pm (UTC)\nCurrent week (Fable): 0% used · resets Dec 7, 9:30pm (UTC)\nNew thing: 7.6% used\n'); self.assertEqual([(x['kind'], x['model'], x['pct']) for x in r], [('session', '', 3), ('week', '', 14), ('week', 'Fable', 0), ('other', '', 8)]); self.assertTrue(all(x['resets'] > time.time() - 3700 for x in r[:3])); self.assertIsNone(r[3]['resets'])
         for bad in ('', 'nothing', 'x: 999999% used', 'Error: not logged in'): self.assertEqual(s.read_plan(bad), [], bad)
