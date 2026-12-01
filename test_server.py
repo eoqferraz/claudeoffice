@@ -705,6 +705,16 @@ class Test(Base):
         c, r = self.req('GET', '/api/server'); self.assertEqual(c, 200); self.assertGreater(r['disk']['total'], 0); self.assertTrue(r['machine']['cpus'])
         self.assertIn('.office/knowledge.md', self.req('GET', '/api/look?project=us')[1]['docs']); self.assertEqual(self.req('GET', '/api/doc?project=us&name=.office/board.md')[0], 404)
 
+    def test_plan_usage(self):
+        r = s.read_plan('You are using your subscription\n\nCurrent session: 3% used · resets 9pm (UTC)\nCurrent week (all models): 14% used · resets Dec 7, 9pm (UTC)\nCurrent week (Fable): 0% used · resets Dec 7, 9:30pm (UTC)\nNew thing: 7.6% used\n'); self.assertEqual([(x['kind'], x['model'], x['pct']) for x in r], [('session', '', 3), ('week', '', 14), ('week', 'Fable', 0), ('other', '', 8)]); self.assertTrue(all(x['resets'] > time.time() - 3700 for x in r[:3])); self.assertIsNone(r[3]['resets'])
+        for bad in ('', 'nothing', 'x: 999999% used', 'Error: not logged in'): self.assertEqual(s.read_plan(bad), [], bad)
+        self.assertIsNone(s.when_resets('tomorrow')); t = int(time.time()) + 3600; st = lambda **k: json.dumps({'rate_limits': k, 'transcript_path': '/x'})
+        for bad in ('', '[]', '{}', st(seven_day=5), st(seven_day={'used_percentage': '9', 'resets_at': t}), st(seven_day={'used_percentage': 200, 'resets_at': t}), st(seven_day={'used_percentage': True}), st(seven_day={'used_percentage': 5, 'resets_at': 9e18}), '[' * 60000): s.room_status(bad)
+        self.assertEqual(s.PLAN['room'], {}); s.room_status(st(seven_day={'used_percentage': 13, 'resets_at': t}, five_hour={'used_percentage': 2.4, 'resets_at': t})); self.assertEqual({k: v['pct'] for k, v in s.PLAN['room'].items()}, {'week': 13, 'session': 2})
+        self.new('pl'); s.gate('pl'); s.PLAN['room'].clear(); x = subprocess.run([sys.executable, '-I', s.ROOT + '/room.py', 'status'], input=st(seven_day={'used_percentage': 44, 'resets_at': t}), capture_output=True, text=True, env={'CLAUDEOFFICE_ROOM': s.DATA + '/gates/pl/s'}); self.assertEqual((x.returncode, x.stdout.strip()), (0, '')); self.assertEqual(s.PLAN['room']['week']['pct'], 44)
+        with unittest.mock.patch.object(s, 'DEMO', True): self.assertEqual([y['pct'] for y in s.plan_usage()['rows']], [44])
+        s.PLAN['room'].clear()
+
     def test_give_up_goes_back(self):
         self.consent(); jid, job, P = self.ready_room('gu'); R = s.root() + '/gu/'; put(R + 'a', 'changed'); n = len(s.points('gu')); self.assertGreater(n, 0); self.assertEqual(P('cancel', back=True)[0], 200); self.assertFalse(os.path.exists(R + 'a')); self.assertTrue(any(x['label'] == 'before_back' for x in s.points('gu'))); self.consent(False)
 

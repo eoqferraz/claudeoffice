@@ -20,7 +20,7 @@ Run by the rooms, through the DATA/office link:
   office hook                                     PermissionRequest hook of the rooms (JSON on stdin)
 """
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 import base64, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
@@ -960,7 +960,57 @@ def server_room():
     for n in projects():
         for s in own_sessions(n, ss, ob): x = rooms.setdefault(n, {'mem': 0, 'own': True}); x['mem'] += rss(s['pid'])
     return {'machine': machine(), 'disk': {'free': d.free >> 20, 'total': d.total >> 20}, 'rooms': [{'name': n, 'title': b.get('titles', {}).get(n) or n, **x} for n, x in sorted(rooms.items(), key=lambda i: -i[1]['mem']) if NAME.fullmatch(n)],
-            'working': sum(j['state'] in ('testing', 'qa_run', 'publishing') for j in b.get('jobs', [])), 'usage': usage()}
+            'working': sum(j['state'] in ('testing', 'qa_run', 'publishing') for j in b.get('jobs', [])), 'usage': usage(), 'plan': plan_usage()}
+
+
+PLAN = {'at': 0, 'rows': [], 'run': False, 'room': {}}
+PLAN_ROW = re.compile(r'^\s*([^:\n]{3,60}): (\d{1,3}(?:\.\d+)?)% used(?:\s*\S\s*resets (.{3,40}))?\s*$', re.M)
+
+
+def when_resets(x):
+    """'Dec 7, 9pm (UTC)' in this computer's time; as it came when it is not understood."""
+    m = re.fullmatch(r'(?:(\w{3}) (\d{1,2}), )?(\d{1,2})(?::(\d\d))?(am|pm) \(UTC\)', (x or '').strip())
+    if not m: return None
+    n = datetime.now(timezone.utc); h = int(m[3]) % 12 + (12 if m[5] == 'pm' else 0)
+    try: t = n.replace(hour=h, minute=int(m[4] or 0), second=0, microsecond=0) if not m[1] else datetime.strptime(f'{n.year} {m[1]} {m[2]}', '%Y %b %d').replace(hour=h, minute=int(m[4] or 0), tzinfo=timezone.utc)
+    except ValueError: return None
+    if t < n - timedelta(hours=1): t = t + timedelta(days=1) if not m[1] else t.replace(year=t.year + 1)
+    return int(t.timestamp())
+
+
+def read_plan(out):
+    """What Claude's own /usage says, as rows: which limit, how much is used, when it comes back."""
+    rows = []
+    for name, pct, back in PLAN_ROW.findall(out)[:8]:
+        m = re.fullmatch(r'Current (session|week)(?: \((.+)\))?', name.strip())
+        rows.append({'kind': m[1] if m else 'other', 'model': '' if not m or (m[2] or 'all models') == 'all models' else m[2], 'name': name.strip(), 'pct': min(100, round(float(pct))), 'resets': when_resets(back), 'raw': back})
+    return rows
+
+
+def plan_usage():
+    """The plan's limits. Asked to Claude itself, with the owner's own login (no model is used and the office never sees the credential);
+    where there is no login, the rooms tell what they were told."""
+    if not DEMO and not PLAN['run'] and time.time() - PLAN['at'] > 300 and shutil.which('claude'):
+        PLAN['run'] = True
+        def go():
+            try:
+                d = os.path.join(DATA, 'empty'); os.makedirs(d, mode=0o700, exist_ok=True)
+                r = subprocess.run(['nice', '-n', '10', shutil.which('claude'), '-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config'], cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env={k: v for k, v in os.environ.items() if not k.startswith(('CLAUDE', 'ANTHROPIC'))})
+                PLAN['rows'] = read_plan(r.stdout)
+            except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as e: print('plan:', type(e).__name__, file=sys.stderr, flush=True)
+            finally: PLAN.update(run=False, at=time.time())
+        threading.Thread(target=go, daemon=True).start()
+    return {'rows': PLAN['rows'] or [r for r in PLAN['room'].values() if not r['resets'] or r['resets'] > time.time()], 'running': PLAN['run'], 'at': PLAN['at'] and datetime.fromtimestamp(PLAN['at']).strftime('%H:%M')}
+
+
+def room_status(raw):
+    """Status line of a room: only the plan's percentages are kept."""
+    try: d = json.loads(raw)['rate_limits']
+    except (ValueError, KeyError, TypeError, RecursionError): return ''
+    for k, kind in (('five_hour', 'session'), ('seven_day', 'week')):
+        x = d.get(k) if isinstance(d, dict) else None; p = x.get('used_percentage') if isinstance(x, dict) else None; t = x.get('resets_at') if isinstance(x, dict) else None
+        if type(p) in (int, float) and 0 <= p <= 100 and (t is None or type(t) is int and time.time() < t < time.time() + 9 * 86400): PLAN['room'][kind] = {'kind': kind, 'model': '', 'name': k, 'pct': round(p), 'resets': t, 'raw': None}
+    return ''
 
 
 USAGE = {'at': 0, 'data': None, 'run': False}
@@ -2102,7 +2152,7 @@ def room_settings():
 def walled_json():
     """Behind the wall the room works without asking: the person is not technical, and nothing it does leaves its own project. What is never allowed is refused by the hook;
     what matters to the person (plan, result, money, publishing) only exists in the office, out of the room's reach."""
-    return json.dumps({'permissions': {'deny': ['AskUserQuestion', 'EnterPlanMode', 'Bash(/office/office hook:*)']}, 'skipDangerousModePermissionPrompt': True,
+    return json.dumps({'permissions': {'deny': ['AskUserQuestion', 'EnterPlanMode', 'Bash(/office/office hook:*)']}, 'skipDangerousModePermissionPrompt': True, 'statusLine': {'type': 'command', 'command': '/office/office status'},
                        'hooks': {'PreToolUse': [{'matcher': 'Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|WebFetch|WebSearch', 'hooks': [{'type': 'command', 'command': '/office/office hook', 'timeout': 60}]}]}}, indent=1)
 
 
@@ -2752,6 +2802,7 @@ def ask_room(room, c):
         raw += x
     d = json.loads(raw); a, t = d['argv'], d.get('text')
     if not isinstance(a, list) or not a or len(a) > 12 or not all(isinstance(x, str) and len(x) <= 8000 and '\0' not in x for x in a) or not isinstance(t, (str, type(None))): raise ValueError
+    if a == ['status']: return room_status(t or '')
     if a == ['hook']:
         c.settimeout(0)   # with a timeout, recv would wait and look like a closed connection
         def gone():
