@@ -251,14 +251,17 @@ class Test(Base):
         finally: s.open_room = op
         plan = {**self.PLAN, 'screen': False, 'manual_checks': list(manual), 'publish': {'kind': pub, 'where': 'here', 'undo': 'back'}}
         s.job_plan(n, json.dumps(plan)); sha = s.active(s.load_board(), n)['sha']; self.assertEqual(self.post('/api/job/approve', project=n, id=jid, sha=sha)[0], 200)
-        s.job_build(n, 'steps'); self.notices(); return jid, lambda: s.active(s.load_board(), n), lambda a, **k: self.post('/api/job/' + a, project=n, id=jid, **k)
+        put(f'{s.root()}/{n}/.office/checks.json', '["sh app.sh"]' if n == 'bld' else '["true"]'); s.job_build(n, 'steps'); self.notices(); return jid, lambda: s.active(s.load_board(), n), lambda a, **k: self.post('/api/job/' + a, project=n, id=jid, **k)
     OK = json.dumps({k: {'verdict': 'PASS', 'report': 'fine'} for k in ('code-reviewer', 'security-reviewer')})
 
     def test_building(self):
         jid, job, P = self.ready_room('bld', manual=['see it']); R = s.root() + '/bld/'; put(R + 'app.sh', 'exit 1\n')
-        for bad in ('x', '[1]', '["sudo ls"]', '["a\\nb"]', json.dumps(['a'] * 11)): self.assertIsNotNone(self.err(lambda: s.job_test('bld', bad)), bad)
-        s.job_test('bld', '["sh app.sh"]'); self.assertEqual(job()['state'], 'checks_review')
-        self.assertEqual(P('checks', checks=['other'])[1]['error'], 'plan_changed'); self.assertEqual(P('checks', checks=['sh app.sh'])[0], 200)
+        for bad in ('x', '[1]', '["sudo ls"]', '["a\\nb"]', json.dumps(['a'] * 11)): self.assertIn(self.err(lambda: s.job_test('bld', bad)), ('bad_json', 'bad_checks', 'never_allowed'), bad)
+        self.assertEqual(job()['state'], 'checks_review'); self.assertFalse(s.check_allowed('bld', 'sh app.sh'))
+        self.assertEqual(P('checks', checks=['other'])[1]['error'], 'plan_changed'); self.assertEqual(P('checks', checks=['sh app.sh'])[0], 200); self.assertEqual(job()['state'], 'building')
+        for ok in ('sh app.sh', 'sh app.sh 2>&1', 'sh app.sh 2>&1 | tail -20', ' sh app.sh | head -n 5'): self.assertTrue(s.check_allowed('bld', ok), ok)
+        for bad in ('sh app.sh; id', 'sh app.sh && id', 'sh app.sh | sh', 'sh app.sh x', 'sh app.sh | tail -f /etc/passwd', 'id', 'sh app.sh > x', 'sh app.sh\nid', 'sh app.sh | tail -5; id'): self.assertFalse(s.check_allowed('bld', bad), bad)
+        self.assertFalse(s.check_allowed('p1', 'sh app.sh')); s.job_test('bld', '["sh app.sh"]')
         s.run_checks(job()); self.assertEqual((job()['state'], job()['fails']), ('fixing', 1)); self.assertIn('[exit 1]', job()['result'])
         put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); self.assertEqual(job()['state'], 'testing')   # same commands: no new permission
         s.run_checks(job()); self.assertEqual(job()['state'], 'reviewing'); tree = job()['tree']
@@ -288,7 +291,7 @@ class Test(Base):
         finally: s.sessions = ss
 
     def test_publish(self):
-        jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; s.job_test('pub', '["true"]'); P('checks', checks=['true']); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
+        jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; P('checks', checks=['true']); s.job_test('pub', '["true"]'); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
         os.makedirs(R + 'deploy'); put(R + 'deploy/office.sh', f'echo "$1 $DEPLOY_KEY"; echo $1 >> {T}/pub.log; [ "$1" = check ] && exit $(cat {T}/code); exit 0\n'); put(T + '/code', '1')
         s.job_test('pub', '["true"]'); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
         for k, v in (('PATH', 'x'), ('DEPLOY_x', 'y'), ('DEPLOY_KEY', ''), ('DEPLOY_KEY', 3)): self.assertEqual(self.post('/api/secret', project='pub', name=k, value=v)[0], 400)

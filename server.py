@@ -949,25 +949,36 @@ RUN = threading.Lock()   # one heavy thing at a time
 def reviewers(j): return ['code-reviewer', 'security-reviewer'] + (['ux-ui-reviewer'] if plan_of(j)['screen'] else [])
 
 
-def job_build(room, t):
-    if not (t or '').strip(): raise Err(400, 'bad_refined')
-    with board(rev=False) as b:
-        j = active(b, room)
-        if not j or j['state'] != 'refining': raise Err(409, 'request_moved')
-        write_atomic(os.path.join(job_dir(j), 'refined.md'), t); j['fails'] = 0; move(b, j, 'building')
-    return 'ok: develop what was approved, then work test'
-
-
-def job_test(room, t):
+def parse_checks(t):
     c = parse(t)
     if not (isinstance(c, list) and not c) and not texts(c, 10, 300): raise Err(400, 'bad_checks')
     if any(NEVER.search(x) or '\n' in x for x in c): raise Err(400, 'never_allowed')
+    return c
+
+
+def set_checks(b, j, c, nxt):
+    """The director allows these exact commands once per request; the room may then run them while it works."""
+    if not c and not plan_of(j)['manual_checks']: raise Err(400, 'bad_checks')
+    sha = hashlib.sha256(json.dumps(c).encode()).hexdigest(); j['checks'] = c; j['checks_sha'] = sha; j['next'] = nxt
+    move(b, j, nxt if not c or j.get('checks_ok') == sha else 'checks_review')
+
+
+def job_build(room, t):
+    if not (t or '').strip(): raise Err(400, 'bad_refined')
+    c = parse_checks(read_doc(os.path.join(inside(room, '.office'), 'checks.json')))
+    with board(rev=False) as b:
+        j = active(b, room)
+        if not j or j['state'] != 'refining': raise Err(409, 'request_moved')
+        write_atomic(os.path.join(job_dir(j), 'refined.md'), t); j['fails'] = 0; set_checks(b, j, c, 'building')
+        return 'ok: ' + ('develop what was approved, then work test' if j['state'] == 'building' else 'end your turn, the Director is reading the checks')
+
+
+def job_test(room, t):
+    c = parse_checks(t)
     with board(rev=False) as b:
         j = active(b, room)
         if not j or j['state'] not in ('building', 'fixing'): raise Err(409, 'request_moved')
-        if not c and not plan_of(j)['manual_checks']: raise Err(400, 'bad_checks')
-        sha = hashlib.sha256(json.dumps(c).encode()).hexdigest(); j['checks'] = c; j['checks_sha'] = sha
-        move(b, j, 'testing' if not c or j.get('checks_ok') == sha else 'checks_review')   # the director allows these exact commands once per request
+        set_checks(b, j, c, 'testing')
         return 'ok: end your turn, ' + ('the office is running the checks' if j['state'] == 'testing' else 'the Director is reading the checks')
 
 
@@ -975,7 +986,7 @@ def job_checks(d):
     with board(rev=False) as b:
         j = get_job(b, d, 'checks_review')
         if d.get('checks') != j['checks']: raise Err(409, 'plan_changed')
-        j['checks_ok'] = j['checks_sha']; move(b, j, 'testing')
+        j['checks_ok'] = j['checks_sha']; move(b, j, j['next'])
     return 200, {}
 
 
@@ -1190,6 +1201,15 @@ def forbidden(room, tool, what):
     return tool in WRITES and bool(GUARDED & {x.lower() for x in os.path.relpath(p, r).split(os.sep)})   # files that run by themselves or change permissions
 
 
+VIEW = re.compile(r'(\s*2>&1)?(\s*\|\s*(tail|head)(\s+-n?\s*\d+)?)?\s*$')
+
+
+def check_allowed(room, cmd):
+    """Exactly a check the director allowed for the request being built (seeing only part of the output is fine)."""
+    j = active(load_board(), room)
+    return bool(j and j['state'] in ('building', 'fixing', 'reviewing') and j.get('checks') and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in j['checks'])
+
+
 def hook(raw, wait=3600):
     """Waits for the director. Anything unexpected is a no."""
     no = lambda why: {'behavior': 'deny', 'message': why}
@@ -1198,6 +1218,7 @@ def hook(raw, wait=3600):
         if d.get('hook_event_name') != 'PermissionRequest' or not isinstance(i, dict) or not room: return no('Invalid request.')
         what = target_of(tool, i)
         if not what or forbidden(room, tool, what): return no('The office never allows this. Find another way inside the project or tell the Director.')
+        if tool == 'Bash' and check_allowed(room, what): return {'behavior': 'allow'}
         if tool in WRITES: what += '\n\n' + str(i.get('content') or i.get('new_string') or i.get('new_source') or json.dumps(i.get('edits', ''), ensure_ascii=False))
         if sum(a['room'] == room for a in asks()) >= 5: return no('Too many requests waiting.')
         folder_ = os.path.join(DATA, 'asks'); os.makedirs(folder_, exist_ok=True); k = secrets.token_hex(8); f = os.path.join(folder_, k)

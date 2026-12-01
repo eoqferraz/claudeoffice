@@ -5,9 +5,11 @@ Run your Claude Code projects like a company. Each project is a room with its ow
     python3 server.py --demo      # just look, with fictional data
 
 ## Install
-Clone it, open Claude Code in the folder and say **"install"**. Or, with `python3`, `tmux`, `ttyd`, `git` and `claude` installed:
+On Ubuntu, Debian or Mint, download it and run:
 
-    ./start.sh                    # prints the address with the token
+    ./install.sh                  # shows what it will do and asks first
+
+It ends with an icon in your menu. Or open Claude Code in the folder and say **"install"**. On other Linux systems install `python3`, `tmux`, `git` and `claude` (`ttyd` is optional, for the advanced terminals) and run `./start.sh`, which prints the address.
 
 Linux. Tested with Python 3.14, tmux 3.6, ttyd 1.7.7 and Claude Code 2.1.333. Interface in English, Portuguese and Spanish.
 

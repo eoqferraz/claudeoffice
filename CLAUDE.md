@@ -3,7 +3,7 @@
 Local web office where the user (the Director) runs several Claude Code projects: one room per project, each with a chief, a board and memory.
 
 ## If the user asks to install or start
-1. Check `python3`, `tmux`, `ttyd`, `git` and `claude`. Something missing? Give the command for their system and ask before installing.
+1. On Ubuntu, Debian or Mint, tell the user to run `./install.sh` in a terminal (it asks for their password and opens Claude to trust the projects folder). Elsewhere check `python3`, `tmux`, `git` and `claude` (`ttyd` is optional). Something missing? Give the command for their system and ask before installing.
 2. Port 8080 taken (`ss -ltn`)? Use another with `CLAUDEOFFICE_PORT`. Never kill the process that holds it. Permanent variables go in `~/.claudeoffice/env`.
 3. Run `./start.sh` and hand over the address with `?token=`. Whoever has it controls the machine: do not publish it or write it to a file.
 4. The first screen asks for language, projects folder, git and rounds. The user fills it in.
@@ -21,6 +21,7 @@ Local web office where the user (the Director) runs several Claude Code projects
 | `project-template.md` | `CLAUDE.md` of every new project |
 | `work-template.md` | Rules of the request flow, given to the session at start |
 | `room-template.md` | Room rules, given to the session at start |
+| `install.sh` | Installer for Ubuntu, Debian and Mint |
 | `start.sh`, `boot.sh` | Start everything; recreate sessions after a reboot |
 
 Data lives in `~/.claudeoffice`, outside the repo. Tests: `python3 -m unittest`.

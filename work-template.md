@@ -18,13 +18,15 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
   "manual_checks": [], "screen": true, "publish": {"kind": "none|local|remote", "what", "where", "needs": [], "undo"}}`.
 - **answering / plan_review:** stop. The Director is deciding; you will be called.
 - **refining:** both agents detail the approved plan (`MODE: REFINE`). Solve the tech lead's `OBJECTIONS`, write
-  `.office/refined.md` and run `{{OFFICE}} work build {{PROJECT}} .office/refined.md`. If scope, cost or publishing changed,
+  `.office/refined.md` and `.office/checks.json` (a list of commands that exit 0 only if it works; `[]` if the plan has only
+  manual checks), and run `{{OFFICE}} work build {{PROJECT}} .office/refined.md`. If scope, cost or publishing changed,
   send a new plan instead.
 - **building / fixing:** develop only what was approved, with `tdd-guide` where there is logic. `work read` brings what
   failed in `last_result`. If the plan publishes something, write `deploy/office.sh` taking `up`, `check` and `undo`: `up` builds
   and publishes, `check` proves it works, `undo` goes back. Credentials come as `DEPLOY_*` variables; never ask for or print them.
-  When done write `.office/checks.json`, a list of commands that exit 0 only if it works (`[]` if the plan has only manual
-  checks), and run `{{OFFICE}} work test {{PROJECT}} .office/checks.json`. Keep the commands stable: new ones need a new permission.
+  The checks are already allowed while you work: run them exactly as written (only `2>&1` and `| tail -20` may follow), tell
+  the agents you call to do the same, and avoid any other command. When done run
+  `{{OFFICE}} work test {{PROJECT}} .office/checks.json`. Changed commands need a new permission.
 - **testing:** stop. The office runs the checks itself.
 - **reviewing:** run every agent in `reviewers` (from `work read`) on the code, unmodified. Write
   `.office/reviews.json`: `{"code-reviewer": {"verdict": "PASS", "report": "..."}}`, one entry per reviewer, with what they
