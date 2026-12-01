@@ -777,6 +777,8 @@ class Test(Base):
         self.assertEqual(self.req('GET', '/tty/?arg=x'), (200, b'hi')); self.assertNotIn(b'claudeoffice=', rec[0]); u.close()
 
     def test_i18n(self):
+        def hook(p): self.assertEqual(len(p), len(dict(p)), [k for k, _ in p if [x for x, _ in p].count(k) > 1]); return dict(p)
+        json.loads(get(s.ROOT + '/i18n.json'), object_pairs_hook=hook)   # a repeated key silently changes another text
         k = {l: set(d) for l, d in s.I18N.items()}; self.assertEqual(set(k), set(s.LANGS)); self.assertEqual(k['en'], k['pt']); self.assertEqual(k['en'], k['es'])
         for l in s.LANGS:
             for x in k['en']: self.assertEqual(sorted(re.findall(r'\{\d\}', s.I18N[l][x])), sorted(re.findall(r'\{\d\}', s.I18N['en'][x])), (l, x))
