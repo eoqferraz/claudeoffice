@@ -431,6 +431,17 @@ class Test(Base):
         for f in ('office.html', 'index.html', 'wiki.html'): used |= set(re.findall(r'data-i18n(?:-\w+)?="(\w+)"', src[f])) | set(re.findall(r"\bt\('(\w+)'\s*[,)]", src[f]))
         self.assertEqual(used - k['en'], set())
 
+    def test_no_secrets_in_repo(self):
+        """Every key is the user's own, on their machine. Nothing that looks like one may be in the repository or its history."""
+        rx = re.compile(r'sk-ant-[A-Za-z0-9_-]{16,}|\b\d{8,10}:AA[A-Za-z0-9_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[\w-]{20,}\.eyJ[\w-]{20,}|AIza[\w-]{35}|xox[abprs]-[\w-]{10,}')
+        git = lambda *a: subprocess.run(['git', '-C', s.ROOT, *a], capture_output=True, text=True, errors='replace').stdout
+        for f in git('ls-files').split('\n'):
+            if not f: continue
+            self.assertIsNone(re.search(r'(^|/)(\.env(\..*)?|.*\.(pem|key|p12|pfx)|.*(claude-token|credentials).*|settings\.json|kanban\.json)$', f), f)
+            with open(f'{s.ROOT}/{f}', errors='replace') as h: self.assertFalse(rx.search(h.read()), f'something that looks like a key in {f}')   # never prints it
+        self.assertFalse(rx.search(git('log', '--all', '-p')), 'something that looks like a key in the history')
+        for f in ('claude-token', 'x.key', '.env', '.credentials.json', 'token'): self.assertEqual(subprocess.run(['git', '-C', s.ROOT, 'check-ignore', '-q', f]).returncode, 0, f)
+
     def test_no_old_names(self):
         for f in os.listdir(s.ROOT):
             if f.endswith(('.py', '.html', '.sh', '.md', '.js')) and f not in ('test_server.py', 'index-ttyd.html'):

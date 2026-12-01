@@ -28,6 +28,8 @@ Linux. Tested with Python 3.14, tmux 3.6, ttyd 1.7.7 and Claude Code 2.1.333. In
 Permanent variables (`CLAUDEOFFICE_PORT`, `CLAUDEOFFICE_TAILSCALE`, `CLAUDEOFFICE_FRONTDESK`) go in `~/.claudeoffice/env` as `export NAME=value`. If `claudeoffice.localhost` does not open in your browser, use `127.0.0.1`.
 
 ## Security
+No key comes with this repository: you use your own Claude account and your own access data. They stay on your computer and are never sent to us or to any server of this project (there is none).
+
 This controls a terminal on your machine. It listens only on `127.0.0.1`, requires the token in the address, and the terminal sits on a socket only your user can reach. Do not expose it to the internet. On a tailnet, limit the port to your own devices with an ACL.
 
 - A process of your own user, including a Claude session, can read the token and the data.

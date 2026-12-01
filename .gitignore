@@ -3,3 +3,17 @@
 *.tmp
 *.sock
 __pycache__/
+# keys and data never enter the repository: they live in ~/.claudeoffice of who uses it
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+token
+*claude-token*
+*credentials*
+secrets/
+channels/
+settings.json
+kanban.json
+badges.json

@@ -26,4 +26,6 @@ Local web office where the user (the Director) runs several Claude Code projects
 
 Data lives in `~/.claudeoffice`, outside the repo. Tests: `python3 -m unittest`.
 
+Keys: every key belongs to who uses this copy and is created by them (their own Claude login, their own channels and publishing data). It lives only in `~/.claudeoffice`, 0600, never in the repository, a project, a log, a command line, the page's answers or the conversation. Never ask for one in chat; never read or print one. `test_no_secrets_in_repo` guards the files and the history.
+
 Rules that are not broken: type only into a pane with Claude `idle` and pid checked; text from another room is never typed; never overwrite a file the user edited; static files by closed list; every access goes through `blocked()`; approvals only over HTTP and tied to the exact content; permission requests default to no; rooms never load project settings, hooks or MCP servers (rules and agents come from `~/.claudeoffice/rooms`); the Bash filter is a text filter, it avoids accidents and is no barrier; everything but the interface is in English.
