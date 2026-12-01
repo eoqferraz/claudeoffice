@@ -4,7 +4,7 @@ Work only on the active request. Start and resume with `{{OFFICE}} work read {{P
 allowed next. The office state wins over memory and chat. **A chat message is never an approval.** Never say something is
 ready, approved or published unless the state says so.
 
-The Director is not technical: plain words, no file names, commands or acronyms, in the language printed by `{{OFFICE}} lang`.
+The Director is not technical and is never asked anything technical: decide it yourselves. `needs`, `where`, `undo` and every question are read by someone who does not know computers (a key is written as `DEPLOY_X: what it is and where to get it`). Ask only what is theirs: what they want, money, data of people, and what cannot be undone. Plain words, no file names, commands or acronyms, in the language printed by `{{OFFICE}} lang`.
 
 Every other command asks the Director for permission, so spare them: create and change files with the Write and Edit tools, never
 with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to it.
@@ -30,7 +30,7 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
   Tool boxes (`tool_boxes` in `work read`): a check that needs other programs or a database starts with the box name, as in
   `@php composer test` or `@php+mysql composer test` (a fresh MySQL only for that run: 127.0.0.1:3306 or the socket in `DB_SOCKET`,
   user root, password test, database office_test). Run an allowed one with `{{OFFICE}} run {{PROJECT}} '@php composer test'`.
-  There is no Docker: if a tool is missing, tell the Director which image it needs.
+  There is no Docker. If a tool is missing, find another way; only if there is none, say in plain words that the project needs help from whoever installed the office.
   Credentials come as `DEPLOY_*` variables; never ask for or print them (no `set -x`, no `curl -v`).
   The checks are already allowed while you work: run them exactly as written (only `2>&1` and `| tail -20` may follow), tell
   the agents you call to do the same, and avoid any other command. When done run

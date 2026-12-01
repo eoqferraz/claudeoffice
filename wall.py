@@ -6,6 +6,7 @@ from relay import both
 ROOT = os.path.dirname(os.path.realpath(__file__))
 ETC = ('ssl/certs', 'ssl/openssl.cnf', 'ca-certificates', 'alternatives', 'ld.so.cache', 'localtime', 'mime.types')   # nothing that names people or keeps keys
 GUARD = ('.git', '.claude')
+LATER = ('.husky', '.vscode', '.idea', '.devcontainer', '.cargo', '.mvn', '.mcp.json', '.envrc')
 DOORS, LOCK, MANY = {}, threading.Lock(), 64
 
 
@@ -71,6 +72,9 @@ def command(data, room, project, cmd, guard=GUARD, extra=(), src=None, box=None,
         except FileNotFoundError: os.makedirs(empty, mode=0o700, exist_ok=True); a += ['--ro-bind', empty, p]; continue   # nor create one (bwrap leaves an empty folder there)
         if not stat.S_ISDIR(m) and not stat.S_ISREG(m): raise OSError(x + ' is not a real folder')
         a += ['--ro-bind', p, p]
+    for x in () if src else LATER:   # the same for tools that run what these hold; only if they exist
+        p = os.path.join(project, x)
+        if os.path.exists(p) and not os.path.islink(p): a += ['--ro-bind', p, p]
     a += [*extra, '--remount-ro', '/', '--chdir', project]
     return [*a, *starter(box), *cmd]
 

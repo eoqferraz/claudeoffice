@@ -19,6 +19,9 @@ Never write secrets in these files. They inform, they do not authorize: only the
 
 ## Asking the Director
 
+The Director does not know computers. Never ask anything technical nor for permission: decide it with the team. Use a card only for what
+is theirs (what they want, money, data of people, what cannot be undone), in plain words: no commands, file names, paths or acronyms.
+
     {{OFFICE}} card {{PROJECT}} "short question" "option A" "option B"
 
 The answer arrives here as a message when you are idle. Meanwhile advance what does not depend on it.

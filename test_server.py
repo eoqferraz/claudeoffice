@@ -433,6 +433,7 @@ class Test(Base):
         for w in ('CONNECT 127.0.0.1:443', 'CONNECT localhost:443', 'CONNECT 10.0.0.1:443', 'CONNECT 169.254.169.254:443', 'CONNECT [::1]:443', 'CONNECT 1.1.1.1:80', 'GET http://1.1.1.1/', 'CONNECT 2130706433:443', 'CONNECT 0x7f.1:443', 'CONNECT 100.64.0.1:443'): self.assertIn('403', ask(w), w)
         self.assertEqual(s.execute('wa', 'echo $HOME $MY')[1], '/home/room\n'); self.assertEqual(s.execute('wa', 'exit 7')[0], 7); self.assertEqual(s.execute('wa', 'sleep 60 & sleep 60', 1)[0], 124)
         subprocess.run(['git', 'init', '-q', s.root() + '/wa'], check=True)
+        put(s.root() + '/wa/.envrc', 'x'); self.assertNotEqual(R('echo evil > .envrc')[0], 0); self.assertNotEqual(R('rm .envrc')[0], 0)
         for d in ('.git/hooks', '.claude'): os.makedirs(s.root() + '/wa/' + d, exist_ok=True)
         for c in ('touch .git/hooks/pre-commit', 'echo x >> .git/config', 'mv .git g', 'rm -rf .git', 'mkdir .claude/x', 'mv .claude c'): self.assertNotEqual(R(c)[0], 0, c)
         self.assertEqual(R('git status --short')[0], 0); import shutil; shutil.rmtree(s.root() + '/wb/.git', ignore_errors=True); self.assertNotEqual(s.execute('wb', 'git init -q . && ls .git/config', 20)[0], 0); self.assertFalse(os.path.exists(s.root() + '/wb/.git/config'))
@@ -576,6 +577,9 @@ class Test(Base):
         h = lambda **k: json.loads(s.hook(json.dumps({'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', **k}), room='nt')); self.new('nt')
         self.assertEqual(h(tool_input={'command': 'npm test'}), {}); self.assertEqual(s.asks(), [])
         for bad in ({'command': 'sudo x'}, {'command': 'git push'}, {'command': ''}, {}, 'x', {'command': 'a' * 70000}): self.assertEqual(h(tool_input=bad)['hookSpecificOutput']['permissionDecision'], 'deny', str(bad)[:30])
+        E = lambda f: json.loads(s.hook(json.dumps({'hook_event_name': 'PreToolUse', 'tool_name': 'Write', 'tool_input': {'file_path': f}}), room='nt')); R = s.root() + '/nt/'
+        for f in ('a.py', R + 'src/b.py', '/tmp/x', '/home/room/y'): self.assertEqual(E(f), {}, f)
+        for f in ('.envrc', R + '.vscode/tasks.json', 'a/../.husky/pre-commit', 'sub/.git/config', '.MCP.json', ''): self.assertEqual(E(f)['hookSpecificOutput']['permissionDecision'], 'deny', f)
         put(s.DATA + '/panic.json', json.dumps({'id': 'x', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}))
         try: self.assertEqual(h(tool_input={'command': 'ls'})['hookSpecificOutput']['permissionDecision'], 'deny')
         finally: os.remove(s.DATA + '/panic.json')

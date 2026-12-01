@@ -3,32 +3,40 @@
 # Usage: ./install.sh   |   ./install.sh --dry-run
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 [ "$1" = --dry-run ] && DRY=1
-[ "$(id -u)" = 0 ] && { echo "Run it as your own user, not as root."; exit 1; }
-command -v apt-get >/dev/null || { echo "This installer is for Ubuntu, Debian and Mint. On other systems follow the README."; exit 1; }
-
-python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { command -v python3 >/dev/null && echo "Python 3.9 or newer is needed." && exit 1; }
-need=(); for p in python3 tmux git curl; do command -v $p >/dev/null || need+=($p); done
+case "${LANG:-en}" in pt*) L=2;; es*) L=3;; *) L=1;; esac
+say() { echo "${!L}"; }
+[ "$(id -u)" = 0 ] && { say "Open it with your own user, not as administrator." "Abra com o seu próprio usuário, não como administrador." "Ábrelo con tu propio usuario, no como administrador."; exit 1; }
+command -v apt-get >/dev/null || { say "This installer is for Ubuntu, Debian and Mint. On other systems follow the README." "Este instalador é para Ubuntu, Debian e Mint. Em outros sistemas, siga o README." "Este instalador es para Ubuntu, Debian y Mint. En otros sistemas, sigue el README."; exit 1; }
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { command -v python3 >/dev/null && say "This system is too old for the office." "Este sistema é antigo demais para o escritório." "Este sistema es demasiado antiguo para la oficina." && exit 1; }
+need=(); for p in python3 tmux git curl script; do command -v $p >/dev/null || need+=("${p/script/bsdutils}"); done
 command -v bwrap >/dev/null || need+=(bubblewrap)
 export PATH="$HOME/.local/bin:$PATH"
 command -v claude >/dev/null && has=1
-APP="$HOME/.local/share/applications/claudeoffice.desktop"
+APPS="$HOME/.local/share/applications" D="$HOME/.claudeoffice" KEY="$HOME/.claudeoffice/claude-token"
 
-echo "This is what will be done:"
-[ ${#need[@]} -gt 0 ] && echo "  - install with apt (asks for your password): ${need[*]}"
-[ -z "$has" ] && echo "  - install Claude Code with the official installer (https://claude.ai/install.sh)"
-echo "  - create the folder $HOME/Projects and open Claude there once, for you to log in and trust it"
-echo "  - create the icon claudeoffice in your menu"
+say "I will prepare this computer for the office:" "Vou preparar este computador para o escritório:" "Voy a preparar este ordenador para la oficina:"
+[ ${#need[@]} -gt 0 ] && say "  - install what is missing; I will ask for your password (${need[*]})" "  - instalar o que falta; vou pedir a sua senha (${need[*]})" "  - instalar lo que falta; te pediré tu contraseña (${need[*]})"
+[ -z "$has" ] && say "  - install Claude, from its official site (https://claude.ai/install.sh)" "  - instalar o Claude, do site oficial (https://claude.ai/install.sh)" "  - instalar Claude, desde su sitio oficial (https://claude.ai/install.sh)"
+[ -s "$KEY" ] || say "  - connect your Claude account: your browser opens for you to log in" "  - ligar a sua conta do Claude: o navegador abre para você entrar" "  - conectar tu cuenta de Claude: se abre el navegador para que entres"
+say "  - put two icons in your menu: open the office, and stop the office" "  - pôr dois ícones no menu: abrir o escritório e parar o escritório" "  - poner dos iconos en el menú: abrir la oficina y parar la oficina"
 [ -n "$DRY" ] && exit 0
-read -rp "Go on? [y/N] " a; case $a in y|Y|s|S) ;; *) exit 0;; esac
+read -rp "$(say "May I go on? [y/N] " "Posso continuar? [s/N] " "¿Puedo continuar? [s/N] ")" a; case $a in y|Y|s|S) ;; *) exit 0;; esac
 
 [ ${#need[@]} -gt 0 ] && { sudo apt-get update && sudo apt-get install -y "${need[@]}" || exit 1; }
-command -v ttyd >/dev/null || echo "(optional: install ttyd to use the advanced terminals)"
-[ -z "$has" ] && { f=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o "$f" && bash "$f" || { echo "Claude Code could not be installed."; exit 1; }; }
-command -v claude >/dev/null || { echo "Claude Code was installed, but its command was not found. Open a new terminal and run ./install.sh again."; exit 1; }
-mkdir -p "$HOME/Projects" "$(dirname "$APP")"
-echo; echo "Claude will open now. Log in, choose \"Yes, I trust this folder\" and then type /exit to come back here."
-read -rp "Press Enter to open it. " _
-(cd "$HOME/Projects" && claude)
-printf '[Desktop Entry]\nType=Application\nName=claudeoffice\nComment=Run your projects like a company\nExec="%s/start.sh" open\nIcon=applications-office\nTerminal=false\nCategories=Office;Development;\n' "$PWD" > "$APP"
+[ -z "$has" ] && { f=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o "$f" && bash "$f" || { say "Claude could not be installed." "Não consegui instalar o Claude." "No se pudo instalar Claude."; exit 1; }; }
+command -v claude >/dev/null || { say "Claude was installed. Close this window and open the installer again." "Instalei o Claude. Feche esta janela e abra o instalador de novo." "Claude se instaló. Cierra esta ventana y abre el instalador otra vez."; exit 1; }
+mkdir -p "$HOME/Projects" "$APPS"; mkdir -p -m 700 "$D"
+if [ ! -s "$KEY" ]; then   # each person's own key, kept only in their folder, readable only by them
+  umask 077; t=$(mktemp "$D/login.XXXXXX"); trap 'rm -f "$t"' EXIT
+  script -qec 'stty cols 400; claude setup-token' "$t"
+  k=$(sed 's/\x1b\[[0-9;?]*[A-Za-z]//g' "$t" | tr -d '\r' | grep -oE 'sk-ant-oat[0-9]{2}-[A-Za-z0-9_-]{80,}' | tail -1); : > "$t"
+  [ -z "$k" ] && read -rsp "$(say "Paste here the long code that appeared (it stays hidden) and press Enter: " "Cole aqui o código comprido que apareceu (ele fica escondido) e aperte Enter: " "Pega aquí el código largo que apareció (queda oculto) y pulsa Enter: ")" k && echo
+  [ -n "$k" ] && printf %s "$k" > "$KEY"; unset k; clear
+  [ -s "$KEY" ] || { say "Your account was not connected. Open the installer again to try." "A sua conta não foi ligada. Abra o instalador de novo para tentar." "Tu cuenta no se conectó. Abre el instalador otra vez para intentarlo."; exit 1; }
+  umask 022
+fi
+icon() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s/start.sh" %s\nIcon=%s\nTerminal=false\nCategories=Office;Development;\n' "$2" "$PWD" "$3" "$4" > "$APPS/$1.desktop"; }
+icon claudeoffice claudeoffice open applications-office
+icon claudeoffice-stop "$(say "Stop the office" "Parar o escritório" "Parar la oficina")" panic process-stop
 ./start.sh open
-echo; echo "Done. From now on use the claudeoffice icon in your menu."
+say "Done. From now on use the claudeoffice icon in your menu." "Pronto. A partir de agora use o ícone claudeoffice no menu." "Listo. A partir de ahora usa el icono claudeoffice del menú."

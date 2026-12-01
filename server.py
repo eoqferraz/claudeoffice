@@ -90,7 +90,7 @@ def root():
 
 def get_settings():
     s = settings()
-    return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'consent': s.get('consent', False), 'git_name': s.get('git_name', ''),
+    return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'consent': s.get('consent', False), 'advanced': s.get('advanced', bool(s)), 'git_name': s.get('git_name', ''),
             'git_email': s.get('git_email', ''), 'rounds': s.get('rounds', default_rounds()), 'locked': ['projects_dir'] if s or os.environ.get('CLAUDEOFFICE_PROJECTS') else []}
 
 
@@ -128,7 +128,7 @@ def save_settings(d):
         if inside(data, p) or inside(p, data) or inside(p, ROOT): raise Err(400, 'root_bad')
         if not os.path.isdir(p) and not os.access(os.path.dirname(p), os.W_OK): raise Err(400, 'root_bad')
     os.makedirs(p, exist_ok=True)
-    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'consent': bool(d.get('consent')), 'git_name': name, 'git_email': email}
+    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'consent': bool(d.get('consent')), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
     if rounds is not None: new['rounds'] = rounds
     write_atomic(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p); room_settings()
@@ -825,11 +825,12 @@ def open_room(proj, sid=None):
         return 200, {'name': proj}
     if proj != FRONTDESK: alone(proj)
     # claude is the pane's command: if it exits the pane closes and no shell is left to receive text
-    if proj != FRONTDESK and not walled() and not wall.off(): raise Err(409, 'no_key' if wall.works() else 'no_wall')   # never outside the wall by accident
-    base_ = ['--permission-mode', 'bypassPermissions' if walled() and proj != FRONTDESK else 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config']
+    w = walled() and proj != FRONTDESK
+    if proj != FRONTDESK and not w and not wall.off(): raise Err(409, 'no_key' if wall.works() else 'no_wall')   # never outside the wall by accident
+    base_ = ['--permission-mode', 'bypassPermissions' if w else 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config']
     room_settings(); cmd = [exe, *base_, '--settings', os.path.join(DATA, 'room.json')]
     # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
-    if proj != FRONTDESK and walled(): cmd = wall_cmd(proj, d, base_)
+    if w: cmd = wall_cmd(proj, d, base_)
     elif proj != FRONTDESK: f = room_files(proj); cmd += ['--append-system-prompt-file', os.path.join(f, 'rules.md'), '--plugin-dir', os.path.join(f, 'plugin')]
     if proj != FRONTDESK: sid = last_sid(proj) if sid is None else has_transcript(proj, sid)   # after a reboot the conversation goes on
     if sid: cmd += ['--resume', sid]
@@ -1258,7 +1259,7 @@ def parse_checks(t):
 def set_checks(b, j, c, nxt):
     """The director allows these exact commands once per request; the room may then run them while it works."""
     sha = hashlib.sha256(json.dumps([*c, qa_cmd(c)]).encode()).hexdigest(); j['checks'] = c
-    if walled(): j['checks_ok'] = sha   # they run behind the wall: no commands for the person to judge
+    if walled(): j['checks_ok'] = sha; j['checks_walled'] = True   # they run behind the wall: no commands for the person to judge
     j['checks_sha'] = sha; j['next'] = nxt
     move(b, j, nxt if j.get('checks_ok') == sha else 'checks_review')
 
@@ -1352,9 +1353,10 @@ def make_box(d):
 
 
 def drop_box(d):
-    room, t = d.get('project'), tools(); folder(room)
+    room = d.get('project'); folder(room)
     if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
     try:
+        t = tools()
         if t.get(room, {}).pop(d.get('name'), None): write_atomic(os.path.join(DATA, 'tools.json'), json.dumps(t)); sweep(t)
     finally: RUN.release()
     return 200, boxes(room)
@@ -1399,12 +1401,12 @@ def service(room):
     os.makedirs(os.path.join(DATA, 'svc'), mode=0o700, exist_ok=True); d = tempfile.mkdtemp(dir=os.path.join(DATA, 'svc'))
     for x in ('data', 's'): os.mkdir(os.path.join(d, x))
     write_atomic(d + '/data/init.sql', "ALTER USER root@localhost IDENTIFIED WITH mysql_native_password BY 'test';\nCREATE DATABASE office_test;\n"); m = box_meta(i); p = None
-    sh = 'mysqld --no-defaults --initialize-insecure --datadir=/data/d --innodb-buffer-pool-size=64M && exec mysqld --no-defaults --datadir=/data/d --init-file=/data/init.sql --socket=/run/svc/mysql.sock --pid-file=/data/pid --skip-networking --mysqlx=OFF --tmpdir=/tmp --innodb-buffer-pool-size=128M'
+    sh = 'export PATH=' + shlex.quote(m['path']) + '; mysqld --no-defaults --initialize-insecure --datadir=/data/d --innodb-buffer-pool-size=64M && exec mysqld --no-defaults --datadir=/data/d --init-file=/data/init.sql --socket=/run/svc/mysql.sock --pid-file=/data/pid --skip-networking --mysqlx=OFF --tmpdir=/tmp --innodb-buffer-pool-size=128M'
     cmd = ['nice', '-n', '10', *limits(1024, 200), 'bwrap', *wall.FENCE, *wall.box_root(os.path.join(DATA, 'boxes', i, 'root')), '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--bind', d + '/data', '/data', '--bind', d + '/s', '/run/svc', '--remount-ro', '/', 'sh', '-c', sh]
     try:
         with open(d + '/log', 'wb') as log, LAUNCH:
             if stopped(room): raise Err(409, 'stopped')
-            p = subprocess.Popen(cmd, env={'PATH': m['path'], 'HOME': '/tmp', 'CLAUDEOFFICE_MARK': mark(room), **scope_env()} | {'PATH': os.environ['PATH']}, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True); LIVE.add(p.pid)
+            p = subprocess.Popen(cmd, env={'PATH': os.environ['PATH'], 'HOME': '/tmp', 'CLAUDEOFFICE_MARK': mark(room), **scope_env()}, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True); LIVE.add(p.pid)
         end = time.time() + 90
         while time.time() < end and p.poll() is None:
             try:
@@ -1413,7 +1415,9 @@ def service(room):
                     try: k.connect(f'/proc/self/fd/{fd}/mysql.sock'); break
                     finally: os.close(fd)
             except OSError: time.sleep(.5)
-        else: raise OSError('mysql did not start: ' + read(d + '/log')[-300:].decode('utf-8', 'replace'))
+        else:
+            if stopped(room) or p.pid not in LIVE: raise Err(409, 'stopped')
+            raise OSError('mysql did not start: ' + read(d + '/log')[-300:].decode('utf-8', 'replace'))
         yield d + '/s'
     finally:
         if p:
@@ -1657,6 +1661,11 @@ def worker():
 
 def work(job):
     """A step that breaks tells the director why instead of repeating forever."""
+    if job.get('checks_walled') and wall.off() and job['state'] in ('testing', 'qa_run'):   # allowed only because of the wall
+        with board(rev=False) as b:
+            j = same(b, job['room'], job['id'], job['state'])
+            if j: j.pop('checks_ok', None); j['checks_walled'] = False; j['next'] = j['state']; move(b, j, 'checks_review')
+        return
     try:
         with RUN: {'testing': run_checks, 'qa_run': run_qa, 'publishing': run_publish}[job['state']](job)
     except Exception as e:
@@ -1751,7 +1760,13 @@ TOOLS = ('Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', '
 WRITES, GUARDED = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'), {'.git', '.claude', '.husky', '.vscode', '.idea', '.devcontainer', '.cargo', '.yarn', '.mvn', '.mcp.json', '.envrc'}
 
 
-def target_of(tool, i): return str(i.get('command') if tool == 'Bash' else i.get('file_path') or i.get('notebook_path') or i.get('path') or i.get('url') or i.get('query') or i.get('pattern') or '')
+def target_of(tool, i): return str((i.get('command') or '') if tool == 'Bash' else i.get('file_path') or i.get('notebook_path') or i.get('path') or i.get('url') or i.get('query') or i.get('pattern') or '')
+
+
+def guarded(room, what):
+    """Files of the project that run by themselves later or change permissions."""
+    r = os.path.join(root(), room or ''); rel = os.path.relpath(os.path.normpath(os.path.join(r, what)), r)
+    return not rel.startswith('..') and bool(GUARDED & {x.lower() for x in rel.split(os.sep)})
 
 
 def forbidden(room, tool, what):
@@ -1778,7 +1793,9 @@ def hook(raw, wait=3600, room=None, gone=lambda: False):
     try: d = json.loads(raw)
     except (ValueError, RecursionError): d = None
     if isinstance(d, dict) and d.get('hook_event_name') == 'PreToolUse':   # rooms behind the wall: refuses, never asks
-        what = str((d.get('tool_input') or {}).get('command', '')) if isinstance(d.get('tool_input'), dict) else ''; why = 'The Director stopped everything. End your turn.' if stopped(room or cwd_room()) else 'The office never allows this. Find another way inside the project.' if not what or len(what) > 60000 or never(what) else ''
+        who, i, tool = room or cwd_room(), d.get('tool_input'), d.get('tool_name'); what = target_of(tool, i) if isinstance(i, dict) else ''
+        bad = not what or len(what) > 60000 or (never(what) if tool == 'Bash' else guarded(who, what))
+        why = 'The Director stopped everything. End your turn.' if stopped(who) else 'The office never allows this. Find another way inside the project.' if bad else ''
         return json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}} if why else {})
     def decide_():
         d = json.loads(raw); tool, i, who = d.get('tool_name'), d.get('tool_input'), room or cwd_room()
@@ -1836,7 +1853,7 @@ def walled_json():
     """Behind the wall the room works without asking: the person is not technical, and nothing it does leaves its own project. What is never allowed is refused by the hook;
     what matters to the person (plan, result, money, publishing) only exists in the office, out of the room's reach."""
     return json.dumps({'permissions': {'deny': ['AskUserQuestion', 'EnterPlanMode', 'Bash(/office/office hook:*)']}, 'skipDangerousModePermissionPrompt': True,
-                       'hooks': {'PreToolUse': [{'matcher': 'Bash', 'hooks': [{'type': 'command', 'command': '/office/office hook', 'timeout': 60}]}]}}, indent=1)
+                       'hooks': {'PreToolUse': [{'matcher': 'Bash|Edit|Write|MultiEdit|NotebookEdit', 'hooks': [{'type': 'command', 'command': '/office/office hook', 'timeout': 60}]}]}}, indent=1)
 
 
 def room_json(cmd, hook_cmd):
@@ -2237,7 +2254,7 @@ class H(BaseHTTPRequestHandler):
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
-                  '/api/config': lambda: {'ttyd': None if DEMO or not os.path.exists(TTYD) else '/tty/', 'projects': projects(), 'language': settings().get('language')}}
+                  '/api/config': lambda: {'ttyd': None if DEMO or not os.path.exists(TTYD) else '/tty/', 'projects': projects(), 'language': settings().get('language'), 'advanced': get_settings()['advanced']}}
         if path not in routes: return self.fail(404, 'not_found')
         self.run(lambda: self.reply(200, routes[path]()))
 

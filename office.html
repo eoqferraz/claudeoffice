@@ -82,10 +82,12 @@
 <dialog id="dMeet" aria-labelledby="tMeet"><h2 id="tMeet" data-i18n="meeting_room"></h2><div id="mList"></div><p class="err" id="eMeet" role="alert"></p><div class="row"><button class="soft" data-close data-i18n="close"></button></div></dialog>
 <dialog id="dSet" aria-labelledby="tSet"><form id="fSet"><h2 id="tSet"></h2><p id="sHello" data-i18n="welcome_text"></p>
   <label><span data-i18n="language"></span><select id="sLang"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label>
+  <details class="adv" id="sAdv"><summary data-i18n="advanced"></summary>
+  <label class="line"><input type="checkbox" id="sTech"><span data-i18n="adv_mode"></span></label>
   <label><span data-i18n="projects_dir"></span><input id="sDir" required></label>
   <h3>Git</h3><label class="line"><input type="checkbox" id="sGit"><span data-i18n="git_init"></span></label><label><span data-i18n="git_name"></span><input id="sName" autocomplete="off"></label><label><span data-i18n="git_email"></span><input id="sMail" autocomplete="off"></label>
+  <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button></details>
   <h3 data-i18n="how_works"></h3><p data-i18n="consent_text"></p><label class="line"><input type="checkbox" id="sConsent"><span data-i18n="consent"></span></label>
-    <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button>
   <div class="foot"><p class="err" id="eSet" role="alert"></p><div class="row"><button data-i18n="save"></button><button type="button" class="soft" id="xSet" data-close data-i18n="cancel"></button></div></div></form></dialog>
 <script type="module">
 import '/top.js';
@@ -291,12 +293,12 @@ const fold = (k, ...v) => h('details', {}, h('summary', {}, t(k)), ...v.map(x =>
 function correctBox(n, j, go, key) { const fix = h('textarea', { rows: 3, placeholder: t('result_ph') }); fix.setAttribute('aria-label', t('result_ph')); return [fix, h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t(key), onclick: go(() => call('/api/job/correct', { project: n, id: j.id, text: fix.value })) }))]; }
 function stepCard(n, j) {
   const e = h('p', { className: 'err' }), p = j.plan, ids = { project: n, id: j.id }; e.setAttribute('role', 'alert'); const go = fn => act(e, async () => { await fn(); await see(); flow(n); }); let body = [];
-  if (j.state === 'checks_review') body = [h('p', {}, t('checks_text')), h('pre', {}, [...j.checks, j.qaCommand].join('\n')), h('p', {}, h('small', {}, t('ask_warn_checks'))), h('div', { className: 'row' }, h('button', { textContent: t('checks_allow'), onclick: go(() => call('/api/job/checks', { ...ids, checks: j.checks })) }))];
+  if (j.state === 'checks_review') body = [h('p', {}, t('checks_text')), fold('tech', [...j.checks, j.qaCommand].join('\n')), h('p', {}, h('small', {}, t('ask_warn_checks'))), h('div', { className: 'row' }, h('button', { textContent: t('checks_allow'), onclick: go(() => call('/api/job/checks', { ...ids, checks: j.checks })) }))];
   if (j.state === 'stuck') body = [fold('see_result', j.result || '-'), ...correctBox(n, j, go, 'try_more')];
   if (j.state === 'ready' || j.state === 'publish_failed') {
     const pub = p.publish.kind !== 'none', boxes = p.manual_checks.map(c => { const i = h('input', { type: 'checkbox', className: 'mc' }); return h('label', { className: 'line' }, i, c); });
     const names = pub ? [...new Set([...(j.script?.match(/DEPLOY_[A-Z0-9_]+/g) || []), ...j.secrets])] : [];
-    const cred = names.map(k => { const i = h('input', { type: 'password', autocomplete: 'off' }); return h('label', {}, `${k} ${j.secrets.includes(k) ? '✓' : ''}`, h('div', { className: 'row' }, i, h('button', { type: 'button', className: 'soft', textContent: t('save'), onclick: go(async () => { await call('/api/secret', { project: n, name: k, value: i.value }); cardSig = ''; }) }))); });
+    const cred = names.map(k => { const i = h('input', { type: 'password', autocomplete: 'off' }); const say = (p.publish.needs || []).find(x => x.includes(k)); return h('label', {}, `${say ? t('cred_of', say.replaceAll(k, '').replace(/^[\s:–-]+/, '')) : k.replace('DEPLOY_', '').replaceAll('_', ' ').toLowerCase()} ${j.secrets.includes(k) ? '✓' : ''}`, h('div', { className: 'row' }, i, h('button', { type: 'button', className: 'soft', textContent: t('save'), onclick: go(async () => { await call('/api/secret', { project: n, name: k, value: i.value }); cardSig = ''; }) }))); });
     body = [h('b', {}, p.title), h('p', {}, p.summary), ...(j.qa ? [h('b', {}, t('qa_tried')), h('ul', {}, ...j.qa.cases.map(c => h('li', {}, h('b', {}, `${c.result === 'PASS' ? '✓' : '✗'} ${c.item}`), h('br'), `${c.how} ${c.what}`))), ...list('qa_not_tested', j.qa.not_tested)] : []),
       ...(boxes.length ? [h('b', {}, t('check_yourself')), ...boxes] : []),
       ...(pub ? [h('b', {}, t('p_publish')), h('p', {}, [t('pub_' + p.publish.kind), p.publish.what, p.publish.where].filter(Boolean).join('. ')), p.publish.kind === 'local' ? h('p', {}, t('pub_folder', j.folder)) : '', ...list('p_undo', [p.publish.undo]), ...(cred.length ? [h('b', {}, t('credentials')), h('small', {}, t('credentials_hint')), ...cred] : []), fold('see_script', j.script || '-')] : []),
@@ -385,13 +387,13 @@ function roundBox(r) {
 async function openSettings(first) {
   if ($('dSet').open) return; let s; try { s = await call('/api/settings'); } catch (x) { $('down').textContent = x.message; return; }
   $('tSet').textContent = t(first ? 'welcome' : 'settings'); $('sHello').hidden = $('xSet').hidden = !first; $('xSet').hidden = !!first; $('eSet').textContent = ''; $('sLang').value = s.language || document.documentElement.lang; $('sDir').value = s.projects_dir; $('sDir').disabled = s.locked.includes('projects_dir');
-  $('sGit').checked = s.git_init; $('sConsent').checked = s.consent; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
+  $('sGit').checked = s.git_init; $('sConsent').checked = s.consent; $('sTech').checked = s.advanced; $('sAdv').open = false; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
 }
 $('sLang').onchange = () => { if (E.setup) start($('sLang').value).then(() => { $('tSet').textContent = t('welcome'); }); };
 $('bRound').onclick = () => $('sRounds').append(roundBox({ name: '', text: '', every: 240, from: 8, to: 20, rooms: [], on: false }));
 $('fSet').onsubmit = async e => { e.preventDefault();
   const rounds = [...$('sRounds').children].map(b => { const v = k => b.querySelector(`[data-f=${k}]`); return { id: b.dataset.id, name: v('name').value, text: v('text').value, every: +v('every').value, from: +v('from').value, to: +v('to').value, on: v('on').checked, rooms: [...b.querySelectorAll('.rm:checked')].map(i => i.value) }; });
-  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, consent: $('sConsent').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
+  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, consent: $('sConsent').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds, advanced: $('sTech').checked }); $('dSet').close(); sig = panel.p = ''; dispatchEvent(new Event('settings')); await see(); } catch (x) { $('sAdv').open = true; $('eSet').textContent = x.message; } };
 let lang;
 // ---------- panic button: one node, moved into whatever dialog is open (the rest of the page is inert there) ----------
 const modal = HTMLDialogElement.prototype.showModal;

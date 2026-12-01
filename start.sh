@@ -10,6 +10,8 @@ export CLAUDEOFFICE_DATA="${CLAUDEOFFICE_DATA:-$HOME/.claudeoffice}"
 D=$CLAUDEOFFICE_DATA; WEB="${CLAUDEOFFICE_PORT:-8080}"; S="$D/ttyd.sock"
 [ ${#S} -lt 104 ] || { echo "CLAUDEOFFICE_DATA is too long for a socket: $S"; exit 1; }
 mkdir -p "$D"; chmod 700 "$D"
+case "${LANG:-en}" in pt*) SORRY="O escritório não abriu. Tente de novo; se continuar, peça ajuda a quem instalou.";; es*) SORRY="La oficina no se abrió. Inténtalo otra vez; si sigue, pide ayuda a quien la instaló.";; *) SORRY="The office did not open. Try again; if it goes on, ask whoever installed it for help.";; esac
+sorry() { [ -t 1 ] || { command -v notify-send >/dev/null && notify-send claudeoffice "$SORRY"; }; echo "$SORRY"; }   # the icon has no window to show messages
 browse() { u=$(grep -o 'http://.*' "$D/server.log"); command -v xdg-open >/dev/null && xdg-open "$u" >/dev/null 2>&1 & }
 p=$(cat "$D/server.pid" 2>/dev/null); [ "$1" = open ] && [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && { browse; exit 0; }
 [ "$1" = panic ] && exec python3 server.py --panic   # stops the rooms even with the page down
@@ -18,7 +20,7 @@ p=$(cat "$D/ttyd.pid" 2>/dev/null);   [ -n "$p" ] && ps -o args= -p "$p" | grep 
 p=$(cat "$D/server.pid" 2>/dev/null); [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && kill "$p"
 : >"$D/ttyd.pid"; : >"$D/server.pid"
 [ "$1" = stop ] && { [ -f "$D/tailscale" ] && tailscale serve --https=443 off && : >"$D/tailscale" && mv "$D/tailscale" "$D/tailscale.off"; exit 0; }   # only undoes what we turned on
-for c in python3 tmux claude git; do command -v $c >/dev/null || { echo "please install: $c"; exit 1; }; done
+for c in python3 tmux claude git; do command -v $c >/dev/null || { sorry; echo "please install: $c"; exit 1; }; done
 [ "$CLAUDEOFFICE_TAILSCALE" = 1 ] && { N=$(tailscale status --self --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))') || exit 1; export CLAUDEOFFICE_HOSTS="$N"; }
 sleep 1
 command -v ttyd >/dev/null || NOTTYD=1   # optional: only the advanced terminals use it
@@ -28,8 +30,8 @@ t=$!; [ -n "$NOTTYD" ] && t=; echo $t >"$D/ttyd.pid"
 setsid nohup python3 server.py 127.0.0.1 "$WEB" >"$D/server.log" 2>&1 </dev/null &
 w=$!; echo $w >"$D/server.pid"
 for _ in $(seq 20); do grep -q 'page:' "$D/server.log" && { [ -n "$NOTTYD" ] || [ -S "$S" ]; } && break; sleep .5; done
-if ! kill -0 $w 2>/dev/null || ! grep -q 'page:' "$D/server.log"; then echo "the page did not start:"; cat "$D/server.log"; kill $t $w 2>/dev/null; exit 1; fi
-[ -n "$NOTTYD" ] || kill -0 $t 2>/dev/null || { echo "ttyd did not start:"; cat "$D/ttyd.log"; kill $w; exit 1; }
+if ! kill -0 $w 2>/dev/null || ! grep -q 'page:' "$D/server.log"; then sorry; echo "the page did not start:"; cat "$D/server.log"; kill $t $w 2>/dev/null; exit 1; fi
+[ -n "$NOTTYD" ] || kill -0 $t 2>/dev/null || { sorry; echo "ttyd did not start:"; cat "$D/ttyd.log"; kill $w; exit 1; }
 cat "$D/server.log"; [ "$1" = open ] && browse
 # only publishes after confirming that who answers on the port is our server
 [ -z "$N" ] || { tailscale serve --bg --https=443 "http://127.0.0.1:$WEB" >/dev/null && : >"$D/tailscale" && echo "on the tailnet: https://$N/?token=$(cat "$D/token")"; }

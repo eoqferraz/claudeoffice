@@ -1,7 +1,7 @@
 /* the same header on every page */
 .top { grid-column: 1 / -1; flex: none; display: flex; gap: 6px 18px; align-items: center; flex-wrap: wrap; padding: 10px 20px; background: #24574a; color: #fff; font: 16px/1.45 'Avenir Next', 'Century Gothic', 'URW Gothic', Futura, 'Trebuchet MS', sans-serif; box-sizing: border-box; }
 .top h1 { font-size: 22px; margin: 0; } .top a { color: #fff; } .top h1 a { text-decoration: none; }
-.top nav { display: flex; gap: 4px; flex-wrap: wrap; } .top nav a { padding: 6px 12px; border-radius: 4px; text-decoration: none; } .top nav a:hover { background: #ffffff22; } .top nav a[aria-current] { background: #fff; color: #24574a; font-weight: 700; }
+.top nav { display: flex; gap: 4px; flex-wrap: wrap; } .top nav a { padding: 6px 12px; border-radius: 4px; text-decoration: none; } .top nav a[hidden] { display: none; } .top nav a:hover { background: #ffffff22; } .top nav a[aria-current] { background: #fff; color: #24574a; font-weight: 700; }
 .top .end { margin-left: auto; } .top button { font: inherit; font-weight: 600; border: 0; border-radius: 4px; padding: 8px 14px; background: #e8ab2e; color: #262a52; cursor: pointer; } .top button:disabled { opacity: .5; }
 .top select { width: auto; font: inherit; padding: 7px 8px; border: 0; border-radius: 4px; background: #1b4438; color: #fff; }
 .top :focus-visible { outline: 3px solid #e8ab2e; outline-offset: 2px; }

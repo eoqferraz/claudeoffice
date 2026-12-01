@@ -23,6 +23,7 @@ def main(a):
         except OSError as e: stop(f'{e.strerror}: {a[3]}')
     s = socket.socket(socket.AF_UNIX)
     try:
+        if hook and '"PreToolUse"' in (text or '')[:100000]: s.settimeout(20)   # before Claude gives up waiting: giving up would let it through
         s.connect(os.environ.get('CLAUDEOFFICE_ROOM', '/run/office/s')); s.sendall(json.dumps({'argv': a, 'text': text}, ensure_ascii=False).encode('utf-8', 'replace') + b'\n')
         r = json.loads(s.makefile('rb').readline())
     except (OSError, ValueError): stop('the office is not answering')
@@ -30,4 +31,7 @@ def main(a):
     print(r.get('out'))
 
 
-if __name__ == '__main__': main(sys.argv[1:])
+if __name__ == '__main__':
+    try: main(sys.argv[1:])
+    except Exception as e:   # anything unexpected is a no (2 refuses)
+        print('error:', type(e).__name__, file=sys.stderr); sys.exit(2)

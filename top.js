@@ -17,3 +17,6 @@ dark.onchange = paint; addEventListener('storage', e => { if (e.key === 'theme')
 bar.append(el('h1', {}, el('a', { href: '/', textContent: 'claudeoffice' })), nav, el('span', { id: 'mach' }), down, pick, set, go('bNew', 'new_project', '#new'));
 const here = () => { const p = location.pathname + (location.pathname === '/terminals' && location.hash === '#kanban' ? '#kanban' : ''); for (const a of nav.children) a.getAttribute('href') === p ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); };
 here(); addEventListener('hashchange', here);
+// the terminals are a technical screen: shown only to who asked for it in Settings > Advanced
+const tech = async () => { try { nav.children[1].hidden = !(await (await fetch('/api/config')).json()).advanced; } catch {} };
+nav.children[1].hidden = true; tech(); addEventListener('settings', tech);
