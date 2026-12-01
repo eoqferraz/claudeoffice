@@ -469,6 +469,9 @@ class Test(Base):
         self.assertEqual(len(s.sessions_of('own')), 1); self.assertFalse(s.type_in('own', 'x')); self.assertEqual(self.post('/api/reopen', project='own')[1]['error'], 'not_ours'); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0)
         s.panic({'cli': True}); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0); os.remove(s.DATA + '/panic.json'); s.tmux('kill-session', '-t', '=own')
 
+    def test_room_just_opened_is_not_the_owners(self):
+        self.new('jo'); s.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'jo', f"sleep .5; exec env CLAUDEOFFICE_MARK={s.mark('jo')} sleep 60"); self.assertFalse(s.taken('jo')); s.tmux('kill-session', '-t', '=jo'); self.assertFalse(s.taken('jo'))
+
     def test_floor(self):
         os.makedirs(s.root() + '/rawa/sub'); os.makedirs(s.root() + '/rawb'); names = lambda: [p['name'] for p in self.req('GET', '/api/office')[1]['projects']]
         self.new('fla'); self.assertIn('fla', names()); self.assertNotIn('rawa', names())   # created: on the floor; found: not

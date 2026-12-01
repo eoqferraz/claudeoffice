@@ -416,7 +416,13 @@ def panes(ob=None):
     return out
 
 
-def taken(room): return tmux('has-session', '-t', '=' + room).returncode == 0 and room not in panes()   # a session of the owner with the project's name
+def taken(room):
+    """A session of the owner with the project's name. A room just opened takes an instant to carry its mark."""
+    for _ in range(6):
+        if tmux('has-session', '-t', '=' + room).returncode: return False
+        if room in panes(): return False
+        time.sleep(.2)
+    return True
 
 
 def alone(room):
