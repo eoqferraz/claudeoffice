@@ -19,8 +19,8 @@ Run by the rooms, through the DATA/office link:
 from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
-import fcntl, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+import base64, fcntl, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 import wall
 
 DEMO = '--demo' in sys.argv
@@ -1163,13 +1163,15 @@ GATE = threading.Lock()
 GIT = threading.RLock()   # one shadow index at a time
 
 
-def shadow(room, *args, check=True, **kw):
-    p, g = folder(room), os.path.join(DATA, 'git', room + '.git')
+def shadow(room, *args, check=True, tree=None, **kw):
+    p, g = tree or folder(room), os.path.join(DATA, 'git', room + '.git')
     env = {'PATH': os.environ.get('PATH', ''), 'HOME': DATA, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C',
            **{f'GIT_{w}_{k}': v for w in ('AUTHOR', 'COMMITTER') for k, v in (('NAME', 'claudeoffice'), ('EMAIL', 'office@localhost'))}}
     base_ = ['git', '--git-dir', g, '--work-tree', p, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.attributesFile=/dev/null', '-c', 'core.autocrlf=false', '-c', 'core.quotePath=false', '-c', 'core.bigFileThreshold=1m', '-c', 'advice.addIgnoredFile=false']
     if not os.path.isdir(g):
         os.makedirs(os.path.dirname(g), exist_ok=True); subprocess.run(['git', 'init', '-q', '--bare', g], env=env, check=True, timeout=20, capture_output=True)
+    a = os.path.join(g, 'info', 'attributes'); rule = '* -text -ident -filter !eol !working-tree-encoding\n'   # above any .gitattributes: the exact bytes, in and out
+    if not os.path.exists(a) or read(a).decode() != rule: os.makedirs(os.path.dirname(a), exist_ok=True); write_atomic(a, rule)
     r = subprocess.run([*base_, *args], env=env, cwd=p, capture_output=True, text=True, timeout=60, **kw)
     if check and r.returncode: raise Err(409, 'point_failed', r.stderr.strip()[-200:])
     return r.stdout.strip()
@@ -1455,10 +1457,13 @@ def deploy(room, step, tree, remote):
         os.makedirs(pub, exist_ok=True)
         if os.path.realpath(pub) != os.path.join(os.path.realpath(os.path.expanduser('~')), 'claudeoffice-published', room): raise Err(409, 'is_symlink', room)
         binds = ['--bind', pub, '/publish']
-    with GIT: shadow(room, 'read-tree', '--reset', tree); shadow(room, 'checkout-index', '-a', '-f', f'--prefix={src}/')
-    sec = secrets_of(room); code, out = execute(room, 'bash deploy/office.sh ' + step, env=sec, src=src, name=box, binds=binds, web=remote)
+    with GIT: shadow(room, 'read-tree', '--reset', tree); shadow(room, 'checkout-index', '-a', '-f', tree=src)
+    sec = secrets_of(room) if remote else {}   # a folder needs no key
+    try: code, out = execute(room, 'bash deploy/office.sh ' + step, env=sec, src=src, name=box, binds=binds, web=remote)
+    finally:
+        for k in ('home', 'tmp'): shutil.rmtree(os.path.join(DATA, k, box), ignore_errors=True)   # a script may have left a key there
     for v in sorted(sec.values(), key=len, reverse=True):
-        for x in [v, *[l for l in v.splitlines() if len(l) > 5]]: out = out.replace(x, '***')
+        for x in [v, quote(v, safe=''), base64.b64encode(v.encode()).decode(), *[l for l in v.splitlines() if len(l) > 5]]: out = out.replace(x, '***')
     return code, f'$ deploy/office.sh {step}\n{out[-6000:]}\n[exit {code}]'
 
 

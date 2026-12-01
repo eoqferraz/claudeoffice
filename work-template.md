@@ -27,7 +27,7 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
   files: nothing ignored by the office is there (`node_modules`, virtual environments, `.env`, `*.key`), so what is published must already be
   built and part of the project. `local`: write only in `${OFFICE_PUBLISH:-/publish}` (it keeps its content between runs; tests set the variable to a temporary folder), no internet, and
   no program stays running; say in the plan that the result is a folder. `remote`: only `https` addresses, no SSH.
-  Credentials come as `DEPLOY_*` variables; never ask for or print them.
+  Credentials come as `DEPLOY_*` variables; never ask for or print them (no `set -x`, no `curl -v`).
   The checks are already allowed while you work: run them exactly as written (only `2>&1` and `| tail -20` may follow), tell
   the agents you call to do the same, and avoid any other command. When done run
   `{{OFFICE}} work test {{PROJECT}} .office/checks.json`. Changed commands need a new permission.
