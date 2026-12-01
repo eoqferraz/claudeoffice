@@ -1,26 +1,31 @@
 #!/usr/bin/env python3
 """The `office` command inside a room. It only knows the room's own socket: which room is asking is decided by the
 office, from the socket the request arrived on, never by anything written here."""
-import json, os, socket, sys
+import json, os, socket, stat, sys
 
 MAX_FILE = 64 << 10   # same limit as the server
 
 
 def main(a):
-    text = None
-    if a == ['hook']: text = sys.stdin.read(1 << 20)
+    text, hook = None, a == ['hook']
+    def stop(why):
+        if not hook: sys.exit('error: ' + why)   # a hook that fails would leave the request waiting in the terminal: it is a no
+        print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why}}})); sys.exit(0)
+    if hook: text = sys.stdin.buffer.read(1 << 20).decode('utf-8', 'replace')
     elif len(a) == 4 and a[0] == 'work':
         p = os.path.normpath(os.path.join(os.getcwd(), a[3]))
-        if os.path.basename(os.path.dirname(p)) != '.office': sys.exit('error: The file must be directly inside .office/.')
+        if os.path.dirname(p) != os.path.join(os.getcwd(), '.office'): stop('The file must be directly inside .office/. Run this from the project folder.')
         try:
-            with open(p, encoding='utf-8', errors='replace') as f: text = f.read(MAX_FILE + 1)
-        except OSError as e: sys.exit(f'error: {e.strerror}: {a[3]}')
+            with os.fdopen(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+                if not stat.S_ISREG(os.fstat(f.fileno()).st_mode): stop('Not a regular file: ' + a[3])
+                text = f.read(MAX_FILE + 1).decode('utf-8', 'replace')
+        except OSError as e: stop(f'{e.strerror}: {a[3]}')
     s = socket.socket(socket.AF_UNIX)
     try:
-        s.connect(os.environ.get('CLAUDEOFFICE_ROOM', '/run/office/s')); s.sendall(json.dumps({'argv': a, 'text': text}).encode() + b'\n')
+        s.connect(os.environ.get('CLAUDEOFFICE_ROOM', '/run/office/s')); s.sendall(json.dumps({'argv': a, 'text': text}, ensure_ascii=False).encode('utf-8', 'replace') + b'\n')
         r = json.loads(s.makefile('rb').readline())
-    except (OSError, ValueError): sys.exit('error: the office is not answering')
-    if not r.get('ok'): sys.exit('error: ' + str(r.get('out')))
+    except (OSError, ValueError): stop('the office is not answering')
+    if not r.get('ok'): stop(str(r.get('out')))
     print(r.get('out'))
 
 

@@ -389,6 +389,10 @@ class Test(Base):
         for cwd in ('ga', 'gb'):   # the folder and the name written say nothing: the socket does
             for a in (('card', 'gb', 'q'), ('work', 'read', 'gb'), ('meeting', 'open', 'gb', 'ga', 'q')): self.assertNotEqual(office('ga', *a, cwd=cwd)[0], 0, a)
         self.assertEqual(office('ga', 'work', 'read', 'gb')[1].replace('gb', 'N'), office('ga', 'work', 'read', 'none')[1].replace('none', 'N'))   # no way to ask which rooms exist
+        self.new('gc'); self.new('gd'); s.open_meeting('gc', 'gd', 'q'); os.makedirs(s.root() + '/bare')
+        self.assertEqual(len({office('ga', 'meeting', *a) for a in (('open', 'ga', 'none', 'q'), ('open', 'ga', 'bare', 'q'), ('open', 'ga', 'gc', 'q'), ('read', 'M-01'), ('read', 'M-99'), ('say', 'M-99', 'ga', 'x'), ('close', s.load_board()['meetings'][-1]['id'], 'ga', 'x'))}), 1)
+        r = subprocess.run([sys.executable, '-I', s.ROOT + '/room.py', 'hook'], input='{}', capture_output=True, text=True, env={'CLAUDEOFFICE_ROOM': T + '/no'}); self.assertEqual((r.returncode, json.loads(r.stdout)['hookSpecificOutput']['decision']['behavior']), (0, 'deny'))   # office down: no
+        os.mkfifo(s.root() + '/ga/.office/ff'); self.assertIn('regular', office('ga', 'work', 'ask', 'ga', '.office/ff')[1]); os.symlink(T, s.root() + '/ga/.office/ln'); self.assertNotEqual(office('ga', 'work', 'ask', 'ga', '.office/ln')[0], 0)
         self.assertIn('office card', office('ga', 'nope')[1]); os.makedirs(s.root() + '/ga/.office', exist_ok=True); put(s.root() + '/ga/.office/q.json', '[]'); self.assertIn('.office', office('ga', 'work', 'ask', 'ga', 'README')[1]); self.assertNotEqual(office('ga', 'work', 'ask', 'ga', '.office/q.json')[0], 0)
         def raw(b):
             k = socket.socket(socket.AF_UNIX); k.settimeout(10); k.connect(P['ga']); k.sendall(b); r = k.makefile('rb').readline(); k.close(); return json.loads(r or '{}')
