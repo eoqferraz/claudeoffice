@@ -385,6 +385,9 @@ def sessions_of(target, ss=None):
     return [s for s in ss if s['cwd'] and os.path.realpath(s['cwd']) == p]
 
 
+SID = re.compile(r'[0-9a-f-]{36}')
+
+
 def ours(s, room):
     """A session opened by this office version: only those have the permission hook and the rules. The owner's own sessions in the same folder are not ours."""
     try: cmd = read(f"/proc/{s['pid']}/cmdline").split(b'\0')
@@ -510,8 +513,10 @@ def courier():
         time.sleep(3); tick += 1
         try:
             if tick % 20 == 0:
-                for r in panes(): remember(r)
-                run_rounds()
+                run_rounds(); ss = sessions()
+                for r in panes():
+                    try: remember(r, ss)
+                    except Exception as e: print('remember:', r, type(e).__name__, file=sys.stderr, flush=True)   # one room does not stop the others
             if load_board().get('notices'): deliver()
         except Err: pass
         except Exception as e: print('courier:', repr(e), file=sys.stderr, flush=True)
@@ -783,9 +788,9 @@ def wall_cmd(room, p, args):
     return [sys.executable, os.path.join(ROOT, 'wall.py'), DATA, room, p, *args, '--settings', '/office/room/room.json', '--append-system-prompt-file', '/office/room/rules.md', '--plugin-dir', '/office/room/plugin']
 
 
-def remember(room):
+def remember(room, ss=None):
     """The room's own conversation, so that it can be continued."""
-    s = next((x for x in sessions_of(room) if x['tmux'] == room and x.get('sid') and ours(x, room)), None); memo = os.path.join(DATA, 'work', room + '.session')
+    s = next((x for x in sessions_of(room, ss) if x['tmux'] == room and isinstance(x.get('sid'), str) and SID.fullmatch(x['sid']) and ours(x, room)), None); memo = os.path.join(DATA, 'work', room + '.session')
     if not s: return
     try: old = read(memo).decode()
     except OSError: old = ''
@@ -793,14 +798,18 @@ def remember(room):
 
 
 def last_sid(room):
-    """Only if its transcript is still there: with a missing one Claude closes at once."""
-    try: sid = read(os.path.join(DATA, 'work', room + '.session')).decode()
+    try: return has_transcript(room, read(os.path.join(DATA, 'work', room + '.session')).decode('utf-8', 'replace'))
     except OSError: return None
-    if not re.fullmatch(r'[0-9a-f-]{36}', sid): return None
+
+
+def has_transcript(room, sid):
+    """The id, only if its transcript is still there: with a missing one Claude closes at once."""
+    if not SID.fullmatch(sid or ''): return None
     p = (re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(os.path.join(root(), room))), sid + '.jsonl')
-    try: os.close(open_home(room, 'projects', *p) if walled() else os.open(os.path.join(CLAUDE_DIR, 'projects', *p), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+    try: fd = open_home(room, 'projects', *p) if walled() else os.open(os.path.join(CLAUDE_DIR, 'projects', *p), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError: return None
-    return sid
+    st = os.fstat(fd); os.close(fd)
+    return sid if stat.S_ISREG(st.st_mode) and st.st_size else None
 
 
 def open_room(proj, sid=None):
@@ -821,7 +830,7 @@ def open_room(proj, sid=None):
     # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
     if proj != FRONTDESK and walled(): cmd = wall_cmd(proj, d, base_)
     elif proj != FRONTDESK: f = room_files(proj); cmd += ['--append-system-prompt-file', os.path.join(f, 'rules.md'), '--plugin-dir', os.path.join(f, 'plugin')]
-    if sid is None and proj != FRONTDESK: sid = last_sid(proj)   # after a reboot the conversation goes on
+    if proj != FRONTDESK: sid = last_sid(proj) if sid is None else has_transcript(proj, sid)   # after a reboot the conversation goes on
     if sid: cmd += ['--resume', sid]
     with LAUNCH:
         if stopped(proj): raise Err(409, 'stopped')
@@ -837,6 +846,8 @@ def reopen(d):
     if taken(room): raise Err(409, 'not_ours')
     if any(s['tmux'] == room and s['status'] in ('busy', 'waiting') for s in sessions_of(room)): raise Err(409, 'room_working')
     for x in panes().get(room, []): tmux('kill-pane', '-t', x)   # only ours, not the whole session
+    try: os.unlink(os.path.join(DATA, 'work', room + '.session'))   # the old conversation does not come back by itself
+    except OSError: pass
     return open_room(room, '')
 
 
@@ -1092,7 +1103,7 @@ def job_get(room):
     folder(room); b = load_board(); j = active(b, room)
     return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
                           'questions': j['asked'][-1]['questions'] if j['state'] == 'answering' else None, 'plan': plan_of(j),
-                          'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': QA, 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
+                          'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': QA, 'folder': published(room), 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
             'points': points(room),
             'queue': [{'id': x['id'], 'kind': x['kind']} for x in b.get('jobs', []) if x['room'] == room and x['state'] == 'queued']}
 
@@ -1274,12 +1285,15 @@ def fail(b, j, why):
     move(b, j, 'stuck' if j['fails'] >= 3 else 'fixing')
 
 
-def execute(room, cmd, limit=1800, env=None, walled=True, guard=wall.GUARD):
+def execute(room, cmd, limit=1800, env=None, guard=wall.GUARD, src=None, name=None, binds=(), web=True):
     """Runs one command in the project, inside the room's wall. Returns (code, last 64 KB of output)."""
     run = ['bash', '-c', cmd]
-    if walled and not wall.off():
+    if not wall.off():
         if not wall.works(): return 126, tr('no_wall')   # never outside the wall by accident
-        try: run = wall.command(DATA, room, folder(room), run, guard); wall.door(os.path.join(DATA, 'net', room), room)
+        name = name or room
+        try:
+            run = wall.command(DATA, name, folder(room), run, guard, binds, src)
+            if web: wall.door(os.path.join(DATA, 'net', name), name)
         except OSError as e: return 126, f'{tr("no_wall")} ({e})'
     e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ}
     e = (wall.env() if run[0] == 'bwrap' else e) | (env or {})   # the server's own environment may carry keys
@@ -1427,8 +1441,22 @@ def record(room, title):
     except (Err, OSError, subprocess.SubprocessError) as e: print('record:', room, type(e).__name__, file=sys.stderr, flush=True)
 
 
-def deploy(room, step):
-    sec = secrets_of(room); code, out = execute(room, 'bash deploy/office.sh ' + step, env=sec, walled=False)   # ponytail: publishing writes outside the project; it enters the wall with the badges
+def published(room): return os.path.join(os.path.expanduser('~'), 'claudeoffice-published', room)
+
+
+def deploy(room, step, tree, remote):
+    """Publishes the approved code, not the folder the room can still change (nor node_modules and the like, which no one reviewed).
+    On this computer: only the room's own published folder. On the internet: encrypted sites, through the office's door."""
+    if wall.off() or not wall.works(): return 126, tr('no_wall')
+    box = room + ('.web' if remote else '.pub'); src, pub = os.path.join(DATA, 'pub', room), published(room)   # a room's name has no dot
+    for d in (src, *(os.path.join(DATA, k, box) for k in ('home', 'tmp'))): shutil.rmtree(d, ignore_errors=True)
+    os.makedirs(src, mode=0o700); binds = []
+    if not remote:
+        os.makedirs(pub, exist_ok=True)
+        if os.path.realpath(pub) != os.path.join(os.path.realpath(os.path.expanduser('~')), 'claudeoffice-published', room): raise Err(409, 'is_symlink', room)
+        binds = ['--bind', pub, '/publish']
+    with GIT: shadow(room, 'read-tree', '--reset', tree); shadow(room, 'checkout-index', '-a', '-f', f'--prefix={src}/')
+    sec = secrets_of(room); code, out = execute(room, 'bash deploy/office.sh ' + step, env=sec, src=src, name=box, binds=binds, web=remote)
     for v in sorted(sec.values(), key=len, reverse=True):
         for x in [v, *[l for l in v.splitlines() if len(l) > 5]]: out = out.replace(x, '***')
     return code, f'$ deploy/office.sh {step}\n{out[-6000:]}\n[exit {code}]'
@@ -1441,9 +1469,8 @@ def run_publish(job):
         if not j: return
         if j.get('started') or t != j['tree'] or script_sha(j) != j['script_sha']: j['result'] = 'It was interrupted, or the code changed. Look at what is published before trying again.'; j.pop('started', None); move(b, j, 'publish_failed'); return
         j['started'] = True   # a restart in the middle never publishes again by itself
-    code, log = deploy(room, 'up')
-    if not code and script_sha(job) != job['script_sha']: code, log = 1, log + '\n\nThe publishing script changed while it ran.'
-    if not code: code, l2 = deploy(room, 'check'); log += '\n\n' + l2
+    remote = plan_of(job)['publish']['kind'] == 'remote'; code, log = deploy(room, 'up', job['tree'], remote)
+    if not code: code, l2 = deploy(room, 'check', job['tree'], remote); log += '\n\n' + l2
     point(room, 'published' if not code else 'publish_failed', job['id'])
     with board(rev=False) as b:
         j = same(b, room, job['id'], 'publishing')
@@ -1455,7 +1482,7 @@ def job_undo(d):
     room = d.get('project'); folder(room); b = load_board(); j = get_job(b, d, 'publish_failed')
     if script_sha(j) != j.get('script_sha'): raise Err(409, 'code_changed')   # only the script that was reviewed
     if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
-    try: code, log = deploy(room, 'undo')
+    try: code, log = deploy(room, 'undo', j['tree'], plan_of(j)['publish']['kind'] == 'remote')
     finally: RUN.release()
     with board(rev=False) as b: get_job(b, d, 'publish_failed')['result'] = log[-12000:]
     return 200, {'ok': not code}

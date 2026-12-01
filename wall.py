@@ -33,7 +33,7 @@ def node():
     return None if base == '/usr' or base.startswith('/usr/') else base
 
 
-def command(data, room, project, cmd, guard=GUARD, extra=()):
+def command(data, room, project, cmd, guard=GUARD, extra=(), src=None):
     """The command wrapped by the wall. `project` was already checked by the caller: a real folder, not a link."""
     mine = {}
     for k in ('home', 'tmp', 'net'):
@@ -44,8 +44,8 @@ def command(data, room, project, cmd, guard=GUARD, extra=()):
     n = node()
     if n: a += ['--ro-bind', n + '/bin', '/opt/node/bin', '--ro-bind', n + '/lib', '/opt/node/lib']
     a += ['--bind', mine['tmp'], '/tmp', '--bind', mine['home'], '/home/room', '--ro-bind', mine['net'], '/run/net', '--ro-bind', os.path.join(ROOT, 'relay.py'), '/office/relay.py',
-          '--bind', project, project]
-    for x in guard:   # what they hold runs later, outside the wall: hooks, settings
+          *(['--ro-bind', src] if src else ['--bind', project]), project]   # `src`: the approved copy, read only, in the project's place
+    for x in () if src else guard:   # what they hold runs later, outside the wall: hooks, settings
         p = os.path.join(project, x); empty = os.path.join(data, 'empty')
         try: m = os.lstat(p).st_mode
         except FileNotFoundError: os.makedirs(empty, mode=0o700, exist_ok=True); a += ['--ro-bind', empty, p]; continue   # nor create one (bwrap leaves an empty folder there)

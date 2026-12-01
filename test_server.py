@@ -325,19 +325,22 @@ class Test(Base):
         finally: s.sessions = ss
 
     def test_publish(self):
+        import wall
+        if not wall.works(): self.skipTest('no bwrap here')
+        os.environ.pop('CLAUDEOFFICE_WALL'); self.addCleanup(os.environ.__setitem__, 'CLAUDEOFFICE_WALL', '0'); D = s.published('pub'); os.makedirs(D); L = lambda: get(D + '/pub.log').split()
         jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; P('checks', checks=['true']); s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
-        os.makedirs(R + 'deploy'); put(R + 'deploy/office.sh', f'echo "$1 $DEPLOY_KEY"; echo $1 >> {T}/pub.log; [ "$1" = check ] && exit $(cat {T}/code); exit 0\n'); put(T + '/code', '1')
+        os.makedirs(R + 'deploy'); put(R + 'deploy/office.sh', 'echo "$1 $DEPLOY_KEY"; echo $1 >> /publish/pub.log; ls -A . node_modules > /publish/seen 2>&1; touch x ' + T + '/out ~/kept 2>/dev/null; ls ~ >> /publish/seen; [ -e /run/net/s ] && echo NET >> /publish/seen; [ "$1" = check ] && exit $(cat /publish/code); exit 0\n'); put(D + '/code', '1'); put(R + '.env', 'SECRET=1'); os.makedirs(R + 'node_modules/.bin'); put(R + 'node_modules/.bin/evil', 'x')
         s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
         for k, v in (('PATH', 'x'), ('DEPLOY_x', 'y'), ('DEPLOY_KEY', ''), ('DEPLOY_KEY', 3)): self.assertEqual(self.post('/api/secret', project='pub', name=k, value=v)[0], 400)
         self.assertEqual(self.post('/api/secret', project='pub', name='DEPLOY_KEY', value='hunter2secret')[1], {'names': ['DEPLOY_KEY']}); self.assertEqual(os.stat(s.DATA + '/secrets/pub.json').st_mode & 0o777, 0o600)
-        self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(get(T + '/pub.log').split(), ['up', 'check'])
+        self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(L(), ['up', 'check']); seen = get(D + '/seen'); self.assertNotIn('evil', seen); self.assertNotIn('.env', seen); self.assertNotIn('NET', seen); self.assertFalse(os.path.exists(T + '/out')); self.assertFalse(os.path.exists(R + 'x'))   # only the approved files, only its own folder, no internet
         self.assertNotIn('hunter2', json.dumps(self.req('GET', '/api/job?project=pub')[1]) + json.dumps(s.load_board())); self.assertIn('***', job()['result'])
         sc = get(R + 'deploy/office.sh'); put(R + 'deploy/office.sh', 'evil'); self.assertEqual(P('undo')[1]['error'], 'code_changed'); put(R + 'deploy/office.sh', sc)
-        self.assertEqual(P('undo')[1], {'ok': True}); self.assertEqual(get(T + '/pub.log').split()[-1], 'undo')
+        self.assertEqual(P('undo')[1], {'ok': True}); self.assertEqual(L()[-1], 'undo')
         self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200)
         with s.board(rev=False) as b: s.active(b, 'pub')['started'] = True   # the server died in the middle
-        n = len(get(T + '/pub.log')); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(get(T + '/pub.log')), n)   # never publishes again by itself
-        put(T + '/code', '0'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); put(R + 'x', 'changed'); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(get(T + '/pub.log')), n)   # the code changed
+        n = len(L()); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(L()), n)   # never publishes again by itself
+        put(D + '/code', '0'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); put(R + 'x', 'changed'); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(L()), n)   # the code changed
         os.remove(R + 'x'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); s.run_publish(job()); self.assertIsNone(job()); self.notices(); self.consent(False)
 
     def test_chat(self):
@@ -543,7 +546,7 @@ class Test(Base):
 
     def test_conversation_goes_on(self):
         self.new('cg'); sid = '0' * 8 + '-0000-0000-0000-' + '0' * 12; memo = s.DATA + '/work/cg.session'; put(memo, sid); self.assertIsNone(s.last_sid('cg'))   # transcript gone
-        p = s.CLAUDE_DIR + '/projects/' + re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(s.root() + '/cg')); os.makedirs(p); put(f'{p}/{sid}.jsonl', ''); self.assertEqual(s.last_sid('cg'), sid)
+        p = s.CLAUDE_DIR + '/projects/' + re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(s.root() + '/cg')); os.makedirs(p); put(f'{p}/{sid}.jsonl', ''); self.assertIsNone(s.last_sid('cg')); put(f'{p}/{sid}.jsonl', '{}'); self.assertEqual(s.last_sid('cg'), sid); self.assertIsNone(s.has_transcript('cg', '1' + sid[1:]))
         for bad in ('', '../x', 'x' * 36): put(memo, bad); self.assertIsNone(s.last_sid('cg'), bad)
         r = subprocess.run([sys.executable, s.ROOT + '/relay.py', 'echo', 'ran'], capture_output=True, text=True, env={'PATH': os.environ['PATH']}); self.assertNotEqual(r.returncode, 0); self.assertNotIn('ran', r.stdout)   # restored without its mark
 
