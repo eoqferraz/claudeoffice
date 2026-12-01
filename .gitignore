@@ -1,0 +1,7 @@
+kanban.json
+*.log
+*.pid
+*.tmp
+__pycache__/
+wiki/
+*.bak*

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tmux web</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🤖</text></svg>">
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  nav { display: flex; gap: 6px; padding: 6px; align-items: center; }
+  nav button { background: #333; color: #ddd; border: 0; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+  nav button.on { background: #2a6; color: #fff; }
+  #grid { flex: 1; display: grid; gap: 4px; padding: 0 4px 4px; min-height: 0; }
+  .cell { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .cell input { background: #222; color: #ddd; border: 0; padding: 4px 6px; }
+  .cell iframe { flex: 1; border: 0; background: #000; min-height: 0; }
+  /* kanban */
+  #kb { flex: 1; display: none; gap: 8px; padding: 0 8px 8px; min-height: 0; overflow-x: auto; }
+  body.kanban #grid { display: none; }  body.kanban #kb { display: flex; }
+  .col { flex: 1 0 240px; display: flex; flex-direction: column; background: #1a1a1a; border-radius: 6px; min-width: 240px; max-width: 420px; }
+  .col h3 { margin: 0; padding: 8px 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #aaa; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #2a2a2a; }
+  .col h3 .n { background: #333; border-radius: 10px; padding: 0 7px; font-size: 11px; }
+  .col h3 button { margin-left: auto; background: #2a6; color: #fff; border: 0; border-radius: 4px; cursor: pointer; padding: 2px 8px; }
+  .cards { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+  .cards.over { outline: 2px dashed #2a6; outline-offset: -4px; }
+  .card { background: #262626; border-left: 4px solid #555; border-radius: 4px; padding: 7px 8px; cursor: grab; font-size: 13px; line-height: 1.35; }
+  .card:active { cursor: grabbing; }
+  .card .t { white-space: pre-wrap; }
+  .card .m { display: flex; gap: 6px; align-items: center; margin-top: 5px; font-size: 11px; color: #999; }
+  .card .tag { background: #333; border-radius: 3px; padding: 0 5px; color: #ccc; }
+  .card .tag.wait { background: #5a3e12; color: #f1c27a; }
+  /* filtro por projeto (só com o kanban aberto) */
+  #kFilt { display: none; position: relative; margin-left: 8px; font-size: 13px; }
+  body.kanban #kFilt { display: block; }
+  #kFilt summary { list-style: none; cursor: pointer; background: #333; color: #ddd; padding: 6px 12px; border-radius: 4px; user-select: none; }
+  #kFilt summary::-webkit-details-marker { display: none; }
+  #kFilt[open] summary { background: #2a6; color: #fff; }
+  #kFilt .menu { position: absolute; right: 0; top: 110%; z-index: 20; background: #1e1e1e; border: 1px solid #333; border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 2px; min-width: 170px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  #kFilt label { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+  #kFilt label:hover { background: #2a2a2a; }
+  #kFilt label .n { margin-left: auto; color: #888; font-size: 11px; }
+  #kFilt .acts { display: flex; gap: 6px; padding: 4px 6px 2px; border-top: 1px solid #333; margin-top: 4px; }
+  #kFilt .acts button { flex: 1; background: #333; color: #ddd; border: 0; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: 12px; }
+  .card .m button { margin-left: auto; background: none; border: 0; color: #777; cursor: pointer; font-size: 12px; }
+  .card .m button:hover { color: #f77; }
+  .card .d { color: #8c8; font-size: 11px; margin-top: 3px; }
+  .card.opt { border-style: double; border-left-width: 6px; }
+  #kdlg { background: #222; color: #ddd; border: 1px solid #444; border-radius: 6px; width: min(560px, 92vw); }
+  #kdlg form { display: flex; flex-direction: column; gap: 8px; }
+  #kdlg input, #kdlg textarea, #kdlg select { background: #1a1a1a; color: #ddd; border: 1px solid #333; padding: 6px; border-radius: 4px; font: inherit; }
+  #kdlg .opts { display: flex; flex-direction: column; gap: 6px; }
+  #kdlg .opts button { text-align: left; background: #2a6; color: #fff; border: 0; border-radius: 4px; padding: 10px 12px; cursor: pointer; font-size: 14px; }
+  #kdlg .opts button:hover { background: #3b7; }
+  #kdlg .row { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  #kdlg .row button { background: #333; color: #ddd; border: 0; border-radius: 4px; padding: 6px 12px; cursor: pointer; }
+  #kdlg .row button.pri { background: #2a6; color: #fff; }  #kdlg .row button.del { color: #f77; }
+  #kdlg small { color: #888; }
+  #kHist { display: flex; flex-direction: column; gap: 4px; }
+  #kHist .msg { max-width: 88%; padding: 6px 9px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; line-height: 1.35; }
+  #kHist .msg.dono { align-self: flex-end; margin-left: auto; background: #1f5fa0; color: #fff; border-bottom-right-radius: 3px; }
+  #kHist .msg.pl { align-self: flex-start; margin-right: auto; background: #3a3a3a; color: #ddd; border-bottom-left-radius: 3px; }
+  #kHist .msg small { display: block; color: #bcd; font-size: 10px; margin-top: 3px; text-align: right; opacity: .8; }
+  #kHist .msg.pl small { color: #999; }
+</style>
+<div style="display:flex;align-items:center"><a href="/" style="color:#ddd;padding:0 10px">Escritório</a><nav id="nav"></nav><button id="btnKb" title="quadro de pendências" style="margin-left:auto;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer">Kanban</button><details id="kFilt"><summary>Projetos</summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" title="terminal avulso (sessão tmux)" style="margin-left:6px;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer">+ Terminal</button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:#2a6;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer">+ Novo</button></div>
+<div id="grid"></div>
+<div id="kb"></div>
+<datalist id="sess"></datalist>
+<datalist id="dirs"></datalist>
+<dialog id="kdlg">
+  <form id="kfrm" method="dialog">
+    <b id="kTitle">Cartão</b>
+    <div id="kOpts" class="opts"></div>
+    <div id="kDec" style="color:#8c8"></div>
+    <textarea id="kText" rows="3" placeholder="texto do cartão" required oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
+    <select id="kProj"></select>
+    <input id="kWait" placeholder="aguardando quem? (ex.: Ana; vazio = ninguém)">
+    <textarea id="kDesc" rows="4" placeholder="detalhes (opcional)"></textarea>
+    <textarea id="kOptsTxt" rows="3" placeholder="opções de decisão, uma por linha (opcional). Ex.: a) agora&#10;b) depois do teste"></textarea>
+    <small>Clicar numa opção verde avisa o plantão e move o cartão para Em andamento.</small>
+    <div id="kHist"></div>
+    <div style="display:flex;gap:6px"><input id="kInst" placeholder="instrução para o plantão (ex.: encaminha a dúvida para a Ana; vai para o backlog)" style="flex:1"><button type="button" id="kInstBtn" style="background:#28c;color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer">Enviar</button></div>
+    <div class="row"><button type="button" class="del" id="kDel">Apagar</button><button type="button" id="kClose">Fechar</button><button class="pri">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="dlg" style="background:#222;color:#ddd;border:1px solid #444;border-radius:6px;min-width:min(420px,90vw)">
+  <form id="frm" method="dialog" style="display:flex;flex-direction:column;gap:8px">
+    <b>Nova sessão tmux</b>
+    <input id="fName" placeholder="nome (ex: meuprojeto)" required pattern="[A-Za-z0-9_.\-]{1,40}">
+    <input id="fDir" list="dirs" placeholder="pasta (ex: ~/DEVELOPMENT/app)">
+    <textarea id="fCmd" rows="4" placeholder="comandos (um por linha, opcional)"></textarea>
+    <span id="err" style="color:#f77"></span>
+    <div style="display:flex;gap:6px;justify-content:flex-end">
+      <button type="button" id="dClose">Cancelar</button><button>Criar</button>
+    </div>
+  </form>
+</dialog>
+<script type="module">
+// layout -> [colunas, linhas]; o número de células é cols*rows
+const LAYOUTS = { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
+const CFG = await fetch('/api/config').then(r => r.json());
+const TTYD = CFG.ttyd && `${location.protocol}//${location.hostname}:${CFG.porta}${CFG.ttyd}`;   // caminho secreto: só quem tem o token conhece
+const load = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage[k] = JSON.stringify(v); } catch {} };
+
+let layout = load('layout', 2);
+let sessions = load('sessions', []);   // nome da sessão tmux por célula
+
+function render() {
+  const [c, r] = LAYOUTS[layout];
+  nav.replaceChildren(...Object.keys(LAYOUTS).map(n => {
+    const b = document.createElement('button');
+    b.textContent = n; b.className = n == layout ? 'on' : '';
+    b.onclick = () => { layout = +n; save('layout', layout); render(); };
+    return b;
+  }));
+  grid.style.gridTemplate = `repeat(${r}, 1fr) / repeat(${c}, 1fr)`;
+  grid.replaceChildren(...Array.from({ length: c * r }, (_, i) => {
+    const cell = document.createElement('div'); cell.className = 'cell';
+    const inp = document.createElement('input');
+    inp.setAttribute('list', 'sess'); inp.placeholder = 'sessão tmux (Enter)';
+    inp.value = sessions[i] || '';
+    const fr = document.createElement('iframe');
+    const open = () => { fr.src = TTYD && inp.value ? `${TTYD}?arg=${encodeURIComponent(inp.value)}` : 'about:blank'; };
+    inp.onchange = () => { sessions[i] = inp.value; save('sessions', sessions); open(); };
+    open();
+    const bar = document.createElement('div'); bar.style.display = 'flex';
+    const mk = (txt, title, fn) => {
+      const b = document.createElement('button'); b.textContent = txt; b.title = title;
+      b.style.cssText = 'background:#333;color:#ddd;border:0;cursor:pointer;padding:0 8px';
+      b.onclick = fn; return b;
+    };
+    inp.style.flex = 1;
+    // ✕ só tira da tela (a sessão continua rodando); 🗑 encerra a sessão tmux de verdade
+    const clear = mk('✕', 'tirar da tela (a sessão continua)', () => { sessions[i] = ''; save('sessions', sessions); render(); });
+    const kill = mk('🗑', 'encerrar a sessão tmux', async () => {
+      const name = inp.value; if (!name) return;
+      if (!confirm(`Encerrar a sessão "${name}"? Tudo que roda nela será morto.`)) return;
+      const res = await fetch('/api/kill', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+      if (!res.ok) { alert((await res.json()).error); return; }
+      sessions = sessions.map(s => s === name ? '' : s); save('sessions', sessions); refresh(); render();
+    });
+    bar.append(inp, clear, kill);
+    cell.append(bar, fr);
+    return cell;
+  }));
+}
+const fill = (el, l) => el.replaceChildren(...l.map(s => new Option(s)));
+const refresh = () => fetch('/api/sessions').then(r => r.json()).then(l => fill(sess, l)).catch(() => {});
+fetch('/api/dirs').then(r => r.json()).then(l => fill(dirs, l)).catch(() => {});
+
+const freeCell = () => Array.from({ length: LAYOUTS[layout][0] * LAYOUTS[layout][1] }, (_, i) => i).find(i => !sessions[i]);
+// shell novo = sessão tmux avulsa pela porta 7681 (a 7683 não estava liberada no firewall/ACL); sobrevive a reload
+btnShell.onclick = async () => {
+  const name = 'term-' + Date.now().toString(36);
+  const res = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  if (!res.ok) { alert((await res.json()).error); return; }
+  sessions[freeCell() ?? 0] = name; save('sessions', sessions); refresh(); render();
+};
+btnNew.onclick = () => { err.textContent = ''; dlg.showModal(); };
+frm.onsubmit = async e => {
+  e.preventDefault();
+  const res = await fetch('/api/new', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: fName.value, dir: fDir.value, cmd: fCmd.value }),
+  });
+  const j = await res.json();
+  if (!res.ok) { err.textContent = j.error; return; }
+  dlg.close();
+  sessions[freeCell() ?? 0] = j.name; save('sessions', sessions);   // abre na 1ª célula vazia (ou na 1ª)
+  frm.reset(); refresh(); render();
+};
+refresh();
+render();
+
+// ---------- Kanban: quadro de pendências, guardado no servidor (kanban.json), um quadro para todos os aparelhos ----------
+let board = { cols: [], cards: [] };
+let kbOn = load('kanban', false);
+const PROJ = ['geral', ...CFG.projetos];
+const setKb = on => { kbOn = on; save('kanban', on); document.body.classList.toggle('kanban', on); btnKb.className = on ? 'on' : ''; btnKb.style.background = on ? '#2a6' : '#333'; if (on) loadBoard(); };
+btnKb.onclick = () => setKb(!kbOn);
+let saveT;
+const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { const j = await r.json(); if (r.ok) board.rev = j.rev; else { alert(j.error); loadBoard(); } }).catch(() => alert('Não consegui salvar o quadro.')), 300); };
+const loadBoard = () => fetch('/api/kanban').then(r => r.json()).then(b => { if (b.cols && b.cols.length) { board = b; renderKb(); } }).catch(() => {});
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// filtro por projeto : guarda os projetos ESCONDIDOS, assim projeto novo aparece por padrão
+let kbHide = new Set(load('kbHide', []));
+const cor = p => `hsl(${[...p].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 60%)`;   // cor estável por projeto
+const projOf = c => c.proj || 'geral';
+const projs = () => [...new Set(board.cards.map(projOf))].sort();
+function renderFilt() {
+  const all = projs(), vis = all.filter(p => !kbHide.has(p)).length;
+  kFilt.querySelector('summary').textContent = vis === all.length ? 'Projetos' : `Projetos ${vis}/${all.length}`;
+  kFiltMenu.replaceChildren(...all.map(p => {
+    const l = document.createElement('label'); const n = board.cards.filter(c => projOf(c) === p && c.col !== 'feito').length;
+    l.innerHTML = `<input type="checkbox" ${kbHide.has(p) ? '' : 'checked'}> ${esc(p)} <span class="n">${n}</span>`;
+    l.querySelector('input').onchange = e => { e.target.checked ? kbHide.delete(p) : kbHide.add(p); save('kbHide', [...kbHide]); renderKb(); };
+    return l;
+  }), Object.assign(document.createElement('div'), { className: 'acts', innerHTML: '<button type="button">todos</button><button type="button">nenhum</button>' }));
+  const [bAll, bNone] = kFiltMenu.querySelectorAll('.acts button');
+  bAll.onclick = () => { kbHide = new Set(); save('kbHide', []); renderKb(); };
+  bNone.onclick = () => { kbHide = new Set(all); save('kbHide', all); renderKb(); };
+}
+document.addEventListener('click', e => { if (kFilt.open && !kFilt.contains(e.target)) kFilt.open = false; });
+function renderKb() {
+  renderFilt();
+  kb.replaceChildren(...board.cols.map(col => {
+    const el = document.createElement('div'); el.className = 'col';
+    const cards = board.cards.filter(c => c.col === col.id && !kbHide.has(projOf(c))).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
+    el.innerHTML = `<h3>${esc(col.name)} <span class="n">${cards.length}</span><button title="novo cartão">+</button></h3><div class="cards"></div>`;
+    el.querySelector('button').onclick = () => openCard(null, col.id);
+    const list = el.querySelector('.cards');
+    list.ondragover = e => { e.preventDefault(); list.classList.add('over'); };
+    list.ondragleave = () => list.classList.remove('over');
+    list.ondrop = e => {
+      e.preventDefault(); list.classList.remove('over');
+      const c = board.cards.find(x => x.id === e.dataTransfer.getData('text/plain')); if (!c) return;
+      // solta antes do cartão sob o cursor, ou no fim da coluna
+      const after = [...list.querySelectorAll('.card')].find(k => e.clientY < k.getBoundingClientRect().top + k.offsetHeight / 2);
+      const inCol = board.cards.filter(x => x.col === col.id && x !== c).sort((a, b) => a.ord - b.ord);
+      const idx = after ? inCol.findIndex(x => x.id === after.dataset.id) : inCol.length;
+      inCol.splice(idx < 0 ? inCol.length : idx, 0, c); c.col = col.id; inCol.forEach((x, i) => x.ord = i);
+      if (col.done) c.done = new Date().toISOString().slice(0, 10); else delete c.done;
+      saveBoard(); renderKb();
+    };
+    cards.forEach(c => {
+      const k = document.createElement('div'); k.className = 'card'; k.style.borderColor = cor(projOf(c)); k.draggable = true; k.dataset.id = c.id;
+      if (c.opts && c.opts.length && !c.decision) k.classList.add('opt');
+      k.innerHTML = `<div class="t"><b style="color:#9ad">${esc(c.code || '')}</b> ${esc(c.text)}</div>${c.instructions && c.instructions.length ? `<div class="d" style="color:#da8">✎ ${esc(c.instructions[c.instructions.length - 1].text).slice(0, 80)}</div>` : ''}${c.decision ? `<div class="d">✔ ${esc(c.decision.opt)} (${esc(c.decision.at)})</div>` : c.opts && c.opts.length ? `<div class="d">decidir: ${c.opts.length} opções</div>` : ''}<div class="m"><span class="tag">${esc(c.proj || 'geral')}</span>${c.waiting ? `<span class="tag wait">⏳ ${esc(c.waiting)}</span>` : ''}<span>${c.done ? 'feito ' + esc(c.done) : esc(c.at || '')}</span><button title="apagar">✕</button></div>`;
+      k.ondragstart = e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; };
+      k.onclick = e => { if (e.target.tagName !== 'BUTTON') openCard(c); };
+      k.querySelector('button').onclick = () => { if (confirm('Apagar este cartão?')) { board.cards = board.cards.filter(x => x !== c); saveBoard(); renderKb(); } };
+      list.append(k);
+    });
+    return el;
+  }));
+}
+// modal do cartão: detalhes, opções de decisão (botões verdes), edição e exclusão
+let kCur = null, kCol = 'dono';
+kProj.replaceChildren(...PROJ.map(p => new Option(p)));
+const fillProj = () => kProj.replaceChildren(...[...new Set([...PROJ, ...projs()])].map(p => new Option(p)));
+function openCard(c, colId) {
+  kCur = c; kCol = colId || (c && c.col) || 'dono';
+  kTitle.textContent = c ? `${c.code || ''} · ${c.proj || 'geral'} · ${c.at || ''}` : 'Novo cartão';
+  // histórico como conversa: dono à direita (verde), plantão à esquerda (cinza); "(plantão)" é nota sem fala do dono
+  kHist.replaceChildren(...((c && c.instructions) || []).flatMap(i => {
+    const b = (cls, txt, at) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = txt; const t = document.createElement('small'); t.textContent = (cls === 'dono' ? 'Dono' : 'plantão') + (at ? ' · ' + at : ''); d.append(t); return d; };
+    const out = [];
+    if (i.text && i.text !== '(plantão)') out.push(b('dono', i.text, i.at));
+    if (i.reply) { const m = i.reply.match(/^(\d{2}\/\d{2} \d{2}:\d{2}) UTC: ([\s\S]*)$/); out.push(b('pl', m ? m[2] : i.reply, m ? m[1] : i.at)); }
+    return out;
+  }));
+  kInst.value = ''; kInst.disabled = kInstBtn.disabled = !c;
+  fillProj(); kText.value = c ? c.text : ''; kProj.value = c ? (c.proj || 'geral') : 'geral';
+  kDesc.value = c ? (c.desc || '') : ''; kWait.value = c ? (c.waiting || '') : ''; kOptsTxt.value = c ? (c.opts || []).join('\n') : '';
+  kDec.textContent = c && c.decision ? `Decidido em ${esc(c.decision.at)}: ${c.decision.opt}` : '';
+  kOpts.replaceChildren(...((c && !c.decision && c.opts) || []).map(o => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = o;
+    b.onclick = async () => {
+      b.disabled = true;
+      const r = await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, opt: o }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { alert(j.error || 'não deu'); b.disabled = false; return; }
+      kdlg.close(); await loadBoard();
+    };
+    return b;
+  }));
+  kDel.style.display = c ? '' : 'none';
+  kdlg.showModal();
+  kText.style.height = 'auto'; kText.style.height = kText.scrollHeight + 'px'; // cresce p/ caber o texto do cartão
+}
+kfrm.onsubmit = e => {
+  e.preventDefault();
+  const opts = kOptsTxt.value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (kCur) Object.assign(kCur, { text: kText.value.trim(), proj: kProj.value, waiting: kWait.value.trim(), desc: kDesc.value.trim(), opts });
+  else board.cards.push({ id: Date.now().toString(36), col: kCol, text: kText.value.trim(), proj: kProj.value, waiting: kWait.value.trim(), desc: kDesc.value.trim(), opts, ord: board.cards.filter(x => x.col === kCol).length, at: new Date().toISOString().slice(0, 10) });
+  saveBoard(); renderKb(); kdlg.close();
+};
+// Enter no campo de instrução envia a instrução (antes submetia o form e fechava o cartão sem gravar)
+kInst.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); kInstBtn.click(); } };
+kInstBtn.onclick = async () => {
+  const text = kInst.value.trim(); if (!kCur || !text) return;
+  kInstBtn.disabled = true;
+  const r = await fetch('/api/instruct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: kCur.id, text }) });
+  const j = await r.json().catch(() => ({}));
+  kInstBtn.disabled = false;
+  if (!r.ok) { alert(j.error || 'não deu'); return; }
+  kdlg.close(); await loadBoard();
+};
+kDel.onclick = () => { if (kCur && confirm('Apagar este cartão?')) { board.cards = board.cards.filter(x => x !== kCur); saveBoard(); renderKb(); kdlg.close(); } };
+kClose.onclick = () => kdlg.close(); dClose.onclick = () => dlg.close();
+const alvo = new URLSearchParams(location.search).get('sessao');   // vindo do escritório: abre só essa sessão
+if (alvo) { layout = 1; sessions = [alvo]; render(); }
+setKb(!alvo && (location.hash === '#kanban' || kbOn));
+setInterval(() => { if (kbOn && !document.hidden) loadBoard(); }, 30000);   // pega o que outro aparelho (ou o plantão) mudou
+</script>
