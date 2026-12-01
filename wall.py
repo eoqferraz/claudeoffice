@@ -88,7 +88,7 @@ def enter(data, room, project, *args):
     """The room's pane. The key goes only in the environment: never in a file, an argument or a log."""
     k = key(data)
     if not k or not works(): sys.exit('The wall or the key is missing.')
-    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM') if n in os.environ} | {'CLAUDE_CODE_OAUTH_TOKEN': k, 'CLAUDE_CONFIG_DIR': '/claude', 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
+    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM', 'CLAUDEOFFICE_MARK') if n in os.environ} | {'CLAUDE_CODE_OAUTH_TOKEN': k, 'CLAUDE_CONFIG_DIR': '/claude', 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
     os.execvpe('bwrap', session(data, room, project, args), e)
 
 

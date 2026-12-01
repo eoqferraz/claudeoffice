@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stops (if running) and starts ttyd and server.py, detached from the terminal.
-# Usage: ./start.sh   |   ./start.sh open (starts if needed and opens the browser)   |   ./start.sh stop
+# Usage: ./start.sh   |   ./start.sh open (starts if needed and opens the browser)   |   ./start.sh stop   |   ./start.sh panic (stops every room now)
 # Listens on 127.0.0.1 only. CLAUDEOFFICE_TAILSCALE=1 publishes over https on your tailnet only (tailscale serve).
 cd "$(dirname "$0")" || exit 1
 umask 077
@@ -12,6 +12,7 @@ D=$CLAUDEOFFICE_DATA; WEB="${CLAUDEOFFICE_PORT:-8080}"; S="$D/ttyd.sock"
 mkdir -p "$D"; chmod 700 "$D"
 browse() { u=$(grep -o 'http://.*' "$D/server.log"); command -v xdg-open >/dev/null && xdg-open "$u" >/dev/null 2>&1 & }
 p=$(cat "$D/server.pid" 2>/dev/null); [ "$1" = open ] && [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && { browse; exit 0; }
+[ "$1" = panic ] && exec python3 server.py --panic   # stops the rooms even with the page down
 # only kills if the pid is still ours (pids get reused)
 p=$(cat "$D/ttyd.pid" 2>/dev/null);   [ -n "$p" ] && ps -o args= -p "$p" | grep -qF "ttyd -i $S"  && kill "$p"
 p=$(cat "$D/server.pid" 2>/dev/null); [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && kill "$p"

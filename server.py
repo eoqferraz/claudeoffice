@@ -64,7 +64,8 @@ def tr(key, *args, lang=None):
 
 def tmux(*args):
     if DEMO: return subprocess.CompletedProcess(args, 1, '', 'demo')
-    return subprocess.run(['tmux', *args], capture_output=True, text=True)
+    try: return subprocess.run(['tmux', *args], capture_output=True, text=True, timeout=10)
+    except subprocess.TimeoutExpired: return subprocess.CompletedProcess(args, 1, '', 'timeout')
 
 
 def write_atomic(p, text):
@@ -396,6 +397,7 @@ def office_session(room):
 def free_pane(target):
     """Pane safe to type into: Claude idle, the pane's pid is Claude's own, and nobody typing there. When in doubt, None.
     While the trust dialog is open the session file does not exist (checked on 2.1.333), so it ends up None."""
+    if stopped(target): return None
     for s in sessions_of(target):
         if not s['tmux'] or s['status'] != 'idle': continue
         r = tmux('display', '-p', '-t', s['pane'], '#{session_name} #{pane_pid} #{pane_in_mode}')
@@ -653,7 +655,8 @@ def wall_cmd(room, p, args):
     return [sys.executable, os.path.join(ROOT, 'wall.py'), DATA, room, p, *args, '--settings', '/office/room/room.json', '--append-system-prompt-file', '/office/room/rules.md', '--plugin-dir', '/office/room/plugin']
 
 
-def open_room(proj):
+def open_room(proj, sid=None):
+    if stopped(proj): raise Err(409, 'stopped')
     d = os.path.join(DATA, 'wiki') if FRONTDESK and proj == FRONTDESK else folder(proj)
     if DEMO: raise Err(409, 'demo_only')
     exe = shutil.which('claude')
@@ -667,7 +670,10 @@ def open_room(proj):
     # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
     if proj != FRONTDESK and walled(): cmd = wall_cmd(proj, d, base_)
     elif proj != FRONTDESK: f = room_files(proj); cmd += ['--append-system-prompt-file', os.path.join(f, 'rules.md'), '--plugin-dir', os.path.join(f, 'plugin')]
-    r = tmux('new-session', '-d', '-s', proj, '-c', d, 'exec ' + shlex.join(cmd))
+    if sid: cmd += ['--resume', sid]
+    with LAUNCH:
+        if stopped(proj): raise Err(409, 'stopped')
+        r = tmux('new-session', '-d', '-s', proj, '-c', d, 'exec ' + shlex.join((['env', 'CLAUDEOFFICE_MARK=' + mark(proj)] if proj != FRONTDESK else []) + cmd))
     if r.returncode: raise Err(409, 'tmux', r.stderr.strip())
     return 201, {'name': proj}
 
@@ -675,6 +681,7 @@ def open_room(proj):
 def reopen(d):
     room = d.get('project'); folder(room)
     if DEMO: raise Err(409, 'demo_only')
+    if stopped(room): raise Err(409, 'stopped')
     if any(s['tmux'] == room and s['status'] in ('busy', 'waiting') for s in sessions_of(room)): raise Err(409, 'room_working')
     tmux('kill-session', '-t', '=' + room)
     return open_room(room)
@@ -720,7 +727,7 @@ def office():
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'panic': panic_view(), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -1025,6 +1032,8 @@ def restore(d):
 
 
 # ---------- building: the server runs the checks and ties the reviews to the exact code ----------
+LAUNCH = threading.Lock()   # whatever starts, starts before or after the stop, never during
+RUNNING, NOTING, STOP = {}, {}, {'gen': 0, 'mem': None}   # command per room, note being written per room, the stop itself
 RUN = threading.Lock()   # one heavy thing at a time
 LIVE = set()   # process groups to stop when the server stops
 
@@ -1089,14 +1098,18 @@ def execute(room, cmd, limit=1800, env=None, walled=True, guard=wall.GUARD):
         except OSError as e: return 126, f'{tr("no_wall")} ({e})'
     e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ}
     e = (wall.env() if run[0] == 'bwrap' else e) | (env or {})   # the server's own environment may carry keys
+    e['CLAUDEOFFICE_MARK'] = mark(room)
     with tempfile.TemporaryFile() as f:
-        p = subprocess.Popen(['nice', '-n', '10', *run], cwd=folder(room), env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); LIVE.add(p.pid)
+        with LAUNCH:
+            if stopped(room): raise Err(409, 'stopped')
+            p = subprocess.Popen(['nice', '-n', '10', *run], cwd=folder(room), env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); LIVE.add(p.pid); RUNNING[room] = cmd
         end = time.time() + limit
         while p.poll() is None and time.time() < end and os.fstat(f.fileno()).st_size < 50 << 20: time.sleep(.2)
         over = p.poll() is None
         try: os.killpg(p.pid, 9)   # also what it left behind
         except ProcessLookupError: pass
-        LIVE.discard(p.pid); p.wait(); n = f.seek(0, 2); f.seek(max(0, n - (64 << 10))); out = f.read().decode('utf-8', 'replace')
+        cut = p.pid not in LIVE; LIVE.discard(p.pid); RUNNING.pop(room, None); p.wait(); n = f.seek(0, 2); f.seek(max(0, n - (64 << 10))); out = f.read().decode('utf-8', 'replace')
+    if cut or stopped(room): raise Err(409, 'stopped')   # not a failure of the code: it runs again when the Director resumes
     return (124 if over else p.returncode), out
 
 
@@ -1201,7 +1214,9 @@ def secret(d):
 
 def job_accept(d):
     """The director accepts exactly the code that was tested and reviewed."""
-    room = d.get('project'); folder(room); t = 'demo' if DEMO else tree_of(room)
+    room = d.get('project'); folder(room)
+    if stopped(room): raise Err(409, 'stopped')   # or it would publish by surprise on resume
+    t = 'demo' if DEMO else tree_of(room)
     with board(rev=False) as b:
         j = get_job(b, d, 'ready', 'publish_failed'); p = plan_of(j)
         if j.get('approved', {}).get('sha') != j['sha'] or d.get('tree') != j['tree']: raise Err(409, 'plan_changed')
@@ -1266,7 +1281,7 @@ def worker():
         time.sleep(3)
         try:
             for job in [j for j in load_board().get('jobs', []) if j['state'] in ('testing', 'qa_run', 'publishing')]:
-                if not crowded(): work(job)
+                if not crowded() and not stopped(job['room']): work(job)
         except Exception as e: print('worker:', repr(e), file=sys.stderr, flush=True)
 
 
@@ -1275,6 +1290,7 @@ def work(job):
     try:
         with RUN: {'testing': run_checks, 'qa_run': run_qa, 'publishing': run_publish}[job['state']](job)
     except Exception as e:
+        if isinstance(e, Err) and e.args[1] == 'stopped': return
         print('work:', repr(e), file=sys.stderr, flush=True); why = 'The office could not finish: ' + (tr(e.args[1], *e.args[2:], lang='en') if isinstance(e, Err) else repr(e))[:500]
         with board(rev=False) as b:
             j = same(b, job['room'], job['id'], job['state'])
@@ -1283,7 +1299,7 @@ def work(job):
 
 
 # ---------- chat (reads the transcript Claude Code writes; internal format: if it changes, the chat is empty) ----------
-EVENTS = (('MEETING ', 'ev_meeting'), ('DIRECTOR ROUND', 'ev_round'), ('DIRECTOR DECISION', 'ev_decision'), ('DIRECTOR INSTRUCTION', 'ev_decision'), ('WORK ', 'ev_work'))
+EVENTS = (('MEETING ', 'ev_meeting'), ('DIRECTOR ROUND', 'ev_round'), ('DIRECTOR DECISION', 'ev_decision'), ('DIRECTOR INSTRUCTION', 'ev_decision'), ('WORK ', 'ev_work'), ('DIRECTOR RESUME', 'ev_resume'))
 
 
 def chat_items(line):
@@ -1378,6 +1394,7 @@ def hook(raw, wait=3600, room=None, gone=lambda: False):
     def decide_():
         d = json.loads(raw); tool, i, who = d.get('tool_name'), d.get('tool_input'), room or cwd_room()
         if d.get('hook_event_name') != 'PermissionRequest' or not isinstance(i, dict) or not who: return no('Invalid request.')
+        if stopped(who): return no('The Director stopped everything. End your turn.')
         what = target_of(tool, i)
         if len(what) > 4000: return no('Too long for the Director to read. Split it into smaller steps.')
         if not what or forbidden(who, tool, what): return no('The office never allows this. Find another way inside the project or tell the Director.')
@@ -1390,6 +1407,7 @@ def hook(raw, wait=3600, room=None, gone=lambda: False):
         try:
             end = time.time() + wait
             while time.time() < end and not gone():
+                if stopped(who): return no('The Director stopped everything. End your turn.')
                 try: return {'behavior': 'allow'} if read(f + '.answer') == b'allow' else no('The Director said no.')
                 except FileNotFoundError: time.sleep(.5)
             return no('The Director did not answer.')
@@ -1433,6 +1451,175 @@ def room_json(cmd, hook_cmd):
         'hooks': {'PermissionRequest': [{'matcher': '', 'hooks': [{'type': 'command', 'command': hook_cmd, 'timeout': 3700}]}]}}, indent=1)
 
 
+# ---------- panic button: stop first, write down afterwards ----------
+def mark(room): return hashlib.sha256(DATA.encode()).hexdigest()[:16] + ':' + room   # in the environment of everything the office starts for a room
+
+
+def panic_state():
+    """None when nothing is stopped. A file that cannot be read means stopped."""
+    try: p = json.loads(read(os.path.join(DATA, 'panic.json'))); p['rooms'].items(), p['resumed'][:], p['left'][:]; return p
+    except FileNotFoundError: return STOP['mem']
+    except Exception: return STOP['mem'] or {'id': 'unreadable', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}
+
+
+def stopped(room):
+    p = panic_state()
+    return bool(p and room not in p['resumed'])
+
+
+def panic_save(p):
+    try: write_atomic(os.path.join(DATA, 'panic.json'), json.dumps(p, ensure_ascii=False)); STOP['mem'] = None
+    except OSError as e: STOP['mem'] = p; print('panic:', repr(e), file=sys.stderr, flush=True)   # disk full: stopped in memory
+
+
+def alive():
+    """{pid: room} of everything the office started for rooms: never the owner's own sessions, terminals or front desk."""
+    out = {}
+    if DEMO: return out
+    m = b'CLAUDEOFFICE_MARK=' + mark('').encode()
+    for n in os.listdir('/proc'):
+        if not n.isdigit() or int(n) == os.getpid(): continue
+        try:
+            if os.stat('/proc/' + n).st_uid != os.getuid() or read(f'/proc/{n}/stat').rsplit(b')', 1)[1].split()[0] in (b'Z', b'X'): continue
+            e = next((x for x in read(f'/proc/{n}/environ').split(b'\0') if x.startswith(m)), None)
+            if e: out[int(n)] = e[len(m):].decode(); continue
+            c = read(f'/proc/{n}/cmdline').split(b'\0')   # opened before this version
+            if b'--setting-sources' in c:
+                for r in projects():
+                    if os.path.join(DATA, 'home', r).encode() in c and b'/office/room/room.json' in c or os.path.join(DATA, 'rooms', r, 'plugin').encode() in c: out[int(n)] = r
+        except (OSError, IndexError, ValueError): continue
+    return out
+
+
+def kill9(pid):
+    try: os.kill(pid, 9)
+    except OSError: pass
+
+
+def panic(d):
+    """Stops every room and the office's own work now. Nothing here waits for a room, the board or a running job."""
+    def safe(f, other):
+        try: return f()
+        except Exception as e: print('panic:', repr(e), file=sys.stderr, flush=True); return other
+    with LAUNCH:
+        STOP['gen'] += 1; gen = STOP['gen']; p = panic_state()
+        p = {**p, 'resumed': []} if p else {'id': datetime.now().strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(2), 'at': now(), 'rooms': {}, 'resumed': [], 'left': []}
+        panic_save(p)
+    waiting, first, running, sids = safe(asks, []), safe(alive, {}), dict(RUNNING), {}
+    look = threading.Thread(target=lambda: safe(lambda: sids.update({s['tmux']: s['sid'] for s in sessions() if s['tmux'] and s['sid']}), None), daemon=True); look.start(); look.join(1)   # asks tmux: never waits for it
+    for x in list(LIVE):   # first what runs now, then what needs looking
+        LIVE.discard(x)
+        try: os.killpg(x, 9)
+        except OSError: pass
+    for x in first: kill9(x)
+    left, empty, end = {}, 0, time.time() + 5
+    while empty < 2 and time.time() < end:
+        left = safe(alive, {}); empty = 0 if left else empty + 1; first |= left
+        for x in left: kill9(x)
+        time.sleep(.3)
+    p['left'] = [{'pid': x, 'room': r} for x, r in left.items()]
+    for r in set(first.values()) | set(running):
+        sid = sids.get(r) or safe(lambda: read(os.path.join(DATA, 'work', r + '.session')).decode(), '')
+        if sids.get(r): safe(lambda: write_atomic(os.path.join(DATA, 'work', r + '.session'), sid), None)   # the chat keeps showing this conversation
+        p['rooms'].setdefault(r, {'sid': sid if re.fullmatch(r'[0-9a-f-]{36}', sid or '') else None, 'open': r in first.values()})
+    for r in p['rooms']:
+        j = safe(lambda: active(load_board(), r), None)
+        note = {'doing': j and {k: j[k] for k in ('id', 'state', 'kind')}, 'command': str(running.get(r, ''))[:500], 'asking': [a['what'][:300] for a in waiting if a['room'] == r]}
+        if not os.path.exists(note_path(p, r)): safe(lambda: save_note(p, r, note), None)
+    with LAUNCH:
+        if STOP['gen'] == gen: panic_save(p)
+    if not d.get('cli'): threading.Thread(target=notes, args=(p, gen), daemon=True).start()
+    return 200, panic_view()
+
+
+def note_path(p, room): return os.path.join(DATA, 'panics', p['id'], room + '.json')
+
+
+def save_note(p, room, add):
+    f = note_path(p, room); os.makedirs(os.path.dirname(f), mode=0o700, exist_ok=True)
+    try: old = json.loads(read(f))
+    except (OSError, ValueError): old = {}
+    write_atomic(f, json.dumps({**old, **add}, ensure_ascii=False))
+
+
+def notes(p, gen):
+    for step in (office_note, room_note):   # the office's own for every room first
+        for r, x in p['rooms'].items():
+            if STOP['gen'] != gen: return
+            try: save_note(p, r, step(r, x, gen))
+            except Exception as e: print('note:', r, repr(e), file=sys.stderr, flush=True); save_note(p, r, {'saved': False} if step is office_note else {'says': None, 'noted': True})
+
+
+def office_note(room, x, gen):
+    last = [i for i in chat(room, '')['items'] if i.get('text')][-3:]
+    save_note(panic_state() or {'id': 'late'}, room, {'last': [{'who': i['who'], 'text': i['text'][:500]} for i in last]})
+    return {'saved': bool(point(room, 'panic'))}
+
+
+def room_note(room, x, gen):
+    """The room's own words, written after it is dead and with no tools at all."""
+    no = {'says': None, 'noted': True}
+    if not x['sid'] or not walled() or crowded(): return no
+    args = ['-p', '--resume', x['sid'], '--fork-session', '--no-session-persistence', '--tools', '', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '/office/room/room.json',
+            f'The Director pressed the panic button and you were stopped. You have no tools now. In plain words for someone who is not technical, plain text with no markdown, at most 6 short lines, in the language with code "{settings().get("language") or "en"}": where you were, what you were doing, what was left half done.']
+    with tempfile.TemporaryFile() as f:
+        with LAUNCH:
+            if STOP['gen'] != gen or not stopped(room): return no
+            q = subprocess.Popen([sys.executable, os.path.join(ROOT, 'wall.py'), DATA, room, folder(room), *args], env={**os.environ, 'CLAUDEOFFICE_MARK': mark(room)}, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.DEVNULL, start_new_session=True); LIVE.add(q.pid); NOTING[room] = q.pid
+        try: q.wait(120)
+        except subprocess.TimeoutExpired: pass
+        try: os.killpg(q.pid, 9)
+        except OSError: pass
+        LIVE.discard(q.pid); NOTING.pop(room, None); q.wait(); f.seek(0); t = f.read(8192).decode('utf-8', 'replace').strip()
+    return {'says': re.sub(r'[\x00-\x09\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]', ' ', t) if t and q.returncode == 0 else None, 'noted': True}
+
+
+def panic_view():
+    p = panic_state()
+    if not p: return None
+    rooms = []
+    for r, x in sorted(p['rooms'].items(), key=lambda i: not i[1].get('open')):
+        try: n = json.loads(read(note_path(p, r)))
+        except (OSError, ValueError): n = {}
+        rooms.append({'room': r, 'resumed': r in p['resumed'], **{k: n.get(k) for k in ('doing', 'command', 'asking', 'last', 'saved', 'says', 'noted')}})
+    return {'id': p['id'], 'at': p['at'], 'left': p['left'], 'rooms': rooms, 'kept': STOP['mem'] is None}
+
+
+def resume(d):
+    room, text = d.get('project'), clean(str(d.get('text') or ''))[:1000]
+    with LAUNCH:
+        p = panic_state()
+        if not p: raise Err(409, 'not_stopped')
+        if p['rooms'] and room not in p['rooms']: raise Err(404, 'no_project')
+        if room in p['resumed']: return 200, panic_view()
+        if room in NOTING:
+            try: os.killpg(NOTING[room], 9)
+            except OSError: pass
+        if p['rooms']: p['resumed'].append(room)
+        gen = STOP['gen']; panic_save(p)
+    try:
+        if p['rooms'] and p['rooms'][room]['open']: open_room(room, p['rooms'][room]['sid'])
+    except Exception:
+        with LAUNCH:
+            q = panic_state()
+            if q and room in q['resumed']: q['resumed'].remove(room); panic_save(q)
+        raise
+    if p['rooms']:
+        with board(rev=False) as b:
+            if p['rooms'][room]['open']: notice(b, room, f'DIRECTOR RESUME: you were stopped in the middle of your work. Look at what is really done before going on ({office_cmd()} work read {room}).' + (' The Director says: ' + text if text else ''), meeting=True, keep=True)
+            j = active(b, room)
+            if j and j['state'] not in WAITS and not any(n['msg'].startswith(f"WORK {j['id']}:") for n in b.get('notices', [])): move(b, j, j['state'])   # what was typed just before the stop may be lost
+            for m in b.get('meetings', []):
+                if m['state'] == 'open' and m.get('turn') == room: call(b, m, room)
+    with LAUNCH:
+        q = panic_state()
+        if q and STOP['gen'] == gen and set(q['rooms']) <= set(q['resumed']):   # everyone is back: the stop ends and stays on record
+            f = os.path.join(DATA, 'panics', q['id']); os.makedirs(f, mode=0o700, exist_ok=True); STOP['mem'] = None
+            try: os.replace(os.path.join(DATA, 'panic.json'), os.path.join(f, '_stop.json'))
+            except FileNotFoundError: pass
+    return 200, panic_view()
+
+
 # ---------- rooms' command line ----------
 def cwd_room():
     p, r = os.path.realpath(os.getcwd()), root()
@@ -1442,6 +1629,7 @@ def cwd_room():
 
 def verbs(a, here, text):
     """What a room can ask. `here` is the room asking; `text(room, arg)` gives the content of the file it sent."""
+    if here and stopped(here): raise Err(409, 'stopped')
     def mine(room):
         if here != room: raise Err(403, 'wrong_room', room)
         folder(room)
@@ -1546,7 +1734,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -1684,6 +1872,8 @@ def main():
     if CLI:
         try: return print(cli(args))
         except Err as e: sys.exit(__doc__.split('link:\n')[1] if e.args[1] == 'usage' else 'error: ' + tr(e.args[1], *e.args[2:], lang='en'))
+    if args == ['--panic']:
+        v = panic({'cli': True})[1]; print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
     ip, port = (args + ['127.0.0.1', '8080'][len(args):])[:2]
     s = make_server(ip, int(port))
     if DEMO: demo_data()

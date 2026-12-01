@@ -1,5 +1,5 @@
 """python3 -m unittest -v   (never touches real sessions or projects: temporary folders and its own tmux)"""
-import http.client, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
+import http.client, unittest.mock, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
 T = tempfile.mkdtemp(prefix='cotest-')
 os.environ.update(CLAUDEOFFICE_DATA=T + '/data', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T, HOME=T, CLAUDEOFFICE_WALL='0')
 for k in ('TMUX', 'CLAUDEOFFICE_PROJECTS', 'CLAUDEOFFICE_FRONTDESK'): os.environ.pop(k, None)
@@ -459,6 +459,35 @@ class Test(Base):
             put(s.root() + '/wr/a.txt', 'x'); put(s.root() + '/wr/.env', 'K=1'); subprocess.run(['git', 'init', '-q', s.root() + '/wr'], check=True); s.record('wr', "title 'q'; touch pwned")
             log = subprocess.run(['git', '-C', s.root() + '/wr', 'log', '--format=%s', '--name-only'], capture_output=True, text=True).stdout; self.assertIn("title 'q'; touch pwned", log); self.assertIn('a.txt', log); self.assertNotIn('.env', log); self.assertFalse(os.path.exists(s.root() + '/wr/pwned')); self.assertFalse(os.path.exists(s.root() + '/wr/.git/planted'))
         finally: os.remove(s.DATA + '/claude-token')
+
+    def test_panic(self):
+        self.new('pa'); self.new('pb'); self.assertIsNone(self.req('GET', '/api/office')[1]['panic']); self.assertEqual(self.post('/api/resume', project='pa')[1]['error'], 'not_stopped')
+        mine = {**os.environ, 'CLAUDEOFFICE_MARK': s.mark('pa')}; loose = subprocess.Popen(['setsid', 'sleep', '60'], env=mine); other = subprocess.Popen(['sleep', '60']); err = []
+        def run():
+            try: s.execute('pb', 'sleep 60')
+            except s.Err as e: err.append(e.args[1])
+        th = threading.Thread(target=run); th.start(); time.sleep(1)
+        try:
+            c, p = self.post('/api/panic'); self.assertEqual(c, 200); self.assertEqual(p['left'], []); self.assertLess({'pa', 'pb'}, {r['room'] for r in p['rooms']} | {'x'})
+            loose.wait(5); self.assertIsNone(other.poll()); th.join(10); self.assertEqual(err, ['stopped'])   # what was ours died, even detached; what is the owner's did not
+            self.assertIn('sleep 60', [r['command'] for r in p['rooms'] if r['room'] == 'pb']); self.assertEqual(self.post('/api/open', project='pa')[1]['error'], 'stopped'); self.assertEqual(self.cli('pa', 'work', 'read', 'pa')[0], 1); self.assertIsNone(s.free_pane('pa'))
+            old, s.cwd_room = s.cwd_room, lambda: 'pa'
+            try: self.assertIn('stopped', json.loads(s.hook(json.dumps({'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'tool_input': {'command': 'make'}}), .1))['hookSpecificOutput']['decision']['message'])
+            finally: s.cwd_room = old
+            self.assertEqual(self.post('/api/resume', project='nope')[0], 404); self.assertEqual(self.post('/api/resume', project='pb', text='go slow')[0], 200); self.assertFalse(s.stopped('pb')); self.assertTrue(s.stopped('pa')); self.assertEqual(s.execute('pb', 'echo 1')[0], 0)
+            self.post('/api/panic'); self.assertTrue(s.stopped('pb'))   # pressed again: everyone stops again
+            for r in list(s.panic_state()['rooms']):
+                with unittest.mock.patch.object(s, 'open_room', lambda *a: (200, {})): self.assertEqual(self.post('/api/resume', project=r)[0], 200)
+            self.assertIsNone(s.panic_state()); self.assertTrue(any('DIRECTOR RESUME' in n['msg'] for n in self.notices()))
+            put(s.DATA + '/panic.json', '{broken'); self.assertTrue(s.stopped('pa'))   # unreadable: stopped
+        finally:
+            other.kill(); other.wait(); loose.kill()
+            if os.path.exists(s.DATA + '/panic.json'): os.remove(s.DATA + '/panic.json')
+
+    def test_killed_job_is_not_a_failure(self):
+        self.new('pj'); job = {'id': 'R-1', 'room': 'pj', 'state': 'testing', 'checks': ['true']}; calls = []
+        with unittest.mock.patch.object(s, 'fail', lambda *a: calls.append(a)): put(s.DATA + '/panic.json', json.dumps({'id': 'x', 'at': '', 'rooms': {}, 'resumed': [], 'left': []})); s.work(job)
+        os.remove(s.DATA + '/panic.json'); self.assertEqual(calls, [])
 
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')

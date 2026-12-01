@@ -46,10 +46,17 @@
   .ask { background: #fdecea; border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre, .card pre { white-space: pre-wrap; } .card pre { background: #fff; padding: 8px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
   #cBox { height: 300px; overflow-y: auto; background: #e6f0ee; padding: 10px; display: flex; flex-direction: column; gap: 8px; } .bub { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
   .bub.director { align-self: flex-end; background: var(--azulejo); color: #fff; } .bub.wait { opacity: .65; } .bub.event { align-self: center; background: none; font-size: 13px; padding: 0; } .bub small { display: block; opacity: .75; font-size: 12px; } #cForm { display: flex; gap: 8px; margin-top: 8px; } details.adv { margin-top: 20px; border-top: 2px solid #dfeaea; padding-top: 10px; }
+  #bPanic { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; gap: 8px; align-items: center; min-height: 48px; background: var(--tijolo); color: #fff; font-weight: 700; border: 3px solid #fff; box-shadow: 0 2px 8px #0006; } #bPanic svg { width: 26px; height: 26px; }
+  #stopBar { grid-column: 1 / -1; background: var(--tijolo); color: #fff; padding: 10px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #stopBar[hidden] { display: none; } #stopBar button { background: #fff; color: var(--tijolo); font-weight: 700; }
+  body:has(#stopBar:not([hidden])) { grid-template-rows: auto auto 1fr; } .stopRoom { border-top: 2px solid var(--tijolo); padding: 10px 0; } .stopRoom pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 8px; margin: 4px 0; max-height: 180px; overflow: auto; } #pStop { background: var(--tijolo); font-size: 18px; padding: 12px 22px; }
+  @media (max-width: 800px) { body { padding-bottom: 76px; } dialog { max-height: calc(100dvh - 150px); } }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
   @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types { animation: none; } }
 </style>
 <header><h1>claudeoffice</h1><span id="mach"></span><span id="down" role="status"></span><a href="/terminals" data-i18n="terminals"></a><a href="/terminals#kanban" data-i18n="kanban"></a><a href="/wiki.html" data-i18n="wiki"></a><button class="end" id="bSet" data-i18n="settings" disabled></button><button id="bNew" data-i18n="new_project" disabled></button></header>
+<div id="stopBar" role="alert" hidden><b id="stopTxt"></b><button id="bStopSee" data-i18n="panic_see"></button></div>
+<button id="bPanic" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M6 6l1.5 1.5M18 6l-1.5 1.5M6 18l1.5-1.5M18 18l-1.5-1.5"/></svg><span data-i18n="panic_btn"></span></button>
+<dialog id="dPanic" aria-labelledby="pTitle2"><h2 id="pTitle2" tabindex="-1"></h2><p id="pRes" role="alert"></p><div id="pRooms"></div><p id="pLim"></p><p id="pUse" data-i18n="panic_notes"></p><p class="err" id="pErr" role="alert"></p><div class="row"><button id="pStop"></button><button id="pAll" data-i18n="panic_all" hidden></button><button class="soft" data-close data-i18n="close"></button></div></dialog>
 <main><svg id="scene" role="group" xmlns="http://www.w3.org/2000/svg" data-i18n-aria-label="floor"><g id="rooms"></g><g id="walkers"></g></svg>
   <div id="empty"><h2 data-i18n="empty_title"></h2><p data-i18n="empty_text3"></p><button id="bEmpty" data-i18n="new_project"></button></div></main>
 <aside><h2 data-i18n="your_desk"></h2><p id="sum" aria-live="polite" tabindex="-1"></p><div id="decisions"></div><div id="extra"></div><p><small data-i18n="legend"></small></p></aside>
@@ -303,10 +310,39 @@ $('fSet').onsubmit = async e => { e.preventDefault();
   const rounds = [...$('sRounds').children].map(b => { const v = k => b.querySelector(`[data-f=${k}]`); return { id: b.dataset.id, name: v('name').value, text: v('text').value, every: +v('every').value, from: +v('from').value, to: +v('to').value, on: v('on').checked, rooms: [...b.querySelectorAll('.rm:checked')].map(i => i.value) }; });
   try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, consent: $('sConsent').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
 let lang;
+// ---------- panic button: one node, moved into whatever dialog is open (the rest of the page is inert there) ----------
+const modal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () { modal.call(this); if (this.id !== 'dPanic') this.append($('bPanic')); };
+document.addEventListener('close', e => { if (e.target.contains($('bPanic'))) (document.querySelector('dialog[open]:not(#dPanic)') || document.body).append($('bPanic')); }, true);
+function panicSee() {
+  const p = E && E.panic; $('stopBar').hidden = !p; if (p) { const s = t(p.rooms.some(r => r.resumed) ? 'panic_part' : 'panic_on', p.at); if ($('stopTxt').textContent !== s) $('stopTxt').textContent = s; }
+  if (!$('dPanic').open) return;
+  $('pTitle2').textContent = p ? t('panic_on', p.at) : t('panic_ask'); $('pLim').textContent = t('panic_limits'); $('pUse').hidden = !!p; $('pStop').textContent = t(p ? 'panic_again' : 'panic_yes');
+  const res = !p ? '' : [p.left.length ? t('panic_left', p.left.map(x => `${x.room} (${x.pid})`).join(', ')) : t('panic_done'), p.kept ? '' : t('panic_memory')].join(' ').trim(); if ($('pRes').textContent !== res) $('pRes').textContent = res;
+  $('pAll').hidden = !p || p.rooms.length && !p.rooms.some(r => !r.resumed); if (p) $('pAll').textContent = t(p.rooms.length ? 'panic_all' : 'panic_end');
+  const key = JSON.stringify(p && p.rooms); if ($('pRooms').dataset.k === key) return; $('pRooms').dataset.k = key;
+  const kept = Object.fromEntries([...$('pRooms').querySelectorAll('input')].map(i => [i.dataset.room, i.value])), foc = document.activeElement && document.activeElement.dataset.room;
+  $('pRooms').replaceChildren(...(!p ? [] : p.rooms.length ? p.rooms.map(r => {
+    const b = h('div', { className: 'stopRoom' }, h('h3', { textContent: (E.projects.find(x => x.name === r.room) || {}).title || r.room })), say = (x, n = 'p') => b.append(h(n, { textContent: x }));
+    say(r.doing ? t('panic_stage', t('st_' + r.doing.state)) : t('panic_talk')); if (r.doing && r.doing.state === 'publishing') say(t('panic_publishing'));
+    if (r.command) say(t('panic_cmd', r.command)); (r.asking || []).forEach(x => say(t('panic_asking', x)));
+    say(t('panic_says') + ':'); say(r.says || t(r.noted ? 'panic_nosay' : 'panic_writing'), r.says ? 'pre' : 'p');
+    if ((r.last || []).length) { const d = h('details', {}, h('summary', { textContent: t('panic_last') })); r.last.forEach(x => d.append(h('pre', { textContent: x.text }))); b.append(d); }
+    if (r.saved != null) say(t(r.saved ? 'panic_saved' : 'panic_notsaved'));
+    if (r.resumed) say('✓ ' + t('panic_back')); else { const i = h('input', { maxLength: 1000, value: kept[r.room] || '' }); i.dataset.room = r.room; b.append(h('label', {}, h('span', { textContent: t('panic_text') }), i), h('div', { className: 'row' }, h('button', { textContent: t('panic_resume'), onclick: act($('pErr'), () => resumeRoom(r.room, i.value)) }))); }
+    return b; }) : [h('p', { textContent: t('panic_none') })]));
+  if (foc) { const i = [...$('pRooms').querySelectorAll('input')].find(x => x.dataset.room === foc); if (i) i.focus(); }
+}
+const resumeRoom = async (project, text) => { E.panic = await call('/api/resume', { project, text }); panicSee(); await see(); if (!E.panic) $('dPanic').close(); };
+const openPanic = () => { if ($('dPanic').open) return; $('pErr').textContent = ''; $('pRooms').dataset.k = ''; $('dPanic').showModal(); panicSee(); (E && E.panic ? $('pTitle2') : $('pStop')).focus(); };
+$('bPanic').onclick = $('bStopSee').onclick = openPanic;
+$('pStop').onclick = async () => { $('pErr').textContent = ''; $('pStop').disabled = true; try { const p = await call('/api/panic', {}); E = { ...(E || { projects: [] }), panic: p }; panicSee(); $('pTitle2').focus(); } catch (x) { $('pErr').textContent = `${x.message} ${t('panic_down')}`; } finally { $('pStop').disabled = false; } };
+$('pAll').onclick = act($('pErr'), async () => { const rs = E.panic.rooms.filter(r => !r.resumed); if (!rs.length) return resumeRoom(null); const txt = Object.fromEntries([...$('pRooms').querySelectorAll('input')].map(i => [i.dataset.room, i.value])); for (const r of rs) await resumeRoom(r.room, txt[r.room] || ''); });
+
 async function see() {
-  try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline'); $('scene').style.opacity = .4; return; }
+  try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline') + ' ' + t('panic_down'); $('scene').style.opacity = .4; return; }
   if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
-  $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach(); $('empty').style.display = E.projects.length || E.setup ? 'none' : 'block';
+  panicSee(); $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach(); $('empty').style.display = E.projects.length || E.setup ? 'none' : 'block';
   const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks]); if (s !== sig) { sig = s; draw(); walk(); }
   const p = JSON.stringify([E.decisions, E.asks, E.projects.map(p => [p.title, p.job]), E.pending, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
   if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); }
