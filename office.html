@@ -47,7 +47,7 @@
   .ask { background: var(--alert); border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre, .card pre { white-space: pre-wrap; } .card pre { background: var(--field); padding: 8px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
   #cBox { height: 300px; overflow-y: auto; background: var(--tint); padding: 10px; display: flex; flex-direction: column; gap: 8px; } .bub { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
   .bub.director { align-self: flex-end; background: var(--azulejo); color: #fff; } .bub.wait { opacity: .65; } .bub.event { align-self: center; background: none; font-size: 13px; padding: 0; } .bub small { display: block; opacity: .75; font-size: 12px; } #cForm { display: flex; gap: 8px; margin-top: 8px; } details.adv { margin-top: 20px; border-top: 2px solid var(--soft); padding-top: 10px; }
-  #bPanic { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; gap: 8px; align-items: center; min-height: 48px; background: var(--tijolo); color: #fff; font-weight: 700; border: 3px solid #fff; box-shadow: 0 2px 8px #0006; } #bPanic svg { width: 26px; height: 26px; }
+  #bPanic { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; justify-content: center; align-items: center; width: 54px; height: 54px; padding: 0; border-radius: 50%; background: var(--tijolo); color: #fff; border: 3px solid #fff; box-shadow: 0 2px 8px #0006; } #bPanic svg { width: 32px; height: 32px; } #bPanic.seen { opacity: 0; pointer-events: none; } #bPanic.seen:focus-visible { opacity: 1; pointer-events: auto; }
   #newBar { grid-column: 1 / -1; background: var(--mostarda); color: var(--carbono); padding: 8px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #newBar[hidden] { display: none; } #newBar .err { margin: 0; color: var(--carbono); } #newBar .err:empty { display: none; }
   #stopBar { grid-column: 1 / -1; background: var(--tijolo); color: #fff; padding: 10px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #stopBar[hidden] { display: none; } #stopBar button { background: var(--field); color: var(--tijolo); font-weight: 700; }
   body:has(#stopBar:not([hidden])), body:has(#newBar:not([hidden])) { grid-template-rows: auto auto 1fr; } body:has(#stopBar:not([hidden])):has(#newBar:not([hidden])) { grid-template-rows: auto auto auto 1fr; } .stopRoom { border-top: 2px solid var(--tijolo); padding: 10px 0; } .stopRoom pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); padding: 8px; margin: 4px 0; max-height: 180px; overflow: auto; } #pStop:not(.soft) { background: var(--tijolo); font-size: 18px; padding: 12px 22px; } #pErr:empty { display: none; }
@@ -67,7 +67,7 @@
 <header class="top"></header>
 <div id="newBar" role="status" hidden><b data-i18n="update_is"></b><button id="bNewVer" data-i18n="update_do"></button><span class="err" id="eNewVer" role="alert"></span></div>
 <div id="stopBar" role="alert" hidden><b id="stopTxt"></b><button id="bStopSee" data-i18n="panic_see"></button></div>
-<button id="bPanic" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M6 6l1.5 1.5M18 6l-1.5 1.5M6 18l1.5-1.5M18 18l-1.5-1.5"/></svg><span data-i18n="panic_btn"></span></button>
+<button id="bPanic" type="button" data-i18n-title="panic_btn" data-i18n-aria-label="panic_btn"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 9.5C8 7.6 9.6 6.5 11.5 6.5S15 7.600 15 9.500V21q0 1-1 1H9q-1 0-1-1Z"/><path d="M10.200 6V3.500h2.600V6M12.800 4.200l4.700-1.400M10.200 4.500Q5.500 4.500 5.500 10v3" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/></svg></button>
 <dialog id="dPanic" aria-labelledby="pTitle2"><h2 id="pTitle2" tabindex="-1"></h2><p id="pRes" role="alert"></p><p class="err" id="pErr" role="alert"></p><p id="pLim"></p><p id="pUse" data-i18n="panic_notes"></p><div id="pRooms"></div><div class="row"><button id="pAll" data-i18n="panic_all" hidden></button><button id="pStop"></button><button class="soft" data-close data-i18n="close"></button></div></dialog>
 <div id="zoom" role="group" data-i18n-aria-label="zoom"><button type="button" class="soft" id="zOut" data-i18n-aria-label="zoom_out">−</button><input type="range" id="zR" min="20" max="200" step="5" list="zT" data-i18n-aria-label="zoom"><datalist id="zT"><option value="50"><option value="100"><option value="150"></datalist><button type="button" class="soft" id="zIn" data-i18n-aria-label="zoom_in">+</button><output id="zV" for="zR"></output><button type="button" class="soft" id="zFit" data-i18n="zoom_fit"></button></div>
 <main><svg id="scene" role="group" xmlns="http://www.w3.org/2000/svg" data-i18n-aria-label="floor"><g id="rooms"></g><g id="walkers"></g></svg></main>
@@ -261,13 +261,16 @@ function room(p, X, Y, D) {
 function boss(X, Y) {
   const g = el('g'), W = 9; shell(g, X, Y, W, L, '#e4f0f0', '#7fb0cc');
   const pins = hit(t('post_its'), '>pins', () => location.href = '/terminals#kanban');
-  pins.append(right(X, Y, .4, W - .4, .95, 3.8, '#c89a62'));
-  ['director', 'doing', 'waiting', 'done'].forEach((c, i) => { const x0 = .65 + i * 2; pins.append(wr(X, Y, x0, 3.4, 7, cut(t('col_' + c), 9), '#3a2410', 1));
-    (E.columns[c] || []).slice(0, 8).forEach((p, k) => { const x = x0 + k % 3 * .58, z = 2.6 - Math.floor(k / 3) * .62; pins.append(right(X, Y, x, x + .5, z, z + .52, `hsl(${[...p].reduce((n, q) => (n * 31 + q.charCodeAt(0)) % 360, 7)} 80% 78%)`)); }); });
+  pins.append(right(X, Y, .4, W - 1.7, .95, 3.8, '#c89a62'));
+  ['director', 'doing', 'waiting', 'done'].forEach((c, i) => { const x0 = .65 + i * 1.65; pins.append(wr(X, Y, x0, 3.4, 6, cut(t('col_' + c), 9), '#3a2410', 1));
+    (E.columns[c] || []).slice(0, 8).forEach((p, k) => { const x = x0 + k % 3 * .5, z = 2.6 - Math.floor(k / 3) * .62; pins.append(right(X, Y, x, x + .43, z, z + .52, `hsl(${[...p].reduce((n, q) => (n * 31 + q.charCodeAt(0)) % 360, 7)} 80% 78%)`)); }); });
   g.append(pins, wl(X, Y, L - .6, 2.9, 14, cut(t('director_room'), 18), '#262a52', 1));
   const cab = hit(t('choose_projects'), '>floor', () => openFloor()); cab.classList.add('glow'); cab.append(el('title', {}, t('choose_projects')), box(X + .3, Y + 4.4, 0, 1.2, 1.9, 2.2, ['#8f9bb3', '#6f7b95', '#5b667e']));
   for (const z of [.35, 1.05, 1.75]) { const [a, b] = P(X + 1.5, Y + 5.35, z); cab.append(el('circle', { cx: a, cy: b, r: 3, fill: '#e8ab2e' })); }
   g.append(cab); const [fx, fy] = P(X + .9, Y + 5.35, 2.6);
+  // the fire extinguisher stops every room
+  const ext = hit(t('panic_btn'), '>panic', () => openPanic()), [ex, ey] = P(X + W - .85, Y, 1.25); ext.classList.add('glow'); ext.append(el('title', {}, t('panic_btn')), el('g', { transform: `matrix(1.04 .6 0 1.2 ${ex} ${ey})` }, el('rect', { x: -13, y: -50, width: 26, height: 58, rx: 2, fill: '#fff', stroke: '#b53c32', 'stroke-width': 1.5 }), el('path', { d: 'M-8 -22Q-8 -31 0 -31Q8 -31 8 -22V1Q8 4 5 4H-5Q-8 4 -8 1Z', fill: '#c8271c', stroke: '#8d1a12' }), el('path', { d: 'M-4 -20V-2', stroke: '#ff8a7d', 'stroke-width': 2.5, 'stroke-linecap': 'round' }), el('rect', { x: -5, y: -15, width: 10, height: 8, fill: '#fff' }), el('path', { d: 'M-3 -32V-38H3V-32M3 -37L11 -40M-3 -36Q-11 -36 -11 -24V-14', fill: 'none', stroke: '#2b2f3a', 'stroke-width': 2.4, 'stroke-linecap': 'round' })));
+  g.append(ext);
   const lap = hit(t('settings'), '>settings', () => openSettings()), [lx, ly] = P(X + 4.85, Y + 3.05, 1); lap.classList.add('glow'); lap.append(el('title', {}, t('settings')), poly([[X + 4.4, Y + 2.9, 1.02], [X + 5.3, Y + 2.9, 1.02], [X + 5.3, Y + 3.5, 1.02], [X + 4.4, Y + 3.5, 1.02]], '#c9d1d6', { stroke: '#8a969c' }), poly([[X + 4.4, Y + 2.9, 1.02], [X + 5.3, Y + 2.9, 1.02], [X + 5.3, Y + 2.75, 1.75], [X + 4.4, Y + 2.75, 1.75]], '#2b2f3a', { stroke: '#c9d1d6', 'stroke-width': 2 }), el('circle', { cx: lx, cy: ly - 10, r: 2.4, fill: '#8ff0b0' }));
   boss.balloon = () => { const lines = [t('balloon1'), t('balloon2')], bw = Math.max(...lines.map(x => x.length)) * 8.4 + 32; return el('g', { 'pointer-events': 'none', transform: `translate(${fx - bw / 2 + 40} ${fy - 104})` }, el('path', { d: `M14 0H${bw - 14}Q${bw} 0 ${bw} 14V52Q${bw} 66 ${bw - 14} 66H${bw / 2 + 14}L${bw / 2 - 40} 96L${bw / 2 - 10} 66H14Q0 66 0 52V14Q0 0 14 0Z`, fill: '#fff', stroke: '#262a52', 'stroke-width': 2 }), ...lines.map((x, i) => el('text', { x: bw / 2, y: 28 + i * 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 700, fill: '#262a52' }, x))); };
   const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, needs().length), ['#fff', '#ddd', '#ccc']), lap);
@@ -292,12 +295,18 @@ function zoomTo(z, quiet) {
   const m = $('scene').parentElement, w = m.scrollWidth, hh = m.scrollHeight, cx = (m.scrollLeft + m.clientWidth / 2) / w, cy = (m.scrollTop + m.clientHeight / 2) / hh;
   const v = Math.max(.2, Math.min(2, z ?? Math.max(fit(), .8))); if (!quiet) { zoom = v; try { localStorage.zoom = v; } catch {} }
   $('scene').style.width = size[0] * v + 'px'; $('scene').style.height = size[1] * v + 'px'; $('zR').value = v * 100; $('zV').textContent = Math.round(v * 100) + '%'; $('zR').setAttribute('aria-valuetext', $('zV').textContent);
-  m.scrollLeft = cx * m.scrollWidth - m.clientWidth / 2; m.scrollTop = cy * m.scrollHeight - m.clientHeight / 2;
+  m.scrollLeft = cx * m.scrollWidth - m.clientWidth / 2; m.scrollTop = cy * m.scrollHeight - m.clientHeight / 2; panicBtn();
 }
 $('zR').oninput = () => zoomTo($('zR').value / 100); $('zIn').onclick = () => zoomTo($('zR').value / 100 + .1); $('zOut').onclick = () => zoomTo($('zR').value / 100 - .1);
 $('zFit').onclick = () => { zoomTo(fit()); }; addEventListener('resize', () => zoom || zoomTo(null, true));
 $('scene').parentElement.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomTo($('zR').value / 100 - Math.sign(e.deltaY) * .1); }, { passive: false });
 let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0], kx = [0, 0], ax = [0, 0], LAY = { W: 0, top: 0 }; const walking = new Map();
+// the small button shows when the extinguisher is out of sight or a window covers it
+function panicBtn() {
+  const x = document.querySelector('[data-k=">panic"]')?.getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(), cx = x && x.x + x.width / 2, cy = x && x.y + x.height / 2;
+  $('bPanic').classList.toggle('seen', !!x && cx > Math.max(0, m.left) && cx < Math.min(innerWidth, m.right) && cy > Math.max(0, m.top) && cy < Math.min(innerHeight, m.bottom) && !document.querySelector('dialog[open]'));
+}
+for (const [o, e] of [[document.querySelector('main'), 'scroll'], [window, 'scroll'], [window, 'resize']]) o.addEventListener(e, panicBtn, { passive: true });
 function draw() {
   tip.hidden = true; const n = E.projects.length, focus = document.activeElement?.dataset?.k, M = 2, C = 2.3, G = .25;
   const top = 9 + G + L + G + CW + 2 * (G + SW), all = E.projects.map(p => [p, plan(p)]), fitW = Math.max(top, Math.sqrt(all.reduce((s, r) => s + (r[1].w + 1) * (r[1].d + C), 0)) * 1.1), rows = [];   // fills each row before starting another
@@ -587,8 +596,8 @@ let lang;
 $('bNewVer').onclick = act($('eNewVer'), async () => { const { boot } = await call('/api/restart', {}); $('eNewVer').textContent = t('update_doing'); for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 750)); try { const r = await fetch('/api/office'); if (r.ok && (await r.json()).boot !== boot) { location.reload(); return; } } catch {} } $('eNewVer').textContent = t('server_error'); });
 // ---------- panic button: one node, moved into whatever dialog is open (the rest of the page is inert there) ----------
 const modal = HTMLDialogElement.prototype.showModal;
-HTMLDialogElement.prototype.showModal = function () { modal.call(this); if (this.id !== 'dPanic') this.append($('bPanic')); };
-document.addEventListener('close', e => { if (e.target.contains($('bPanic'))) (document.querySelector('dialog[open]:not(#dPanic)') || document.body).append($('bPanic')); }, true);
+HTMLDialogElement.prototype.showModal = function () { modal.call(this); if (this.id !== 'dPanic') this.append($('bPanic')); panicBtn(); };
+document.addEventListener('close', e => { if (e.target.contains($('bPanic'))) (document.querySelector('dialog[open]:not(#dPanic)') || document.body).append($('bPanic'));  panicBtn(); }, true);
 function panicSee() {
   const p = E && E.panic; $('stopBar').hidden = !p; if (p) { const s = t(p.rooms.some(r => r.resumed) ? 'panic_part' : 'panic_on', p.at); if ($('stopTxt').textContent !== s) $('stopTxt').textContent = s; }
   if (!$('dPanic').open) return;
