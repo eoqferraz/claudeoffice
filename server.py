@@ -509,7 +509,9 @@ def courier():
     while True:
         time.sleep(3); tick += 1
         try:
-            if tick % 20 == 0: run_rounds()
+            if tick % 20 == 0:
+                for r in panes(): remember(r)
+                run_rounds()
             if load_board().get('notices'): deliver()
         except Err: pass
         except Exception as e: print('courier:', repr(e), file=sys.stderr, flush=True)
@@ -781,6 +783,26 @@ def wall_cmd(room, p, args):
     return [sys.executable, os.path.join(ROOT, 'wall.py'), DATA, room, p, *args, '--settings', '/office/room/room.json', '--append-system-prompt-file', '/office/room/rules.md', '--plugin-dir', '/office/room/plugin']
 
 
+def remember(room):
+    """The room's own conversation, so that it can be continued."""
+    s = next((x for x in sessions_of(room) if x['tmux'] == room and x.get('sid') and ours(x, room)), None); memo = os.path.join(DATA, 'work', room + '.session')
+    if not s: return
+    try: old = read(memo).decode()
+    except OSError: old = ''
+    if old != s['sid']: write_atomic(memo, s['sid'])
+
+
+def last_sid(room):
+    """Only if its transcript is still there: with a missing one Claude closes at once."""
+    try: sid = read(os.path.join(DATA, 'work', room + '.session')).decode()
+    except OSError: return None
+    if not re.fullmatch(r'[0-9a-f-]{36}', sid): return None
+    p = (re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(os.path.join(root(), room))), sid + '.jsonl')
+    try: os.close(open_home(room, 'projects', *p) if walled() else os.open(os.path.join(CLAUDE_DIR, 'projects', *p), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK))
+    except OSError: return None
+    return sid
+
+
 def open_room(proj, sid=None):
     if stopped(proj): raise Err(409, 'stopped')
     d = os.path.join(DATA, 'wiki') if FRONTDESK and proj == FRONTDESK else folder(proj)
@@ -799,6 +821,7 @@ def open_room(proj, sid=None):
     # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
     if proj != FRONTDESK and walled(): cmd = wall_cmd(proj, d, base_)
     elif proj != FRONTDESK: f = room_files(proj); cmd += ['--append-system-prompt-file', os.path.join(f, 'rules.md'), '--plugin-dir', os.path.join(f, 'plugin')]
+    if sid is None and proj != FRONTDESK: sid = last_sid(proj)   # after a reboot the conversation goes on
     if sid: cmd += ['--resume', sid]
     with LAUNCH:
         if stopped(proj): raise Err(409, 'stopped')
@@ -814,7 +837,7 @@ def reopen(d):
     if taken(room): raise Err(409, 'not_ours')
     if any(s['tmux'] == room and s['status'] in ('busy', 'waiting') for s in sessions_of(room)): raise Err(409, 'room_working')
     for x in panes().get(room, []): tmux('kill-pane', '-t', x)   # only ours, not the whole session
-    return open_room(room)
+    return open_room(room, '')
 
 
 def new_terminal(d):
@@ -2080,7 +2103,9 @@ def main():
             os._exit(0)
         signal.signal(signal.SIGTERM, stop)   # checks and publications do not outlive the server
         for r in projects():   # rooms opened before this server started keep their folder; the socket inside is new
-            try: os.path.isdir(os.path.join(DATA, 'gates', r)) and gate(r)
+            try:
+                os.path.isdir(os.path.join(DATA, 'gates', r)) and gate(r)
+                os.path.isdir(os.path.join(DATA, 'net', r)) and wall.door(os.path.join(DATA, 'net', r), r)   # or an open room would lose Claude
             except (OSError, Err) as e: print('room socket:', r, type(e).__name__, flush=True)   # one room does not stop the others
         for f in (courier, worker): threading.Thread(target=f, daemon=True).start()
     print(f'page: http://claudeoffice.localhost:{s.server_address[1]}/?token={s.token}', flush=True)

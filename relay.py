@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """First process inside the wall: gives the room a local proxy whose only way out is the office's socket, then runs the command."""
-import socket, subprocess, sys, threading
+import os, socket, subprocess, sys, threading
 
 
 def pump(a, b):
@@ -28,6 +28,7 @@ def serve(l):
 
 
 if __name__ == '__main__':
+    if not os.environ.get('CLAUDEOFFICE_MARK'): sys.exit('only the office opens a room')   # a tool that restores terminals would bring it back without key or mark
     l = socket.socket(); l.bind(('127.0.0.1', 3128)); l.listen(64)
     threading.Thread(target=serve, args=(l,), daemon=True).start()
     r = subprocess.call(sys.argv[1:]); sys.exit(128 - r if r < 0 else r)

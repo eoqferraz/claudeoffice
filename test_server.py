@@ -541,6 +541,12 @@ class Test(Base):
         for ok in ('make test', 'git status', 'git status; echo push', 'curl -s localhost:3000', 'curl x | head', 'npm run push-check', 'echo sh | cat'): self.assertFalse(s.never(ok), ok)
         for big in ('git ' * 16000, 'curl ' * 13000, 'curl ' + '|' * 60000, 'curl ' + ' ' * 60000, 'git ' + 'pus ' * 15000, 'curl ' + '| ' * 30000): t0 = time.time(); s.never(big); self.assertLess(time.time() - t0, 1, big[:9])
 
+    def test_conversation_goes_on(self):
+        self.new('cg'); sid = '0' * 8 + '-0000-0000-0000-' + '0' * 12; memo = s.DATA + '/work/cg.session'; put(memo, sid); self.assertIsNone(s.last_sid('cg'))   # transcript gone
+        p = s.CLAUDE_DIR + '/projects/' + re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(s.root() + '/cg')); os.makedirs(p); put(f'{p}/{sid}.jsonl', ''); self.assertEqual(s.last_sid('cg'), sid)
+        for bad in ('', '../x', 'x' * 36): put(memo, bad); self.assertIsNone(s.last_sid('cg'), bad)
+        r = subprocess.run([sys.executable, s.ROOT + '/relay.py', 'echo', 'ran'], capture_output=True, text=True, env={'PATH': os.environ['PATH']}); self.assertNotEqual(r.returncode, 0); self.assertNotIn('ran', r.stdout)   # restored without its mark
+
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')
 
