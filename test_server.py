@@ -436,6 +436,7 @@ class Test(Base):
         real = wall.ipaddress.ip_address; wall.ipaddress.ip_address = lambda x: Own(x)
         try: self.assertEqual((wall.allowed('1.1.1.1'), wall.allowed(mine)), (True, False))
         finally: wall.ipaddress.ip_address = real
+        if os.path.exists('/usr/bin/php'): self.assertEqual(R('php -m')[1], subprocess.run(['/usr/bin/php', '-m'], capture_output=True, text=True).stdout)   # the same extensions as outside
         old, wall.works = wall.works, lambda: False
         try: self.assertEqual(s.execute('wa', 'touch no')[0], 126); self.assertFalse(os.path.exists(s.root() + '/wa/no'))   # no wall: nothing runs
         finally: wall.works = old

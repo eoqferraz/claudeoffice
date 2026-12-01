@@ -1,6 +1,6 @@
 """The wall around a room: it sees its project, its own home and the system's programs. No other project, no home of the
 owner, no network except the office's door. Uses bubblewrap (bwrap), which the installer puts on the computer."""
-import ipaddress, os, shutil, socket, stat, subprocess, sys, threading
+import glob, ipaddress, os, shutil, socket, stat, subprocess, sys, threading
 from relay import both
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
@@ -40,7 +40,7 @@ def command(data, room, project, cmd, guard=GUARD, extra=()):
         mine[k] = os.path.join(data, k, room); os.makedirs(mine[k], mode=0o700, exist_ok=True)
         if os.path.realpath(mine[k]) != os.path.join(os.path.realpath(data), k, room): raise OSError('not a real folder')
     a = ['bwrap', *FENCE, '--ro-bind', '/usr', '/usr', *LINKS, '--proc', '/proc', '--dev', '/dev', '--dir', '/etc']
-    for x in ETC: a += ['--ro-bind-try', '/etc/' + x, '/etc/' + x]
+    for x in [*ETC, *(d[5:] for k in ('cli', 'mods-available') for d in glob.glob('/etc/php/*/' + k))]: a += ['--ro-bind-try', '/etc/' + x, '/etc/' + x]   # PHP's extensions are switched on there
     n = node()
     if n: a += ['--ro-bind', n + '/bin', '/opt/node/bin', '--ro-bind', n + '/lib', '/opt/node/lib']
     a += ['--bind', mine['tmp'], '/tmp', '--bind', mine['home'], '/home/room', '--ro-bind', mine['net'], '/run/net', '--ro-bind', os.path.join(ROOT, 'relay.py'), '/office/relay.py',
