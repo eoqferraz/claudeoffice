@@ -17,8 +17,9 @@ APPS="$HOME/.local/share/applications" D="$HOME/.claudeoffice" KEY="$HOME/.claud
 say "I will prepare this computer for the office:" "Vou preparar este computador para o escritório:" "Voy a preparar este ordenador para la oficina:"
 [ ${#need[@]} -gt 0 ] && say "  - install what is missing; I will ask for your password (${need[*]})" "  - instalar o que falta; vou pedir a sua senha (${need[*]})" "  - instalar lo que falta; te pediré tu contraseña (${need[*]})"
 [ -z "$has" ] && say "  - install Claude, from its official site (https://claude.ai/install.sh)" "  - instalar o Claude, do site oficial (https://claude.ai/install.sh)" "  - instalar Claude, desde su sitio oficial (https://claude.ai/install.sh)"
+[ "$1" = --login ] && : > "$KEY"
 [ -s "$KEY" ] || say "  - connect your Claude account: your browser opens for you to log in" "  - ligar a sua conta do Claude: o navegador abre para você entrar" "  - conectar tu cuenta de Claude: se abre el navegador para que entres"
-say "  - put two icons in your menu: open the office, and stop all rooms" "  - pôr dois ícones no menu: abrir o escritório e parar todas as salas" "  - poner dos iconos en el menú: abrir la oficina y parar todas las salas"
+say "  - put three icons in your menu (open the office, stop all rooms, connect the account) and open it when the computer starts" "  - pôr três ícones no menu (abrir o escritório, parar todas as salas, ligar a conta) e abrir junto com o computador" "  - poner tres iconos en el menú (abrir la oficina, parar todas las salas, conectar la cuenta) y abrirla al encender el ordenador"
 [ -n "$DRY" ] && exit 0
 read -rp "$(say "May I go on? [y/N] " "Posso continuar? [s/N] " "¿Puedo continuar? [s/N] ")" a; case $a in y|Y|s|S) ;; *) exit 0;; esac
 
@@ -38,6 +39,8 @@ if [ ! -s "$KEY" ]; then   # each person's own key, kept only in their folder, r
 fi
 icon() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s/start.sh" %s\nIcon=%s\nTerminal=false\nCategories=Office;Development;\n' "$2" "$PWD" "$3" "$4" > "$APPS/$1.desktop"; }
 icon claudeoffice claudeoffice open applications-office
+mkdir -p "$HOME/.config/autostart"; printf '[Desktop Entry]\nType=Application\nName=claudeoffice\nExec="%s/start.sh"\nTerminal=false\n' "$PWD" > "$HOME/.config/autostart/claudeoffice.desktop"   # back after the computer restarts
+printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s/install.sh" --login\nIcon=dialog-password\nTerminal=true\nCategories=Office;\n' "$(say "Connect my Claude account" "Ligar minha conta do Claude" "Conectar mi cuenta de Claude")" "$PWD" > "$APPS/claudeoffice-login.desktop"
 icon claudeoffice-stop "$(say "Stop all rooms" "Parar todas as salas" "Parar todas las salas")" panic process-stop
 ./start.sh open
 say "Done. From now on use the claudeoffice icon in your menu." "Pronto. A partir de agora use o ícone claudeoffice no menu." "Listo. A partir de ahora usa el icono claudeoffice del menú."

@@ -23,7 +23,7 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
   send a new plan instead.
 - **building / fixing:** develop only what was approved, with `tdd-guide` where there is logic. `work read` brings what
   failed in `last_result`. If the plan publishes something, write `deploy/office.sh` taking `up`, `check` and `undo`: `up` prepares
-  and publishes, `check` proves it works, `undo` goes back. The office runs it, isolated, on a read-only copy of the approved
+  and publishes, `check` proves it works, `undo` goes back (it may run twice, or when nothing was published: both must be fine; if `up` or `check` fails the office runs it by itself). The office runs it, isolated, on a read-only copy of the approved
   files: nothing ignored by the office is there (`node_modules`, virtual environments, `.env`, `*.key`), so what is published must already be
   built and part of the project. `local`: write only in `${OFFICE_PUBLISH:-/publish}` (it keeps its content between runs; tests set the variable to a temporary folder), no internet, and
   no program stays running; say in the plan that the result is a folder. `remote`: only `https` addresses, no SSH.
@@ -44,6 +44,8 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
 - **reviewing:** run every agent in `reviewers` (from `work read`) on the code, unmodified. Write
   `.office/reviews.json`: `{"code-reviewer": {"verdict": "PASS", "report": "..."}}`, one entry per reviewer, with what they
   really said: never edit a verdict. Any real problem is `FAIL`. Run `{{OFFICE}} work review {{PROJECT}} .office/reviews.json`.
+- **stuck / publish_failed:** the Director was called. Explain with `{{OFFICE}} work explain {{PROJECT}} .office/why.md`: at most 6 short lines, no technical words:
+  what could not be done, why, and what you suggest. Then stop.
 - **checks_review / ready / publishing / publish_failed / stuck:** stop and change nothing. Never publish any other way.
 - Corrections asked by the Director come in `work read`: revise and send a new plan.
 

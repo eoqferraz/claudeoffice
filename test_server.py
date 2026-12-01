@@ -304,8 +304,9 @@ class Test(Base):
         put(R + 'app.sh', 'echo x >> log.txt; [ $(wc -l < log.txt) -gt 9 ] && exit 1; exit 0\n'); s.job_test('bld', '["sh app.sh"]'); self.rc(job); self.assertEqual(job()['state'], 'testing'); self.rc(job); self.assertIn(job()['state'], ('testing', 'reviewing'))   # checks that write files run once more
         with s.board(rev=False) as b: s.move(b, s.active(b, 'bld'), 'building')
         os.remove(R + 'log.txt')
-        for _ in range(3): s.job_test('bld', '["false"]') if job()['state'] in ('building', 'fixing') else None; P('checks', checks=['false']); self.rc(job)
-        self.assertEqual(job()['state'], 'stuck'); self.assertEqual(P('correct', text='again')[0], 200); self.assertEqual((job()['state'], job()['fails']), ('fixing', 0))
+        three = lambda: [(s.job_test('bld', '["false"]') if job()['state'] in ('building', 'fixing') else None, P('checks', checks=['false']), self.rc(job)) for _ in range(3)]
+        three(); self.assertEqual((job()['state'], job()['rescues'], job()['fails']), ('fixing', 1, 0)); self.assertIn('DIFFERENT approach', job()['result']); three(); self.assertEqual((job()['state'], job()['rescues']), ('fixing', 2)); self.assertEqual(self.err(lambda: s.job_explain('bld', 'x')), 'request_moved'); self.notices(); three()   # the team tries another way twice before the person is called
+        self.assertEqual(job()['state'], 'stuck'); self.assertTrue(any('work explain' in n['msg'] for n in self.notices())); s.job_explain('bld', 'Nao deu.'); self.assertEqual(self.req('GET', '/api/job?project=bld')[1]['job']['plain'], 'Nao deu.'); self.assertEqual(P('correct', text='again')[0], 200); self.assertEqual((job()['state'], job()['fails']), ('fixing', 0))
         put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '[]'); P('checks', checks=[]); self.rc(job); s.job_review('bld', self.OK); self.assertEqual(P('accept', tree=job()['tree'], checked=1)[0], 200); self.assertIsNone(job())
         s.job_test  # run limits: output and time
         self.assertEqual(s.execute('bld', 'sleep 30', .5)[0], 124); os.environ['MY_API_KEY'] = 'k'; o = s.execute('bld', 'env')[1]; self.assertNotIn('CLAUDEOFFICE_DATA', o); self.assertNotIn('MY_API_KEY', o); self.assertLessEqual(len(s.execute('bld', 'yes | head -c 300000')[1]), 64 << 10)
@@ -335,7 +336,10 @@ class Test(Base):
         s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
         for k, v in (('PATH', 'x'), ('DEPLOY_x', 'y'), ('DEPLOY_KEY', ''), ('DEPLOY_KEY', 3)): self.assertEqual(self.post('/api/secret', project='pub', name=k, value=v)[0], 400)
         self.assertEqual(self.post('/api/secret', project='pub', name='DEPLOY_KEY', value='hunter2secret')[1], {'names': ['DEPLOY_KEY']}); self.assertEqual(os.stat(s.DATA + '/secrets/pub.json').st_mode & 0o777, 0o600)
-        self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(L(), ['up', 'check']); seen = get(D + '/seen'); self.assertNotIn('evil', seen); self.assertEqual(get(s.DATA + '/pub/pub/raw'), 'a\n$Id$\n'); self.assertNotIn('\r', get(s.DATA + '/pub/pub/deploy/office.sh')); self.assertFalse(os.path.exists(s.DATA + '/home/pub.pub')); self.assertNotIn('.env', seen); self.assertNotIn('NET', seen); self.assertFalse(os.path.exists(T + '/out')); self.assertFalse(os.path.exists(R + 'x'))   # only the approved files, only its own folder, no internet
+        self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual((job()['state'], job()['pub_fails']), ('fixing', 1)); self.assertEqual(L(), ['up', 'check', 'undo']); self.assertIn('WAS UNDONE', job()['result'])   # undone and back to the team, without the person
+        s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); os.remove(D + '/pub.log')
+        with s.board(rev=False) as b: s.active(b, 'pub')['pub_fails'] = 2
+        self.notices(); s.run_publish(job()); self.assertEqual((job()['state'], job()['why']), ('publish_failed', 'again')); self.assertTrue(any('work explain' in n['msg'] for n in self.notices())); self.assertEqual(L(), ['up', 'check', 'undo']); seen = get(D + '/seen'); self.assertNotIn('evil', seen); self.assertEqual(get(s.DATA + '/pub/pub/raw'), 'a\n$Id$\n'); self.assertNotIn('\r', get(s.DATA + '/pub/pub/deploy/office.sh')); self.assertFalse(os.path.exists(s.DATA + '/home/pub.pub')); self.assertNotIn('.env', seen); self.assertNotIn('NET', seen); self.assertFalse(os.path.exists(T + '/out')); self.assertFalse(os.path.exists(R + 'x'))   # only the approved files, only its own folder, no internet
         self.assertNotIn('hunter2', json.dumps(self.req('GET', '/api/job?project=pub')[1]) + json.dumps(s.load_board())); self.assertNotIn('hunter2', get(D + '/seen'))
         import base64; kind = s.plan_of; s.plan_of = lambda j: {**kind(j), 'publish': {'kind': 'remote'}}; self.addCleanup(setattr, s, 'plan_of', kind)
         with unittest.mock.patch.object(s, 'execute', lambda *a, **k: (0, ' '.join((k['env']['DEPLOY_KEY'], base64.b64encode(k['env']['DEPLOY_KEY'].encode()).decode())))): o = s.deploy('pub', 'up', job()['tree'], True)[1]; self.assertIn('***', o); self.assertNotIn('hunter2', o); self.assertNotIn(base64.b64encode(b'hunter2secret').decode(), o)
@@ -344,7 +348,7 @@ class Test(Base):
         self.assertEqual(P('undo')[1], {'ok': True}); self.assertEqual(L()[-1], 'undo')
         self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200)
         with s.board(rev=False) as b: s.active(b, 'pub')['started'] = True   # the server died in the middle
-        n = len(L()); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(L()), n)   # never publishes again by itself
+        n = len(L()); s.run_publish(job()); self.assertEqual((job()['state'], job()['why']), ('publish_failed', 'half')); self.assertEqual(len(L()), n)   # never publishes again by itself
         put(D + '/code', '0'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); put(R + 'x', 'changed'); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(L()), n)   # the code changed
         os.remove(R + 'x'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); s.run_publish(job()); self.assertIsNone(job()); self.notices(); self.consent(False)
 
@@ -666,6 +670,24 @@ class Test(Base):
         r = subprocess.run(['bash', s.ROOT + '/start.sh'], env=e, capture_output=True, text=True, timeout=40); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); port = get(D + '/d/port').strip(); self.assertIn(':' + port + '/', r.stdout)
         if busy: self.assertNotEqual(port, '8080')
         subprocess.run(['bash', s.ROOT + '/start.sh'], env=e, capture_output=True, timeout=40); subprocess.run(['bash', s.ROOT + '/start.sh', 'stop'], env=e, capture_output=True, timeout=40); time.sleep(1); self.assertEqual(left(), []); shutil.rmtree(D)
+
+    def test_the_office_looks_after_itself(self):
+        self.new('wt', 'chief'); P = unittest.mock.patch.object; calls = []; pane = {'wt': ['%77']}; txt = ['']
+        def tm(*a): calls.append(a); return subprocess.CompletedProcess(a, 0, txt[0] if a[0] == 'capture-pane' else '', '')
+        with P(s, 'panes', lambda *a: pane), P(s, 'tmux', tm), P(s, 'sessions', lambda: [{'cwd': s.root() + '/wt', 'status': st[0], 'tmux': 'wt', 'pid': 1, 'pane': '%77', 'sid': None}]), P(s, 'open_room', lambda r, *a: calls.append(('open', r)) or (201, {})):
+            st = ['busy']; txt[0] = 'OAuth token has expired'; s.watch(); self.assertIn('account', s.ALERT); self.assertIn('account', self.req('GET', '/api/office')[1]['alert']); self.assertNotIn(('open', 'wt'), calls)   # busy: waits
+            txt[0] = '5-hour limit reached'; s.watch(); self.assertEqual(sorted(s.ALERT), ['limit']); txt[0] = 'fine'; st[0] = 'idle'; s.watch(); self.assertEqual(s.ALERT, {}); self.assertIn(('kill-pane', '-t', '%77'), calls); self.assertIn(('open', 'wt'), calls)   # old room, free: reopened alone
+            calls.clear()
+            with P(s, 'active', lambda *a: {'state': 'building'}): s.watch(); self.assertNotIn(('open', 'wt'), calls)
+            with P(s, 'ours', lambda *a: True): s.watch(); self.assertNotIn(('open', 'wt'), calls)
+        with P(s.shutil, 'disk_usage', lambda p: type('D', (), {'free': 1 << 20})()):
+            s.watch(); self.assertIn('disk', s.ALERT); w = s.DATA + '/work/W-T'; os.makedirs(w, exist_ok=True)
+            for n in ('checks-1.txt', 'brief.txt', 'qa-2.txt'): put(f'{w}/{n}', 'x'); os.utime(f'{w}/{n}', (1, 1))
+            put(w + '/checks-9.txt', 'x'); s.tidy(); self.assertEqual(sorted(os.listdir(w)), ['brief.txt', 'checks-9.txt'])
+        s.ALERT.clear()
+
+    def test_give_up_goes_back(self):
+        self.consent(); jid, job, P = self.ready_room('gu'); R = s.root() + '/gu/'; put(R + 'a', 'changed'); n = len(s.points('gu')); self.assertGreater(n, 0); self.assertEqual(P('cancel', back=True)[0], 200); self.assertFalse(os.path.exists(R + 'a')); self.assertTrue(any(x['label'] == 'before_back' for x in s.points('gu'))); self.consent(False)
 
     def test_scrub(self):
         for t, gone in (('mail a.b@c.com.br', 'c.com'), ('tel (11) 98888-7777', '8888'), ('cpf 123.456.789-09', '789'), ('cnpj 12.345.678/0001-90', '0001'), ('see https://x.y/z', 'x.y'), ('ip 10.0.0.1', '10.0'), ('db mysql://root:hunter2@db:3306/app', 'hunter2'), ('root:hunter2@db', 'hunter2'), ('file /home/joe/a', 'joe'), ('sk-' + 'ant-abcdefghijk', 'abcdef'), ('ｓｋ-ant-abcdefghijk', 'abcdef'), ('Lo\u200bja sells', 'sells Loja'), ('a senha: 123', 'senha'), ('fone １１ ９８８８８-７７７７', '8888')): self.assertNotIn(gone, s.scrub(t, ['Loja'], []), t)

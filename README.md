@@ -9,7 +9,7 @@ On Ubuntu, Debian or Mint, download it and run:
 
     ./install.sh                  # shows what it will do and asks first
 
-It ends with two icons in your menu: open the office, and stop all rooms. Or open Claude Code in the folder and say **"install"**. On other Linux systems install `python3` (3.9+), `tmux`, `git`, `bubblewrap` (0.8+) and `claude` (`ttyd` is optional, for the advanced terminals) and run `./start.sh`, which prints the address.
+It ends with three icons in your menu: open the office, stop all rooms, and connect your Claude account. Or open Claude Code in the folder and say **"install"**. On other Linux systems install `python3` (3.9+), `tmux`, `git`, `bubblewrap` (0.8+) and `claude` (`ttyd` is optional, for the advanced terminals) and run `./start.sh`, which prints the address.
 
 Linux. Tested with Python 3.14, tmux 3.6, ttyd 1.7.7 and Claude Code 2.1.333. Interface in English, Portuguese and Spanish.
 
