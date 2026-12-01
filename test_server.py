@@ -730,6 +730,12 @@ class Test(Base):
         put(s.root() + '/ow1/.mcp.json', '{"mcpServers": {"Telegram-x": {"env": {"T": "SECRET"}}}}'); B = {'floor': ['ow1']}; self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_phone'); self.assertEqual(s.can_meet('ow1', {**B, 'only_me': ['ow1']}, {}, [], set()), 'out_ready'); self.assertNotIn('SECRET', json.dumps(s.agenda())); os.remove(s.root() + '/ow1/.mcp.json'); os.symlink('/etc/passwd', s.root() + '/ow1/.mcp.json'); self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_phone'); os.remove(s.root() + '/ow1/.mcp.json')
         self.assertEqual({n: sorted(os.listdir(f'{s.root()}/{n}')) for n in before}, before); self.consent(False)
 
+    def test_helpers_from_outside_the_team(self):
+        s.ACTING.clear()
+        for k in ('Explore', 'general-purpose', 'x:Plan', None, '<b>'): s.acts('hp', k, 'Read')
+        self.assertEqual(s.live('hp'), ['chief', 'explore', 'general-purpose', 'plan']); self.assertEqual(s.acting('hp', 'busy', None), s.live('hp')); self.assertEqual(s.acting('hp', 'idle', None), [])
+        s.ACTING['hp']['plan'] = (time.time() - 100, True); self.assertNotIn('plan', s.live('hp')); s.ACTING.clear(); self.assertEqual(s.live('hp'), []); self.assertEqual(s.acting('hp', 'busy', None), ['chief'])
+
     def test_update_button(self):
         import shutil
         D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}

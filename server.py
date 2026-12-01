@@ -1157,7 +1157,7 @@ def office():
             w = {'now': [c['text'] for c in commits(n, at, 3)], 'parking': todo(n, at)} if raw else get_wall(n)
         except (Err, OSError): w = {'now': [], 'parking': []}
         out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in op else None,
-                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'acting': acting(n, s['status'], active(b, n)) if s else ['chief'] if own and own[0]['status'] == 'busy' else [], 'reading': reading(n) if s and s['status'] == 'busy' else [], 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'live': live(n) if s and s['status'] == 'busy' else [], 'acting': acting(n, s['status'], active(b, n)) if s else ['chief'] if own and own[0]['status'] == 'busy' else [], 'reading': reading(n) if s and s['status'] == 'busy' else [], 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
@@ -2063,7 +2063,7 @@ READS = ('Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch')
 
 
 def acts(room, kind, tool=''):
-    a = str(kind or '').split(':')[-1]; a = a if re.fullmatch(r'[a-z0-9-]{1,40}', a) else 'chief'
+    a = str(kind or '').split(':')[-1].lower(); a = a if re.fullmatch(r'[a-z0-9-]{1,40}', a) else 'chief'
     r = ACTING.setdefault(room, {}); r[a] = (time.time(), tool in READS)
     for k in [k for k, v in list(r.items()) if v[0] < time.time() - 600]: r.pop(k, None)
 
@@ -2071,10 +2071,13 @@ def acts(room, kind, tool=''):
 STAGE = {'asking': ['architect', 'tech-lead'], 'refining': ['architect', 'tech-lead'], 'building': ['tdd-guide'], 'fixing': ['tdd-guide'], 'qa': ['qa'], 'reviewing': ['code-reviewer', 'security-reviewer']}
 
 
+def live(room): return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v[0] > time.time() - 90)
+
+
 def acting(room, status, j):
     """Who is working right now: who used a tool in the last minute and a half; until then, who the stage belongs to."""
     if status != 'busy': return []
-    return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v[0] > time.time() - 90) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
+    return live(room) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
 
 
 def reading(room): return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v[1] and v[0] > time.time() - 30)

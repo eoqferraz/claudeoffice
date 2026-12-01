@@ -194,19 +194,24 @@ const gear = () => el('g', { class: 'gear', transform: 'translate(0 -52)' }, el(
 const tip = $('tip'), tipAt = e => { tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 10) + 'px'; };
 const agName = a => { const k = 'an_' + a, v = t(k); return v === k ? a.replaceAll('-', ' ') : v; }, agDesc = a => { const k = 'ad_' + a, v = t(k); return v === k ? t('ad_other') : v; };
 // hover says who it is; a click opens the card. By keyboard the same card is in the room's Team tab
+const SEATS = [[1.5, 3.4], [5.7, 3.6], [3.4, 1.5], [3.7, 5.8], [1.7, 5.6], [5.6, 1.7]];   // around the meeting table
 let resting = new Map(), wasResting = new Set(); const deskAt = {};
 const bucket = () => Math.floor(Date.now() / 60000), mix = s => [...s].reduce((n, c) => (Math.imul(n ^ c.charCodeAt(0), 16777619)) >>> 0, 2166136261);
 // who is free in a room that is on; a few at a time, others next
 function rest() {
-  const read = E.projects.flatMap(p => (p.reading || []).filter(a => crew(p).includes(a)).map(a => [p, a])).slice(0, ASPOTS.length).map(([p, a], i) => [`${p.name}:${a}`, [p, a, ASPOTS[i], 1]]);
-  const free = E.projects.filter(p => p.status || p.own).flatMap(p => crew(p).filter(a => !p.acting?.includes(a) && !busyNote(`${p.name}:${a}`)).map(a => [p, a])), k = bucket();
-  const next = new Map([...read, ...free.map(x => [mix(x[0].name + x[1] + k), x]).sort((a, b) => a[0] - b[0]).slice(0, Math.min(SPOTS.length, Math.ceil(free.length * .5))).map(([, [p, a]], i) => [`${p.name}:${a}`, [p, a, SPOTS[i]]])]);
+  // who plans or researches takes the idle ones of the project to the meeting room
+  let seat = Math.min(3, E.meetings.filter(m => m.state !== 'closed').length) * 2 + (E.agenda?.running?.rooms || []).length; const team = [];
+  for (const p of E.projects) { const a = lead(p); if (!a) continue; for (const x of [a, ...crew(p).filter(x => x !== a && !p.acting?.includes(x) && !busyNote(`${p.name}:${x}`))].slice(0, 5)) if (seat < 6) team.push([`${p.name}:${x}`, [p, x, [...SEATS[seat++], x === a ? 'talk' : 'sit'], 2]]); }
+  const met = new Set(team.map(x => x[0]));
+  const read = E.projects.flatMap(p => (p.reading || []).filter(a => crew(p).includes(a) && !met.has(`${p.name}:${a}`)).map(a => [p, a])).slice(0, ASPOTS.length).map(([p, a], i) => [`${p.name}:${a}`, [p, a, ASPOTS[i], 1]]);
+  const free = E.projects.filter(p => p.status || p.own).flatMap(p => crew(p).filter(a => !p.acting?.includes(a) && !busyNote(`${p.name}:${a}`) && !met.has(`${p.name}:${a}`)).map(a => [p, a])), k = bucket();
+  const next = new Map([...team, ...read, ...free.map(x => [mix(x[0].name + x[1] + k), x]).sort((a, b) => a[0] - b[0]).slice(0, Math.min(SPOTS.length, Math.ceil(free.length * .5))).map(([, [p, a]], i) => [`${p.name}:${a}`, [p, a, SPOTS[i]]])]);
   if ([...next.keys()].join() !== [...resting.keys()].join()) { wasResting = new Set(resting.keys()); resting = next; } else for (const [k, v] of next) resting.set(k, v);
 }
 function say(g, p, a) {
   const on = p.acting?.includes(a);
-  g.onpointerenter = e => { tip.replaceChildren(h('b', {}, agName(a)), h('br'), p.title, ...(on || resting.has(`${p.name}:${a}`) ? [h('br'), t(resting.get(`${p.name}:${a}`)?.[3] ? 'reading_now' : on ? 'working_now' : 'resting_now')] : [])); tip.hidden = false; tipAt(e); }; g.onpointermove = tipAt; g.onpointerleave = () => { tip.hidden = true; };
-  g.onclick = e => { e.stopPropagation(); tip.hidden = true; openAgent(p.name, a); };
+  g.onpointerenter = e => { tip.replaceChildren(h('b', {}, agName(a)), h('br'), p.title, ...(on || resting.has(`${p.name}:${a}`) ? [h('br'), t(resting.get(`${p.name}:${a}`)?.[3] === 2 ? 'meeting_now' : resting.get(`${p.name}:${a}`)?.[3] ? 'reading_now' : on ? 'working_now' : 'resting_now')] : [])); tip.hidden = false; tipAt(e); }; g.onpointermove = tipAt; g.onpointerleave = () => { tip.hidden = true; };
+  g.onclick = e => { e.stopPropagation(); tip.hidden = true; crew(p).includes(a) ? openAgent(p.name, a) : openRoom(p.name); };
 }
 const coming = new Set();   // walking back to their desk
 function worker(a, p, px, py, i, wx, wy) {
@@ -227,10 +232,18 @@ function phone(x, y, z, p, on) {
   const o = el('g', { class: 'glow tap' }, el('title', {}, t('phone')), g, el('path', { transform: `translate(${a} ${b})`, d: 'M-9 -4Q-9 -10 0 -10Q9 -10 9 -4L5 -3L4 -6Q0 -7 -4 -6L-5 -3Z', fill: c[0], stroke: '#fff', 'stroke-width': 1.2 }));
   o.onclick = e => { e.stopPropagation(); openPhone(p); }; return o;
 }
+// somebody from outside the team (Claude's own helpers): comes in by the door, sits at the visitor's desk, leaves at the end
+const guests = {}, LEAD = ['plan', 'planner', 'explore'], lead = p => (p.live || []).find(a => LEAD.includes(a));
+const visitor = p => (p.live || []).find(a => !crew(p).includes(a) && !LEAD.includes(a));   // ponytail: one visitor drawn per room; a second desk if it is ever missed
+function visits() {
+  for (const p of E.projects) { const r = p.name, a = guests[r], v = visitor(p), id = `${r}:${a || v}`, door = place[r] && [[place[r][0], place[r][1]], [place[r][0], place[r][2] - .4]]; if (!door || coming.has(id)) continue;
+    if (a && v !== a && !busyNote(id)) { const q = deskAt[id], g = el('g', { class: 'walker' }, person(color(a), false)); delete guests[r]; draw(); if (q) { $('walkers').append(g); go(g, [[q[2], q[3]], [q[2], door[1][1]], door[1], door[0]], () => g.remove()); } }
+    else if (!a && v) { guests[r] = v; coming.add(id); draw(); const q = deskAt[id], g = el('g', { class: 'walker' }, person(color(v), false)); $('walkers').append(g); go(g, [door[0], door[1], [q[2], door[1][1]], [q[2], q[3]]], () => { g.remove(); coming.delete(id); draw(); }); } }
+}
 // the board on a tripod: a post-it for each thing in the queue; the yellow one goes from hand to hand
 const spots = {}, notes = {};   // where each room is; who holds the post-it of its work
 const holds = (p, a) => notes[p.name]?.at === a, busyNote = id => Object.entries(notes).some(([r, n]) => [n.at, n.who].some(a => a && `${r}:${a}` === id));
-const holder = p => { const l = (p.acting || []).filter(a => crew(p).includes(a) && !p.reading?.includes(a)), n = notes[p.name]; return l.includes(n?.at) ? n.at : l.find(a => a !== 'chief') || l[0] || null; };
+const holder = p => { const l = (p.acting || []).filter(a => (crew(p).includes(a) || guests[p.name] === a) && !p.reading?.includes(a) && !resting.has(`${p.name}:${a}`)), n = notes[p.name]; return l.includes(n?.at) ? n.at : l.find(a => a !== 'chief') || l[0] || null; };
 function easel(p, x, y) {
   const n = (p.job?.queued || 0) + p.parkingTotal, at = (u, z, v = y) => P(x + u, v, z), leg = (a, b) => el('path', { d: `M${a}L${b}`, stroke: '#7b4a2a', 'stroke-width': 3.5, 'stroke-linecap': 'round' }), label = `${t('parking')}: ${n}` + (p.parking.length ? `. ${p.parking.slice(0, 5).join('; ')}` : '');
   const g = el('g', { class: 'glow tap' }, el('title', {}, label), el('ellipse', { cx: at(.75, 0)[0], cy: at(.75, 0)[1], rx: 24, ry: 12, fill: '#0002' }), leg(at(.75, 2), at(.75, 0, y - .5)), leg(at(.1, 0), at(.4, 2.1)), leg(at(1.4, 0), at(1.1, 2.1)));
@@ -253,7 +266,7 @@ async function pass(p) {
   try { if (n.at) await trip(p.name, n.at, true); const q = E.projects.find(x => x.name === p.name), next = q && holder(q); if (next) await trip(p.name, next, false); }
   finally { n.moving = false; n.who = null; draw(); }
 }
-function baton() { for (const p of E.projects) { const n = notes[p.name]; if (n && !n.moving && n.at !== holder(p)) pass(p); } }
+function baton() { for (const p of E.projects) { const n = notes[p.name]; if (n && !n.moving && n.at !== holder(p) && !coming.has(`${p.name}:${holder(p)}`)) pass(p); } }   // who is still arriving takes it later
 function room(p, X, Y, D) {
   let { ids, c, w, d } = plan(p = p.own && !p.status ? { ...p, status: null, busy: p.own.status === 'busy' } : { ...p, busy: p.status === 'busy' }), run = p.tmux || p.own?.tmux, tel = p.own?.telegram, own = p.own && !p.status, [s, l] = stat(p.status), txt = own ? t('own_here') : s, light = own ? LIGHT[p.own.status] || '#2a6a96' : l;
   const g = hit(`${p.title}: ${txt}. ${run ? t('sign_running') + '. ' : ''}${tel ? t('sign_phone') + '. ' : ''}${p.job ? t('st_' + p.job.state) + '.' : ''} ${t('now')}: ${p.now.join(', ') || '-'}. ${t('parking')}: ${p.parkingTotal}`, p.name, () => openRoom(p.name));
@@ -264,6 +277,7 @@ function room(p, X, Y, D) {
   spots[p.name] = { X, Y, w, easel: [X + w - 1.75, Y + 1.4] }; g.append(easel(p, X + w - 2.5, Y + .6));
   const cx0 = X + w / 2 - .75, cy0 = Y + 1.3;   // the chief, facing the team
   if (crew(p).includes('chief')) g.append(...desk(cx0, cy0, 'chief', p, 0)); else if (tel) g.append(box(cx0, cy0 + .1, 0, 1.5, .85, .9, WOOD));
+  if (guests[p.name]) g.append(...desk(X + .75, Y + 1.5, guests[p.name], p, 1));
   if (crew(p).includes('chief') || tel) g.append(phone(cx0 + .95, cy0 + .5, .9, p, tel));
   for (let n = 0; n * 4 < ids.length; n++) {
     const team = ids.slice(n * 4, n * 4 + 4), x = X + (w - c * 4.4) / 2 + .55 + n % c * 4.4, y = Y + 3.5 + Math.floor(n / c) * 4.3;
@@ -366,11 +380,11 @@ function go(g, pts, then) {
   const r = g._run = g.animate(pts.map((p, i) => ({ transform: px_(p), offset: len[i] / all })), { duration: Math.min(16000, all / 4 * 1000) }); g.classList.add('steps'); r.onfinish = () => { g.classList.remove('steps'); then?.(); };
 }
 function walk() {
-  const want = new Map(), seats = [[1.5, 3.4], [5.7, 3.6], [3.4, 1.5], [3.7, 5.8], [1.7, 5.6], [5.6, 1.7]];
+  const want = new Map(), seats = SEATS;
   needs().filter(d => d.proj).slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, [bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2], true, `${d.proj}: ${d.text}`]));
   E.meetings.filter(m => m.state !== 'closed').slice(0, 3).forEach((m, i) => [m.from, m.to].forEach((r, k) => want.set(`${m.id}:${r}`, [r, [mx[0] + seats[i * 2 + k][0], mx[1] + seats[i * 2 + k][1]], false, `${m.id}: ${r}`])));
   (E.agenda?.running?.rooms || []).slice(0, 6).forEach((r, i) => want.set('ag:' + r, [r, [mx[0] + seats[i][0], mx[1] + seats[i][1]], false, `${t('sync_' + E.agenda.running.id)}: ${titleOf(r)}`]));
-  for (const [id, [p, a, [x, y, what], lib]] of [...resting].sort((q, w) => q[1][2][0] + q[1][2][1] - w[1][2][0] - w[1][2][1])) want.set(`rest:${lib ? 'a' : 'k'}:${id}`, [p.name, [(lib ? ax : kx)[0] + x, y], false, '', [p, a, what, deskAt[id]]]);
+  for (const [id, [p, a, [x, y, what], lib]] of [...resting].sort((q, w) => q[1][2][0] + q[1][2][1] - w[1][2][0] - w[1][2][1])) want.set(`rest:${lib || 'k'}:${id}`, [p.name, [(lib === 2 ? mx : lib ? ax : kx)[0] + x, y], false, '', [p, a, what, deskAt[id]]]);
   for (const [id, g] of walking) if (!want.has(id)) {   // back home, by the same way
     walking.delete(id); const w = g._who, q = w && deskAt[w], home = q ? [q[2], q[3]] : place[g._room]?.slice(0, 2) || g._at; g.querySelector('.pose')?.setAttribute('class', 'pose');
     if (w && !resting.has(w)) { coming.add(w); const s = document.querySelector(`[data-w="${CSS.escape(w)}"]`); if (s) s.style.visibility = 'hidden'; }
@@ -378,9 +392,9 @@ function walk() {
   }
   for (const [id, [r, to, paper, title, idle]] of want) { let g = walking.get(id);
     if (g) { if (g._at[0] !== to[0] || g._at[1] !== to[1]) go(g, [g._at, to]); continue; }
-    if (idle) { const [p, a, what, q] = idle, pose = el('g', { class: 'pose' }, person(color(a), false, a === 'chief')); if (what === 'cup') pose.append(cup()); if (what === 'read') pose.append(el('g', { class: 'book' }, el('path', { d: 'M-9 -20L0 -17L9 -20V-9L0 -6L-9 -9Z', fill: '#fff', stroke: '#2a6a96', 'stroke-width': 1.4 }), el('path', { d: 'M0 -17V-6', stroke: '#2a6a96' })));
+    if (idle) { const [p, a, what, q] = idle, pose = el('g', { class: 'pose' }, person(color(a), false, a === 'chief')); if (p.live?.includes(a)) pose.append(gear()); if (what === 'cup') pose.append(cup()); if (what === 'read') pose.append(el('g', { class: 'book' }, el('path', { d: 'M-9 -20L0 -17L9 -20V-9L0 -6L-9 -9Z', fill: '#fff', stroke: '#2a6a96', 'stroke-width': 1.4 }), el('path', { d: 'M0 -17V-6', stroke: '#2a6a96' })));
       if (what === 'talk') pose.append(el('g', { class: 'talk' }, el('path', { d: 'M6 -58h22q5 0 5 5v8q0 5 -5 5h-12l-6 6v-6h-4q-5 0 -5 -5v-8q0 -5 5 -5z', fill: '#fff', stroke: '#262a52' }), ...[10, 17, 24].map(x => el('circle', { cx: x, cy: -49, r: 2, fill: '#262a52' }))));
-      g = el('g', { class: 'walker who rest' }, pose); g._who = `${p.name}:${a}`; g._room = r; say(g, p, a); $('walkers').append(g); walking.set(id, g); go(g, q ? route([q[2], q[3]], r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
+      g = el('g', { class: 'walker who rest' }, pose); g._who = `${p.name}:${a}`; g._room = r; say(g, p, a); $('walkers').append(g); walking.set(id, g); go(g, q ? route([q[2], q[3]], r, to) : place[r] ? route(place[r].slice(0, 2), r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
     g = el('g', { class: 'walker' }, el('title', {}, title), person(color(r), paper, true)); g._room = r; $('walkers').append(g); walking.set(id, g); go(g, place[r] ? route(place[r].slice(0, 2), r, to) : [to, to]); }
 }
 // during a round the Director leaves the desk and walks through the rooms doing it
@@ -668,7 +682,7 @@ async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline') + ' ' + t('panic_down'); $('scene').style.opacity = .4; return; }
   if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
   $('newBar').hidden = !E.update; panicSee(); requestAnimationFrame(panicBtn); const al = E.alert?.[0], wb = { off: 'wall_off', no_key: 'no_key', no_wall: 'no_wall' }[E.wall] || (al && 'alert_' + al) || ''; $('wallBar').hidden = !wb; if ($('wallBar').textContent !== (wb && t(wb))) $('wallBar').textContent = wb && t(wb); $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach();
-  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [...resting.keys()])]); if (s !== sig) { sig = s; draw(); walk(); } baton(); tourNow();
+  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [...resting.keys()])]); if (s !== sig) { sig = s; draw(); walk(); } visits(); baton(); tourNow();
   const p = JSON.stringify([E.decisions, E.asks, E.suggest, E.projects.map(p => [p.title, p.job]), E.pending, E.tour, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
   if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); } else if ($('dMeet').open && !document.hidden) agendaIn(); else if ($('dSrv').open) srvIn();
 }
