@@ -45,7 +45,6 @@
   "nothing": "Nothing to do.",
   "opt_keep": "Keep the position of {0}",
   "opt_none": "Close without a conclusion",
-  "closed_by_director": "Closed by the Director.",
   "demo_q1": "How long should an abandoned cart last?",
   "demo_a1": "30 minutes",
   "demo_a2": "24 hours",
@@ -71,7 +70,7 @@
   "director_room": "Director's room",
   "post_its": "Post-it board",
   "meeting_room": "Meeting room",
-  "legend": "Click a room to open it. Green light: working. Yellow: free. Blue: command running. Red: needs you in the terminal. Gray: closed.",
+  "legend": "Click a room to open it. Green light: working. Yellow: free. Blue: command running. Red: needs you in the terminal. Gray: closed. Cabinet: settings. Cork board: post-its. Round table: meetings.",
   "folder_name": "Folder name",
   "ready_teams": "Ready-made teams",
   "team_full": "Full flow",
@@ -184,7 +183,12 @@
   "wiki_fail": "Could not load {0}.",
   "wiki_index": "Index",
   "permissions": "Permissions",
-  "allow_office": "New rooms may use the office command (cards and meetings) without asking each time"
+  "allow_office": "New rooms may use the office command (cards and meetings) without asking each time",
+  "too_many_cards": "This room already has 30 open cards on the desk.",
+  "wall_overwrite": "The room changed the board meanwhile. Replace it with your version?",
+  "saved": "Saved.",
+  "end_confirm": "End this meeting?",
+  "round_remove_confirm": "Remove this round?"
  },
  "pt": {
   "bad_language": "Escolha um idioma.",
@@ -232,7 +236,6 @@
   "nothing": "Nada a fazer.",
   "opt_keep": "Fica a posição de {0}",
   "opt_none": "Encerrar sem conclusão",
-  "closed_by_director": "Encerrada pelo diretor.",
   "demo_q1": "O carrinho deve expirar depois de quanto tempo parado?",
   "demo_a1": "30 minutos",
   "demo_a2": "24 horas",
@@ -258,7 +261,7 @@
   "director_room": "Sala do diretor",
   "post_its": "Quadro de post-its",
   "meeting_room": "Sala de reunião",
-  "legend": "Clique numa sala para abrir. Luz verde: trabalhando. Amarela: livre. Azul: comando rodando. Vermelha: pede você no terminal. Cinza: fechada.",
+  "legend": "Clique numa sala para abrir. Luz verde: trabalhando. Amarela: livre. Azul: comando rodando. Vermelha: pede você no terminal. Cinza: fechada. Armário: configurações. Quadro de cortiça: post-its. Mesa redonda: reuniões.",
   "folder_name": "Nome da pasta",
   "ready_teams": "Equipes prontas",
   "team_full": "Fluxo completo",
@@ -371,7 +374,12 @@
   "wiki_fail": "Não consegui carregar {0}.",
   "wiki_index": "Índice",
   "permissions": "Permissões",
-  "allow_office": "Salas novas podem usar o comando do escritório (cartões e reuniões) sem pedir a cada vez"
+  "allow_office": "Salas novas podem usar o comando do escritório (cartões e reuniões) sem pedir a cada vez",
+  "too_many_cards": "Esta sala já tem 30 cartões abertos na mesa.",
+  "wall_overwrite": "A sala mudou a lousa nesse meio-tempo. Trocar pela sua versão?",
+  "saved": "Salvo.",
+  "end_confirm": "Encerrar esta reunião?",
+  "round_remove_confirm": "Remover esta ronda?"
  },
  "es": {
   "bad_language": "Elige un idioma.",
@@ -419,7 +427,6 @@
   "nothing": "Nada que hacer.",
   "opt_keep": "Se mantiene la posición de {0}",
   "opt_none": "Cerrar sin conclusión",
-  "closed_by_director": "Cerrada por el director.",
   "demo_q1": "¿Cuánto debe durar un carrito abandonado?",
   "demo_a1": "30 minutos",
   "demo_a2": "24 horas",
@@ -445,7 +452,7 @@
   "director_room": "Sala del director",
   "post_its": "Tablero de notas",
   "meeting_room": "Sala de reuniones",
-  "legend": "Haz clic en una sala para abrirla. Luz verde: trabajando. Amarilla: libre. Azul: comando en marcha. Roja: te necesita en la terminal. Gris: cerrada.",
+  "legend": "Haz clic en una sala para abrirla. Luz verde: trabajando. Amarilla: libre. Azul: comando en marcha. Roja: te necesita en la terminal. Gris: cerrada. Archivador: configuración. Tablero de corcho: notas. Mesa redonda: reuniones.",
   "folder_name": "Nombre de la carpeta",
   "ready_teams": "Equipos listos",
   "team_full": "Flujo completo",
@@ -558,6 +565,11 @@
   "wiki_fail": "No se pudo cargar {0}.",
   "wiki_index": "Índice",
   "permissions": "Permisos",
-  "allow_office": "Las salas nuevas pueden usar el comando de la oficina (tarjetas y reuniones) sin preguntar cada vez"
+  "allow_office": "Las salas nuevas pueden usar el comando de la oficina (tarjetas y reuniones) sin preguntar cada vez",
+  "too_many_cards": "Esta sala ya tiene 30 tarjetas abiertas en el escritorio.",
+  "wall_overwrite": "La sala cambió la pizarra mientras tanto. ¿Reemplazarla con tu versión?",
+  "saved": "Guardado.",
+  "end_confirm": "¿Terminar esta reunión?",
+  "round_remove_confirm": "¿Quitar esta ronda?"
  }
 }

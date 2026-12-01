@@ -13,7 +13,7 @@ mkdir -p "$D"; chmod 700 "$D"
 p=$(cat "$D/ttyd.pid" 2>/dev/null);   [ -n "$p" ] && ps -o args= -p "$p" | grep -qF "ttyd -i $S"  && kill "$p"
 p=$(cat "$D/server.pid" 2>/dev/null); [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && kill "$p"
 : >"$D/ttyd.pid"; : >"$D/server.pid"
-[ "$1" = stop ] && { [ "$CLAUDEOFFICE_TAILSCALE" = 1 ] && tailscale serve --https=443 off; exit 0; }
+[ "$1" = stop ] && { [ -f "$D/tailscale" ] && tailscale serve --https=443 off && : >"$D/tailscale" && mv "$D/tailscale" "$D/tailscale.off"; exit 0; }   # only undoes what we turned on
 for c in python3 tmux ttyd claude git; do command -v $c >/dev/null || { echo "please install: $c"; exit 1; }; done
 [ "$CLAUDEOFFICE_TAILSCALE" = 1 ] && { N=$(tailscale status --self --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))') || exit 1; export CLAUDEOFFICE_HOSTS="$N"; }
 sleep 1
@@ -27,4 +27,4 @@ if ! kill -0 $w 2>/dev/null || ! grep -q 'page:' "$D/server.log"; then echo "the
 kill -0 $t 2>/dev/null || { echo "ttyd did not start:"; cat "$D/ttyd.log"; kill $w; exit 1; }
 cat "$D/server.log"
 # only publishes after confirming that who answers on the port is our server
-[ -z "$N" ] || { tailscale serve --bg --https=443 "http://127.0.0.1:$WEB" >/dev/null && echo "on the tailnet: https://$N/?token=$(cat "$D/token")"; }
+[ -z "$N" ] || { tailscale serve --bg --https=443 "http://127.0.0.1:$WEB" >/dev/null && : >"$D/tailscale" && echo "on the tailnet: https://$N/?token=$(cat "$D/token")"; }
