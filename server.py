@@ -2,6 +2,7 @@
 """claudeoffice: web page, API and tmux sessions. Standard library only.
 
   server.py [ip] [port]          serve the page (default 127.0.0.1 8080)
+  server.py --bring FOLDER NAME  what would come from an existing project (--go copies it, --looked after reading the list)
   server.py --demo [ip] [port]   fictional data, never touches tmux or claude
 
 Run by the rooms, through the DATA/office link:
@@ -22,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
-import base64, fcntl, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import base64, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 import wall
 
 DEMO = '--demo' in sys.argv
@@ -2228,6 +2229,47 @@ def resume(d):
     return 200, panic_view()
 
 
+# ---------- bringing an existing project: a fresh copy with only what is in its git; the original is never touched ----------
+LOOKS_SECRET = re.compile(rb'-----BEGIN [A-Z ]*PRIVATE KEY|\b(sk-ant-|ghp_|gho_|github_pat_|xox[bap]-|AKIA[0-9A-Z]{12}|AIza[\w-]{20})|\b\d{8,10}:AA[\w-]{30,}|(?i:(passw(or)?d|senha|secret|api_?key|token)[\'"]?\s*(=>|[:=])\s*[\'"][^\'"\s$<{]{8,}[\'"])')
+
+
+def src_git(src, *a): return subprocess.run(['git', '-C', src, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', *a], capture_output=True, timeout=120, env={k: v for k, v in os.environ.items() if not k.startswith('GIT_')})
+
+
+def inspect_source(src):
+    """What stops a project from coming, what will stay behind, and what deserves a look. Paths only, never contents."""
+    stop, look, g = [], [], os.path.join(src, '.git')
+    if os.path.islink(src) or not os.path.isdir(g) or os.path.islink(g): return {'stop': ['it is not a git project'], 'look': [], 'ignored': []}
+    if src_git(src, 'status', '--porcelain', '-uall').stdout.strip(): stop.append('there are changes not saved in git')
+    files = [f.decode('utf-8', 'surrogateescape') for f in src_git(src, 'ls-files', '-z').stdout.split(b'\0') if f]
+    for f in files:
+        p, n = os.path.join(src, f), os.path.basename(f)
+        if n in ('.gitmodules', '.mcp.json') or any(fnmatch.fnmatch(n, h) for h in HIDE) and not n.endswith(('.example', '.sample')): stop.append('tracked and should not be: ' + f); continue
+        try:
+            if os.path.islink(p) or not os.path.isfile(p): continue
+            if os.path.getsize(p) > 50 << 20: stop.append('too big: ' + f); continue
+            if os.path.getsize(p) < 2 << 20 and LOOKS_SECRET.search(read(p)): look.append(f)
+        except OSError: continue
+    for d, ds, fs in os.walk(src):
+        ds[:] = [x for x in ds if x not in ('node_modules', 'vendor') and not os.path.islink(os.path.join(d, x))]
+        if d != src and '.git' in ds + fs: stop.append('another git inside: ' + os.path.relpath(d, src)); ds[:] = [x for x in ds if x != '.git']
+        if d == src: ds[:] = [x for x in ds if x != '.git']
+    ignored = [x.decode('utf-8', 'replace')[3:] for x in src_git(src, 'status', '--porcelain', '--ignored', '-z').stdout.split(b'\0') if x.startswith(b'!! ')]
+    return {'stop': stop, 'look': look, 'ignored': ignored}
+
+
+def bring(src, name, go=False, accept=False):
+    src = os.path.realpath(src); r = inspect_source(src)
+    if not go or r['stop'] or r['look'] and not accept: return r
+    if not NAME.fullmatch(name) or name in projects() or os.path.lexists(os.path.join(root(), name)): raise Err(409, 'project_exists')
+    p = os.path.join(root(), name); e = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    subprocess.run(['git', 'clone', '-q', '--depth', '1', '--single-branch', '--template=', '-c', 'core.hooksPath=/dev/null', 'file://' + src, p], check=True, timeout=600, env=e)   # no history: an old leak does not come along
+    subprocess.run(['git', '-C', p, 'remote', 'remove', 'origin'], check=True, env=e)
+    set_up_room(name, True)
+    with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
+    return {**r, 'made': p}
+
+
 # ---------- agenda: routines where the subjects of several projects are compared ----------
 # Nobody is woken: the office reads the notes each room already writes, a moderator with no tools compares them, and nothing leaves a project before the Director sends it.
 SUBJECTS = ('chiefs', 'architects', 'quality', 'security', 'design')
@@ -2791,6 +2833,10 @@ def main():
         v = panic({'cli': True})[1]
         if not v['kept']: print(tr('panic_memory'))
         print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
+    if args[:1] == ['--bring'] and len(args) >= 3:
+        prepare(); r = bring(args[1], args[2], '--go' in args, '--looked' in args)
+        for k in ('stop', 'look', 'ignored', 'made'): print(f'{k}:', *([r[k]] if isinstance(r.get(k), str) else r.get(k, [])), sep='\n  ')
+        return
     ip, port = (args + ['127.0.0.1', '8080'][len(args):])[:2]
     s = make_server(ip, int(port))
     if DEMO: demo_data(); signal.signal(signal.SIGTERM, lambda *_: (shutil.rmtree(_tmp, ignore_errors=True), os._exit(0)))
