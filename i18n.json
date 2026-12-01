@@ -37,7 +37,7 @@
   "bad_host": "Host not allowed.",
   "bad_origin": "Origin not allowed.",
   "not_found": "Not found.",
-  "no_terminal": "The terminal is down. Run ./start.sh.",
+  "no_terminal": "Advanced terminals need ttyd installed and the office restarted.",
   "server_error": "It did not work. Try again; if it goes on, restart the office.",
   "setup_first": "Finish the settings first.",
   "git_failed": "Project created, but git could not be started in it.",
@@ -334,7 +334,11 @@
   "pt_publish_failed": "After a failed publication",
   "pt_before_back": "Before going back",
   "pt_back": "Went back",
-  "demo_w11": "Open the page and see the hours"
+  "demo_w11": "Open the page and see the hours",
+  "nested_git": "The folder {0} has its own git inside; the office cannot save it exactly.",
+  "file_too_big": "The file {0} is too big to enter a saved point.",
+  "office_busy": "The office is running checks or a publication. Try again in a moment.",
+  "reviews_by_room": "The reviews were reported by the room; the office does not verify who wrote them."
  },
  "pt": {
   "bad_language": "Escolha um idioma.",
@@ -374,7 +378,7 @@
   "bad_host": "Endereço não permitido.",
   "bad_origin": "Origem não permitida.",
   "not_found": "Não encontrado.",
-  "no_terminal": "O terminal está fora do ar. Rode ./start.sh.",
+  "no_terminal": "Os terminais avançados precisam do ttyd instalado e do escritório reiniciado.",
   "server_error": "Não deu certo. Tente de novo; se continuar, reinicie o escritório.",
   "setup_first": "Termine as configurações antes.",
   "git_failed": "Projeto criado, mas não consegui iniciar o git nele.",
@@ -671,7 +675,11 @@
   "pt_publish_failed": "Depois de uma publicação que falhou",
   "pt_before_back": "Antes de voltar",
   "pt_back": "Voltou",
-  "demo_w11": "Abrir a página e ver os horários"
+  "demo_w11": "Abrir a página e ver os horários",
+  "nested_git": "A pasta {0} tem um git próprio; o escritório não consegue salvá-la com exatidão.",
+  "file_too_big": "O arquivo {0} é grande demais para um ponto salvo.",
+  "office_busy": "O escritório está rodando verificações ou uma publicação. Tente de novo daqui a pouco.",
+  "reviews_by_room": "As revisões foram informadas pela sala; o escritório não confere quem escreveu."
  },
  "es": {
   "bad_language": "Elige un idioma.",
@@ -711,7 +719,7 @@
   "bad_host": "Host no permitido.",
   "bad_origin": "Origen no permitido.",
   "not_found": "No encontrado.",
-  "no_terminal": "La terminal está caída. Ejecuta ./start.sh.",
+  "no_terminal": "Las terminales avanzadas necesitan ttyd instalado y reiniciar la oficina.",
   "server_error": "No funcionó. Inténtalo de nuevo; si sigue, reinicia la oficina.",
   "setup_first": "Termina la configuración primero.",
   "git_failed": "Proyecto creado, pero no se pudo iniciar git en él.",
@@ -1008,6 +1016,10 @@
   "pt_publish_failed": "Después de una publicación fallida",
   "pt_before_back": "Antes de volver",
   "pt_back": "Volvió",
-  "demo_w11": "Abrir la página y ver los horarios"
+  "demo_w11": "Abrir la página y ver los horarios",
+  "nested_git": "La carpeta {0} tiene su propio git; la oficina no puede guardarla con exactitud.",
+  "file_too_big": "El archivo {0} es demasiado grande para un punto guardado.",
+  "office_busy": "La oficina está ejecutando comprobaciones o una publicación. Inténtalo en un momento.",
+  "reviews_by_room": "Las revisiones fueron informadas por la sala; la oficina no verifica quién las escribió."
  }
 }

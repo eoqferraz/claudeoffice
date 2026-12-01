@@ -271,20 +271,28 @@ class Test(Base):
         s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); self.assertEqual(job()['tree'], tree); s.job_review('bld', self.OK); self.assertEqual(job()['state'], 'ready')
         self.assertEqual(P('accept', tree='x', checked=1)[1]['error'], 'plan_changed'); self.assertEqual(P('accept', tree=tree, checked=0)[1]['error'], 'check_all')
         put(R + 'app.sh', 'echo late\n'); self.assertEqual(P('accept', tree=tree, checked=1)[1]['error'], 'code_changed'); self.assertEqual(job()['state'], 'building')
+        s.job_test('bld', '["sh app.sh"]'); os.makedirs(R + 'sub/.git'); s.work(job()); self.assertEqual(job()['state'], 'fixing'); self.assertIn('could not finish', job()['result']); os.rmdir(R + 'sub/.git'); os.rmdir(R + 'sub')   # tells why instead of repeating
+        with s.board(rev=False) as b: s.active(b, 'bld')['fails'] = 0
+        put(R + 'app.sh', 'echo x >> log.txt; [ $(wc -l < log.txt) -gt 9 ] && exit 1; exit 0\n'); s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); self.assertEqual(job()['state'], 'testing'); s.run_checks(job()); self.assertIn(job()['state'], ('testing', 'reviewing'))   # checks that write files run once more
+        with s.board(rev=False) as b: s.move(b, s.active(b, 'bld'), 'building')
+        os.remove(R + 'log.txt')
         for _ in range(3): s.job_test('bld', '["false"]') if job()['state'] in ('building', 'fixing') else None; P('checks', checks=['false']); s.run_checks(job())
         self.assertEqual(job()['state'], 'stuck'); self.assertEqual(P('correct', text='again')[0], 200); self.assertEqual((job()['state'], job()['fails']), ('fixing', 0))
         put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '[]'); P('checks', checks=[]); s.run_checks(job()); s.job_review('bld', self.OK); self.assertEqual(P('accept', tree=job()['tree'], checked=1)[0], 200); self.assertIsNone(job())
         s.job_test  # run limits: output and time
-        self.assertEqual(s.execute('bld', 'sleep 30', .5)[0], 124); self.assertNotIn('CLAUDEOFFICE_DATA', s.execute('bld', 'env')[1]); self.assertLessEqual(len(s.execute('bld', 'yes | head -c 300000')[1]), 64 << 10)
+        self.assertEqual(s.execute('bld', 'sleep 30', .5)[0], 124); os.environ['MY_API_KEY'] = 'k'; o = s.execute('bld', 'env')[1]; self.assertNotIn('CLAUDEOFFICE_DATA', o); self.assertNotIn('MY_API_KEY', o); self.assertLessEqual(len(s.execute('bld', 'yes | head -c 300000')[1]), 64 << 10)
         self.notices(); self.consent(False)
 
     def test_points(self):
         self.new('pts'); R = s.root() + '/pts/'; put(R + 'a', '1'); put(R + '.env', 'SECRET'); subprocess.run(['git', 'init', '-q', R]); put(R + '.git/hooks/post-checkout', f'#!/bin/sh\ntouch {T}/HOOKED\n'); os.chmod(R + '.git/hooks/post-checkout', 0o755)
-        os.truncate(os.open(R + 'huge', os.O_CREAT | os.O_WRONLY), 21 << 20); os.symlink('/etc/passwd', R + 'ln'); put(R + '.gitattributes', '* filter=evil\n'); head = get(R + '.git/HEAD')
-        s.point('pts', 'one'); t1 = s.tree_of('pts'); self.assertEqual(t1, s.tree_of('pts')); self.assertEqual(sorted(s.shadow('pts', 'ls-tree', '-r', '--name-only', t1).split()), ['.gitattributes', '.gitignore', 'CLAUDE.md', 'a', 'ln'] if os.path.exists(R + '.gitignore') else ['.gitattributes', 'CLAUDE.md', 'a', 'ln'])
+        os.symlink('/etc/passwd', R + 'ln'); put(R + '.gitattributes', '* filter=evil\n'); put(R + '.gitignore', 'deploy/\n'); os.mkdir(R + 'deploy'); put(R + 'deploy/office.sh', '1'); head = get(R + '.git/HEAD')
+        s.point('pts', 'one'); t1 = s.tree_of('pts'); self.assertEqual(t1, s.tree_of('pts')); self.assertEqual(sorted(s.shadow('pts', 'ls-tree', '-r', '--name-only', t1).split()), ['.gitattributes', '.gitignore', 'CLAUDE.md', 'a', 'deploy/office.sh', 'ln'])
+        put(R + 'deploy/office.sh', '2'); self.assertNotEqual(s.tree_of('pts'), t1); put(R + 'deploy/office.sh', '1'); self.assertEqual(s.tree_of('pts'), t1)   # ignored by the project, still part of what is approved
+        os.makedirs(R + 'sub/.git'); self.assertEqual(self.err(lambda: s.tree_of('pts')), 'nested_git'); os.rmdir(R + 'sub/.git'); os.rmdir(R + 'sub')
+        os.truncate(os.open(R + 'huge', os.O_CREAT | os.O_WRONLY), 51 << 20); self.assertEqual(self.err(lambda: s.tree_of('pts')), 'file_too_big'); os.remove(R + 'huge')
         put(R + 'a', '2'); put(R + 'b', 'new'); self.assertNotEqual(s.tree_of('pts'), t1); p = s.points('pts')[-1]; self.assertEqual(p['label'], 'one')
         self.assertEqual(self.post('/api/restore', project='pts', id='HEAD')[0], 404); self.assertEqual(self.post('/api/restore', project='pts', id=p['id'])[0], 200)
-        self.assertEqual(get(R + 'a'), '1'); self.assertFalse(os.path.exists(R + 'b')); self.assertEqual(get(R + '.env'), 'SECRET'); self.assertTrue(os.path.exists(R + 'huge')); self.assertFalse(os.path.exists(T + '/HOOKED')); self.assertEqual(get(R + '.git/HEAD'), head)
+        self.assertEqual(get(R + 'a'), '1'); self.assertFalse(os.path.exists(R + 'b')); self.assertEqual(get(R + '.env'), 'SECRET'); self.assertFalse(os.path.exists(T + '/HOOKED')); self.assertEqual(get(R + '.git/HEAD'), head)
         q = next(x for x in s.points('pts') if x['label'] == 'before_back'); self.assertEqual(self.post('/api/restore', project='pts', id=q['id'])[0], 200); self.assertEqual(get(R + 'b'), 'new')   # going back can be undone
         ss = s.sessions; s.sessions = lambda: [{'cwd': R, 'status': 'busy', 'tmux': 'pts', 'pid': 1, 'pane': '%0'}]
         try: self.assertEqual(self.post('/api/restore', project='pts', id=p['id'])[1]['error'], 'room_working')
@@ -298,6 +306,7 @@ class Test(Base):
         self.assertEqual(self.post('/api/secret', project='pub', name='DEPLOY_KEY', value='hunter2secret')[1], {'names': ['DEPLOY_KEY']}); self.assertEqual(os.stat(s.DATA + '/secrets/pub.json').st_mode & 0o777, 0o600)
         self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(get(T + '/pub.log').split(), ['up', 'check'])
         self.assertNotIn('hunter2', json.dumps(self.req('GET', '/api/job?project=pub')[1]) + json.dumps(s.load_board())); self.assertIn('***', job()['result'])
+        sc = get(R + 'deploy/office.sh'); put(R + 'deploy/office.sh', 'evil'); self.assertEqual(P('undo')[1]['error'], 'code_changed'); put(R + 'deploy/office.sh', sc)
         self.assertEqual(P('undo')[1], {'ok': True}); self.assertEqual(get(T + '/pub.log').split()[-1], 'undo')
         self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200)
         with s.board(rev=False) as b: s.active(b, 'pub')['started'] = True   # the server died in the middle
@@ -343,6 +352,7 @@ class Test(Base):
         old = os.getcwd(); os.chdir(R); cl, s.CLI = s.CLI, True
         try:
             for bad in ('', '{}', ev(tool_name='mcp__x'), ev(tool_input='x'), ev(hook_event_name='X'), ev(tool_input={'command': 'sudo x'})): self.assertEqual(json.loads(s.hook(bad, .1))['hookSpecificOutput']['decision']['behavior'], 'deny', bad)
+            self.assertIn('Too long', json.loads(s.hook(ev(tool_input={'command': 'echo ' + 'x' * 5000}), .1))['hookSpecificOutput']['decision']['message'])
             self.assertEqual(json.loads(s.hook(ev(), .1))['hookSpecificOutput']['decision']['message'], 'The Director did not answer.')
         finally: os.chdir(old); s.CLI = cl
         self.assertEqual(self.post('/api/permission', id='../x', allow=True)[0], 409)

@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
-import fcntl, hashlib, hmac, json, os, re, secrets, shlex, shutil, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import fcntl, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 
 DEMO = '--demo' in sys.argv
 ROOT = os.path.dirname(os.path.realpath(__file__))
@@ -489,6 +489,8 @@ def change_agent(proj, ag, act):
     if st == 'edited': raise Err(409, 'agent_edited', ag)
     if act == 'install' and st == 'absent':
         with open(p, 'xb') as g: g.write(read(os.path.join(AGENTS, ag + '.md')))
+        gi = os.path.join(inside(proj, '.claude'), '.gitignore'); t = read_doc(gi)
+        if t is not None and t.startswith('.gitignore\n') and f'agents/{ag}.md' not in t.splitlines(): write_atomic(gi, t.rstrip('\n') + f'\nagents/{ag}.md\n')   # existing project: keep ours out of their git
     if act == 'remove' and st == 'installed': os.remove(p)
     return 200, {'state': agent_state(d, ag)}
 
@@ -712,7 +714,7 @@ def move(b, j, state):
     if state in OVER:
         nxt = not active(b, j['room']) and next((x for x in b['jobs'] if x['room'] == j['room'] and x['state'] == 'queued'), None)
         if nxt: move(b, nxt, 'asking')
-        elif state == 'done': notice(b, j['room'], f"WORK {j['id']}: it is done. Record it in history and update the board.", meeting=True, keep=True)
+        if state == 'done': notice(b, j['room'], f"WORK {j['id']}: it is done. Record it in history and update the board.", meeting=True, keep=True)
     elif state not in (*WAITS, 'queued'): notice(b, j['room'], f"WORK {j['id']}: the state is {state}. Run: {office_cmd()} work read {j['room']}", meeting=True, keep=True)
 
 
@@ -883,14 +885,16 @@ def job_continue(d):
 
 
 # ---------- saved points (shadow repository: the person's own git is never touched) ----------
-SKIP = '.git\n.office/\n.env\n.env.*\n*.pem\n*.key\nid_rsa*\nnode_modules/\n.venv/\nvenv/\n__pycache__/\n.claude/\n'
+SKIP = ('.git', '.office', '.claude', 'node_modules', '.venv', 'venv', '__pycache__')   # folders; the person's own ignore file does not hide anything else
+HIDE = ('.env', '.env.*', '*.pem', '*.key', 'id_rsa*')
+GIT = threading.RLock()   # one shadow index at a time
 
 
 def shadow(room, *args, check=True, **kw):
     p, g = folder(room), os.path.join(DATA, 'git', room + '.git')
     env = {'PATH': os.environ.get('PATH', ''), 'HOME': DATA, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C',
            **{f'GIT_{w}_{k}': v for w in ('AUTHOR', 'COMMITTER') for k, v in (('NAME', 'claudeoffice'), ('EMAIL', 'office@localhost'))}}
-    base_ = ['git', '--git-dir', g, '--work-tree', p, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.attributesFile=/dev/null', '-c', 'core.quotePath=false']
+    base_ = ['git', '--git-dir', g, '--work-tree', p, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.attributesFile=/dev/null', '-c', 'core.autocrlf=false', '-c', 'core.quotePath=false', '-c', 'core.bigFileThreshold=1m', '-c', 'advice.addIgnoredFile=false']
     if not os.path.isdir(g):
         os.makedirs(os.path.dirname(g), exist_ok=True); subprocess.run(['git', 'init', '-q', '--bare', g], env=env, check=True, timeout=20, capture_output=True)
     r = subprocess.run([*base_, *args], env=env, cwd=p, capture_output=True, text=True, timeout=60, **kw)
@@ -900,20 +904,25 @@ def shadow(room, *args, check=True, **kw):
 
 def tree_of(room):
     """Exact state of the project's code. Ignored files do not enter it."""
-    p, big = folder(room), []
-    shadow(room, 'rev-parse', check=False)
+    p = folder(room)
     for d, ds, fs in os.walk(p):
-        ds[:] = [x for x in ds if x not in ('.git', 'node_modules', '.venv', 'venv', '__pycache__', '.office', '.claude') and not os.path.islink(os.path.join(d, x))]
+        if d != p and '.git' in ds + fs: raise Err(409, 'nested_git', os.path.relpath(d, p))   # git would record only a pointer to it
+        ds[:] = [x for x in ds if x not in SKIP and not os.path.islink(os.path.join(d, x))]
         for f in fs:
-            try:
-                if os.lstat(os.path.join(d, f)).st_size > 20 << 20: big.append('/' + re.sub(r'([\\*?\[\]!# ])', r'\\\1', os.path.relpath(os.path.join(d, f), p)))
-            except OSError: pass
-    write_atomic(os.path.join(DATA, 'git', room + '.git', 'info', 'exclude'), SKIP + '\n'.join(big) + '\n')
-    shadow(room, 'add', '-A', '.'); return shadow(room, 'write-tree')
+            try: size = os.lstat(os.path.join(d, f)).st_size
+            except OSError: continue
+            if size > 50 << 20: raise Err(409, 'file_too_big', os.path.relpath(os.path.join(d, f), p)[:200])
+    with GIT:   # -f: what the project ignores also counts, or it could change after the approval
+        shadow(room, 'add', '-A', '-f', '--', '.', *[f':(exclude,glob)**/{x}/**' for x in SKIP], *[f':(exclude,glob)**/{x}' for x in HIDE])
+        return shadow(room, 'write-tree')
 
 
 def point(room, label, jid=''):
     if DEMO: return None
+    with GIT: return _point(room, label, jid)
+
+
+def _point(room, label, jid):
     t = tree_of(room); last = shadow(room, 'rev-parse', '-q', '--verify', 'refs/heads/points', check=False)
     c = shadow(room, 'commit-tree', t, *(['-p', last] if last else []), '-m', json.dumps({'label': label, 'job': jid, 'at': now()}))
     shadow(room, 'update-ref', 'refs/heads/points', c)
@@ -934,16 +943,19 @@ def restore(d):
     room, pid = d.get('project'), d.get('id'); folder(room)
     if pid not in [p['id'] for p in points(room)]: raise Err(404, 'no_point')
     if any(x['status'] != 'idle' for x in sessions_of(room)): raise Err(409, 'room_working')
-    with RUN:   # not while checks or a publication run
-        point(room, 'before_back'); shadow(room, 'read-tree', '--reset', '-u', pid); point(room, 'back')
+    if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')   # not while checks or a publication run
+    try:
+        with GIT: point(room, 'before_back'); shadow(room, 'read-tree', '--reset', '-u', pid); point(room, 'back')
         with board(rev=False) as b:
             j = active(b, room)
             if j and j['state'] in ('checks_review', 'reviewing', 'ready', 'publish_failed', 'stuck', 'building', 'fixing'): j['result'] = 'The Director went back to a saved point. Read the code again before going on.'; move(b, j, 'building')
+    finally: RUN.release()
     return 200, {}
 
 
 # ---------- building: the server runs the checks and ties the reviews to the exact code ----------
 RUN = threading.Lock()   # one heavy thing at a time
+LIVE = set()   # process groups to stop when the server stops
 
 
 def reviewers(j): return ['code-reviewer', 'security-reviewer'] + (['ux-ui-reviewer'] if plan_of(j)['screen'] else [])
@@ -997,15 +1009,15 @@ def fail(b, j, why):
 
 def execute(room, cmd, limit=1800, env=None):
     """Runs one command in the project. Returns (code, last 64 KB of output)."""
-    e = {k: v for k, v in os.environ.items() if not k.startswith(('CLAUDEOFFICE', 'CLAUDE_CODE', 'GIT_', 'TMUX'))} | (env or {})
+    e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ} | (env or {})   # the server's own environment may carry keys
     with tempfile.TemporaryFile() as f:
-        p = subprocess.Popen(['nice', '-n', '10', 'bash', '-c', cmd], cwd=folder(room), env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+        p = subprocess.Popen(['nice', '-n', '10', 'bash', '-c', cmd], cwd=folder(room), env=e, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True); LIVE.add(p.pid)
         end = time.time() + limit
         while p.poll() is None and time.time() < end and os.fstat(f.fileno()).st_size < 50 << 20: time.sleep(.2)
         over = p.poll() is None
         try: os.killpg(p.pid, 9)   # also what it left behind
         except ProcessLookupError: pass
-        p.wait(); n = f.seek(0, 2); f.seek(max(0, n - (64 << 10))); out = f.read().decode('utf-8', 'replace')
+        LIVE.discard(p.pid); p.wait(); n = f.seek(0, 2); f.seek(max(0, n - (64 << 10))); out = f.read().decode('utf-8', 'replace')
     return (124 if over else p.returncode), out
 
 
@@ -1015,17 +1027,20 @@ def same(b, room, jid, state):
 
 
 def run_checks(job):
-    room, log, ok = job['room'], [], True
+    room, log, ok = job['room'], [], True; before = tree_of(room)
     for c in job['checks']:
         code, out = execute(room, c); log.append(f'$ {c}\n{out[-6000:]}\n[exit {code}]')
         if code: ok = False; break
     t = point(room, 'tested', job['id'])
+    if ok and t != before and job.get('again') != before: ok = None   # the checks (or the room) changed the code: run them once more on the result
     with board(rev=False) as b:
         j = same(b, room, job['id'], 'testing')
         if not j: return
         text = '\n\n'.join(log) or 'No automatic checks: the Director checks by hand.'
         write_atomic(os.path.join(job_dir(j), f"checks-{time.time():.0f}.txt"), text)
-        if ok: j['tree'] = t; j['result'] = text[-12000:]; j['reviews'] = None; move(b, j, 'reviewing')
+        if ok is None: j['again'] = before; return   # stays in testing
+        j.pop('again', None)
+        if ok: j['tree'] = t; j['script_sha'] = script_sha(j); j['result'] = text[-12000:]; j['reviews'] = None; move(b, j, 'reviewing')
         else: fail(b, j, 'CHECKS FAILED\n' + text)
 
 
@@ -1051,6 +1066,9 @@ def script_of(j):
     except Err: return None
 
 
+def script_sha(j): return hashlib.sha256((script_of(j) or '').encode()).hexdigest()
+
+
 def secrets_of(room):
     try: return json.loads(read(os.path.join(DATA, 'secrets', room + '.json')))
     except FileNotFoundError: return {}
@@ -1074,7 +1092,8 @@ def job_accept(d):
         if t != j['tree']: j['result'] = 'The code changed after the reviews: run work test again.'; move(b, j, 'building'); moved = True
         else: moved = False; move(b, j, 'done' if p['publish']['kind'] == 'none' else 'publishing')
     if moved: raise Err(409, 'code_changed')
-    point(room, 'accepted', d['id'])
+    try: point(room, 'accepted', d['id'])
+    except (Err, OSError, subprocess.SubprocessError) as e: print('point:', repr(e), file=sys.stderr, flush=True)   # the approval stands
     return 200, {}
 
 
@@ -1086,13 +1105,14 @@ def deploy(room, step):
 
 
 def run_publish(job):
-    room = job['room']
+    room = job['room']; t = tree_of(room)
     with board(rev=False) as b:
         j = same(b, room, job['id'], 'publishing')
         if not j: return
-        if j.get('started') or tree_of(room) != j['tree']: j['result'] = 'It was interrupted, or the code changed. Look at what is published before trying again.'; j.pop('started', None); move(b, j, 'publish_failed'); return
+        if j.get('started') or t != j['tree'] or script_sha(j) != j['script_sha']: j['result'] = 'It was interrupted, or the code changed. Look at what is published before trying again.'; j.pop('started', None); move(b, j, 'publish_failed'); return
         j['started'] = True   # a restart in the middle never publishes again by itself
     code, log = deploy(room, 'up')
+    if not code and script_sha(job) != job['script_sha']: code, log = 1, log + '\n\nThe publishing script changed while it ran.'
     if not code: code, l2 = deploy(room, 'check'); log += '\n\n' + l2
     point(room, 'published' if not code else 'publish_failed', job['id'])
     with board(rev=False) as b:
@@ -1102,8 +1122,9 @@ def run_publish(job):
 
 
 def job_undo(d):
-    room = d.get('project'); folder(room); b = load_board(); get_job(b, d, 'publish_failed')
-    if not RUN.acquire(blocking=False): raise Err(409, 'room_working')
+    room = d.get('project'); folder(room); b = load_board(); j = get_job(b, d, 'publish_failed')
+    if script_sha(j) != j.get('script_sha'): raise Err(409, 'code_changed')   # only the script that was reviewed
+    if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')
     try: code, log = deploy(room, 'undo')
     finally: RUN.release()
     with board(rev=False) as b: get_job(b, d, 'publish_failed')['result'] = log[-12000:]
@@ -1114,10 +1135,21 @@ def worker():
     while True:
         time.sleep(3)
         try:
-            job = next((j for j in load_board().get('jobs', []) if j['state'] in ('testing', 'publishing')), None)
-            if job and not crowded():
-                with RUN: (run_checks if job['state'] == 'testing' else run_publish)(job)
+            for job in [j for j in load_board().get('jobs', []) if j['state'] in ('testing', 'publishing')]:
+                if not crowded(): work(job)
         except Exception as e: print('worker:', repr(e), file=sys.stderr, flush=True)
+
+
+def work(job):
+    """A step that breaks tells the director why instead of repeating forever."""
+    try:
+        with RUN: (run_checks if job['state'] == 'testing' else run_publish)(job)
+    except Exception as e:
+        print('work:', repr(e), file=sys.stderr, flush=True); why = 'The office could not finish: ' + (tr(e.args[1], *e.args[2:], lang='en') if isinstance(e, Err) else repr(e))[:500]
+        with board(rev=False) as b:
+            j = same(b, job['room'], job['id'], job['state'])
+            if j and job['state'] == 'testing': fail(b, j, why)
+            elif j: j.pop('started', None); j['result'] = why; move(b, j, 'publish_failed')
 
 
 # ---------- chat (reads the transcript Claude Code writes; internal format: if it changes, the chat is empty) ----------
@@ -1217,12 +1249,14 @@ def hook(raw, wait=3600):
         d = json.loads(raw); tool, i, room = d.get('tool_name'), d.get('tool_input'), cwd_room()
         if d.get('hook_event_name') != 'PermissionRequest' or not isinstance(i, dict) or not room: return no('Invalid request.')
         what = target_of(tool, i)
+        if len(what) > 4000: return no('Too long for the Director to read. Split it into smaller steps.')
         if not what or forbidden(room, tool, what): return no('The office never allows this. Find another way inside the project or tell the Director.')
         if tool == 'Bash' and check_allowed(room, what): return {'behavior': 'allow'}
         if tool in WRITES: what += '\n\n' + str(i.get('content') or i.get('new_string') or i.get('new_source') or json.dumps(i.get('edits', ''), ensure_ascii=False))
+        if len(what) > 20000: return no('Too long for the Director to read. Split it into smaller steps.')
         if sum(a['room'] == room for a in asks()) >= 5: return no('Too many requests waiting.')
         folder_ = os.path.join(DATA, 'asks'); os.makedirs(folder_, exist_ok=True); k = secrets.token_hex(8); f = os.path.join(folder_, k)
-        write_atomic(f + '.json', json.dumps({'id': k, 'room': room, 'tool': tool, 'what': what[:20000], 'says': str(i.get('description') or '')[:300], 'agent': str(d.get('agent_type') or '')[:60], 'pid': os.getpid(), 'at': now()}))
+        write_atomic(f + '.json', json.dumps({'id': k, 'room': room, 'tool': tool, 'what': what, 'says': str(i.get('description') or '')[:300], 'agent': str(d.get('agent_type') or '')[:60], 'pid': os.getpid(), 'at': now()}))
         try:
             end = time.time() + wait
             while time.time() < end:
@@ -1374,7 +1408,7 @@ class H(BaseHTTPRequestHandler):
     def run(self, f):
         try: return f()
         except Err as e: self.fail(*e.args)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
             print(self.command, urlsplit(self.path).path, repr(e), file=sys.stderr, flush=True); self.fail(500, 'server_error')
 
     def do_GET(self):
@@ -1392,7 +1426,7 @@ class H(BaseHTTPRequestHandler):
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
-                  '/api/config': lambda: {'ttyd': None if DEMO else '/tty/', 'projects': projects(), 'language': settings().get('language')}}
+                  '/api/config': lambda: {'ttyd': None if DEMO or not os.path.exists(TTYD) else '/tty/', 'projects': projects(), 'language': settings().get('language')}}
         if path not in routes: return self.fail(404, 'not_found')
         self.run(lambda: self.reply(200, routes[path]()))
 
@@ -1451,6 +1485,12 @@ def main():
     s = make_server(ip, int(port))
     if DEMO: demo_data()
     else:
+        def stop(*_):
+            for g in list(LIVE):
+                try: os.killpg(g, 9)
+                except OSError: pass
+            os._exit(0)
+        signal.signal(signal.SIGTERM, stop)   # checks and publications do not outlive the server
         for f in (courier, worker): threading.Thread(target=f, daemon=True).start()
     print(f'page: http://claudeoffice.localhost:{s.server_address[1]}/?token={s.token}', flush=True)
     try: s.serve_forever()

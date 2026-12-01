@@ -6,8 +6,8 @@ cd "$(dirname "$(readlink -f "$0")")" || exit 1
 [ "$(id -u)" = 0 ] && { echo "Run it as your own user, not as root."; exit 1; }
 command -v apt-get >/dev/null || { echo "This installer is for Ubuntu, Debian and Mint. On other systems follow the README."; exit 1; }
 
-need=(); for p in python3 tmux git; do command -v $p >/dev/null || need+=($p); done
-command -v ttyd >/dev/null || { apt-cache show ttyd >/dev/null 2>&1 && need+=(ttyd); }   # optional: only the advanced terminals use it
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null || { command -v python3 >/dev/null && echo "Python 3.9 or newer is needed." && exit 1; }
+need=(); for p in python3 tmux git curl; do command -v $p >/dev/null || need+=($p); done
 export PATH="$HOME/.local/bin:$PATH"
 command -v claude >/dev/null && has=1
 APP="$HOME/.local/share/applications/claudeoffice.desktop"
@@ -21,6 +21,7 @@ echo "  - create the icon claudeoffice in your menu"
 read -rp "Go on? [y/N] " a; case $a in y|Y|s|S) ;; *) exit 0;; esac
 
 [ ${#need[@]} -gt 0 ] && { sudo apt-get update && sudo apt-get install -y "${need[@]}" || exit 1; }
+command -v ttyd >/dev/null || echo "(optional: install ttyd to use the advanced terminals)"
 [ -z "$has" ] && { f=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o "$f" && bash "$f" || { echo "Claude Code could not be installed."; exit 1; }; }
 command -v claude >/dev/null || { echo "Claude Code was installed, but its command was not found. Open a new terminal and run ./install.sh again."; exit 1; }
 mkdir -p "$HOME/Projects" "$(dirname "$APP")"

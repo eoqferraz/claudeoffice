@@ -23,7 +23,8 @@ with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to
   send a new plan instead.
 - **building / fixing:** develop only what was approved, with `tdd-guide` where there is logic. `work read` brings what
   failed in `last_result`. If the plan publishes something, write `deploy/office.sh` taking `up`, `check` and `undo`: `up` builds
-  and publishes, `check` proves it works, `undo` goes back. Credentials come as `DEPLOY_*` variables; never ask for or print them.
+  and publishes, `check` proves it works, `undo` goes back. What `up` starts must detach with `setsid`, or it
+  ends with it. Credentials come as `DEPLOY_*` variables; never ask for or print them.
   The checks are already allowed while you work: run them exactly as written (only `2>&1` and `| tail -20` may follow), tell
   the agents you call to do the same, and avoid any other command. When done run
   `{{OFFICE}} work test {{PROJECT}} .office/checks.json`. Changed commands need a new permission.
