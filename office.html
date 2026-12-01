@@ -140,7 +140,7 @@ function person(c, paper, star) {
     el('circle', { cy: -31, r: 7.5, fill: ['#8d5a3b', '#c98d64', '#5d3a26', '#e3b58f'][c.length % 2 + c.charCodeAt(5) % 2 * 2] }), el('path', { d: 'M-8 -32Q-7 -40 0 -40Q8 -40 8 -32Q3 -36 -8 -32Z', fill: '#2b1d18' }));
   g.setAttribute('class', 'person');
   if (star) g.append(el('path', { d: 'M0 -22l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5z', fill: '#e8ab2e' }));
-  if (paper) g.append(el('rect', { x: 5, y: -22, width: 11, height: 14, fill: '#fff', stroke: '#262a52', transform: 'rotate(8 5 -22)' }));
+  if (paper) g.append(el('rect', { x: 5, y: -22, width: 11, height: paper === 'note' ? 11 : 14, fill: paper === 'note' ? '#ffd84d' : '#fff', stroke: '#262a52', transform: 'rotate(8 5 -22)' }));
   return g;
 }
 const hit = (label, id, fn) => { const g = el('g', { class: 'hit', tabindex: 0, role: 'button', 'data-k': id, 'aria-label': label }); g.onclick = e => { e.stopPropagation(); fn(); }; g.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === g) { e.preventDefault(); fn(); } }; return g; };
@@ -202,7 +202,7 @@ const bucket = () => Math.floor(Date.now() / 60000), mix = s => [...s].reduce((n
 // who is free in a room that is on; a few at a time, others next
 function rest() {
   const read = E.projects.flatMap(p => (p.reading || []).filter(a => crew(p).includes(a)).map(a => [p, a])).slice(0, ASPOTS.length).map(([p, a], i) => [`${p.name}:${a}`, [p, a, ASPOTS[i], 1]]);
-  const free = E.projects.filter(p => p.status || p.own).flatMap(p => crew(p).filter(a => !p.acting?.includes(a)).map(a => [p, a])), k = bucket();
+  const free = E.projects.filter(p => p.status || p.own).flatMap(p => crew(p).filter(a => !p.acting?.includes(a) && !busyNote(`${p.name}:${a}`)).map(a => [p, a])), k = bucket();
   const next = new Map([...read, ...free.map(x => [mix(x[0].name + x[1] + k), x]).sort((a, b) => a[0] - b[0]).slice(0, Math.min(SPOTS.length, Math.ceil(free.length * .5))).map(([, [p, a]], i) => [`${p.name}:${a}`, [p, a, SPOTS[i]]])]);
   if ([...next.keys()].join() !== [...resting.keys()].join()) { wasResting = new Set(resting.keys()); resting = next; } else for (const [k, v] of next) resting.set(k, v);
 }
@@ -214,7 +214,7 @@ function say(g, p, a) {
 const coming = new Set();   // walking back to their desk
 function worker(a, p, px, py, i, wx, wy) {
   const id = `${p.name}:${a}`; deskAt[id] = [px, py, wx, wy]; if (resting.has(id)) return el('g');   // the chair is empty
-  const on = p.acting?.includes(a), who = person(color(a), false, a === 'chief'), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
+  const on = p.acting?.includes(a), who = person(color(a), holds(p, a) ? 'note' : false, a === 'chief'), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
   if (on) { who.setAttribute('class', 'person types'); who.style.animationDelay = `${-i * .13}s`; g.append(gear()); }
   g.dataset.w = id; if (coming.has(id)) g.style.visibility = 'hidden'; say(g, p, a);
   return g;
@@ -230,21 +230,41 @@ function phone(x, y, z, p, on) {
   const o = el('g', { class: 'glow tap' }, el('title', {}, t('phone')), g, el('path', { transform: `translate(${a} ${b})`, d: 'M-9 -4Q-9 -10 0 -10Q9 -10 9 -4L5 -3L4 -6Q0 -7 -4 -6L-5 -3Z', fill: c[0], stroke: '#fff', 'stroke-width': 1.2 }));
   o.onclick = e => { e.stopPropagation(); openPhone(p); }; return o;
 }
-function wifi(x, y, p) {   // a sign on two posts over the low wall
-  const g = el('g', { class: 'glow tap' }, el('title', {}, t('conn'))), [a, b] = P(x + .75, y, 2.75);
-  for (const q of [.3, 1.15]) g.append(poly([[x + q, y, H], [x + q + .06, y, H], [x + q + .06, y, 2.4], [x + q, y, 2.4]], '#555'));
-  g.append(poly([[x + .05, y, 2.3], [x + 1.45, y, 2.3], [x + 1.45, y, 3.4], [x + .05, y, 3.4]], '#1f6b3c', { stroke: '#fff', 'stroke-width': 1.5 }),
-    el('g', { transform: `matrix(.866 .5 0 1 ${a} ${b})`, fill: 'none', stroke: '#fff', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, el('path', { d: 'M-10 -6Q0 -15 10 -6M-6 -2Q0 -8 6 -2' }), el('circle', { cy: 3, r: 1.6, fill: '#fff' })));
-  g.onclick = e => { e.stopPropagation(); openConn(p); }; return g;
+// the board on a tripod: a post-it for each thing in the queue; the yellow one goes from hand to hand
+const spots = {}, notes = {};   // where each room is; who holds the post-it of its work
+const holds = (p, a) => notes[p.name]?.at === a, busyNote = id => Object.entries(notes).some(([r, n]) => [n.at, n.who].some(a => a && `${r}:${a}` === id));
+const holder = p => { const l = (p.acting || []).filter(a => crew(p).includes(a) && !p.reading?.includes(a)), n = notes[p.name]; return l.includes(n?.at) ? n.at : l.find(a => a !== 'chief') || l[0] || null; };
+function easel(p, x, y) {
+  const n = (p.job?.queued || 0) + p.parkingTotal, at = (u, z, v = y) => P(x + u, v, z), leg = (a, b) => el('path', { d: `M${a}L${b}`, stroke: '#7b4a2a', 'stroke-width': 3.5, 'stroke-linecap': 'round' }), label = `${t('parking')}: ${n}` + (p.parking.length ? `. ${p.parking.slice(0, 5).join('; ')}` : '');
+  const g = el('g', { class: 'glow tap' }, el('title', {}, label), el('ellipse', { cx: at(.75, 0)[0], cy: at(.75, 0)[1], rx: 24, ry: 12, fill: '#0002' }), leg(at(.75, 2), at(.75, 0, y - .5)), leg(at(.1, 0), at(.4, 2.1)), leg(at(1.4, 0), at(1.1, 2.1)));
+  g.append(poly([[x, y, .75], [x + 1.5, y, .75], [x + 1.5, y, 1.95], [x, y, 1.95]], 'var(--lousa)', { stroke: '#a5692f', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
+  const list = [...(p.job && !notes[p.name]?.at ? ['#ffd84d'] : []), ...['#ff9fc0', '#8fd3ff', '#a8e6a1', '#ffc48a', '#d3b5ff', '#ff9fc0'].slice(0, n)].slice(0, 6);
+  list.forEach((c, i) => { const u = x + .14 + i % 3 * .43, z = 1.43 - Math.floor(i / 3) * .52; g.append(poly([[u, y, z], [u + .36, y, z], [u + .36, y, z + .4], [u, y, z + .4]], c)); });
+  g.onclick = e => { e.stopPropagation(); back = p.name; openRoom(p.name).then(() => { if (p.ready) roomTabs.show('wall'); }); }; return g;
 }
+// one trip: from the desk to the board and back. `drop` leaves the post-it there, otherwise takes it
+function trip(room, a, drop) {
+  const id = `${room}:${a}`, q = deskAt[id], s = spots[room], n = notes[room], p = E.projects.find(x => x.name === room);
+  if (!q || !s || !p || !place[room] || resting.has(id)) { n.at = drop ? null : a; return Promise.resolve(); }
+  const me = note => [person(color(a), note ? 'note' : false, a === 'chief')], g = el('g', { class: 'walker' }, ...me(drop)), [ex, ey] = s.easel, side = q[2] < s.X + s.w / 2 ? s.X + .45 : s.X + s.w - .45;
+  const way = a === 'chief' ? [[q[2], q[3]], [ex, q[3]], [ex, ey]] : [[q[2], q[3]], [side, q[3]], [side, s.Y + 2.75], [ex, s.Y + 2.75], [ex, ey]], hide = v => { v ? coming.add(id) : coming.delete(id); const w = document.querySelector(`[data-w="${CSS.escape(id)}"]`); if (w) w.style.visibility = v ? 'hidden' : ''; };
+  n.who = a; hide(true); $('walkers').append(g);
+  return new Promise(ok => go(g, way, () => setTimeout(() => { n.at = drop ? null : a; draw(); g.replaceChildren(...me(!drop)); go(g, [...way].reverse(), () => { g.remove(); n.who = null; hide(false); ok(); }); }, still.matches ? 0 : 700)));
+}
+async function pass(p) {
+  const n = notes[p.name]; n.moving = true;
+  try { if (n.at) await trip(p.name, n.at, true); const q = E.projects.find(x => x.name === p.name), next = q && holder(q); if (next) await trip(p.name, next, false); }
+  finally { n.moving = false; n.who = null; draw(); }
+}
+function baton() { for (const p of E.projects) { const n = notes[p.name]; if (n && !n.moving && n.at !== holder(p)) pass(p); } }
 function room(p, X, Y, D) {
   let { ids, c, w, d } = plan(p = p.own && !p.status ? { ...p, status: null, busy: p.own.status === 'busy' } : { ...p, busy: p.status === 'busy' }), run = p.tmux || p.own?.tmux, tel = p.own?.telegram, own = p.own && !p.status, [s, l] = stat(p.status), txt = own ? t('own_here') : s, light = own ? LIGHT[p.own.status] || '#2a6a96' : l;
   const g = hit(`${p.title}: ${txt}. ${run ? t('sign_running') + '. ' : ''}${tel ? t('sign_phone') + '. ' : ''}${p.job ? t('st_' + p.job.state) + '.' : ''} ${t('now')}: ${p.now.join(', ') || '-'}. ${t('parking')}: ${p.parkingTotal}`, p.name, () => openRoom(p.name));
   g.append(el('title', {}, p.title)); d = D || d; shell(g, X, Y, w, d, 'var(--taco)', 'var(--taco2)', H);
-  g.append(right(X, Y, .3, w - .3, .25, H - .12, 'var(--lousa)'), wr(X, Y, .55, 1.28, Math.min(14, 170 / Math.min(18, p.title.length)), cut(p.title, 18), '#fff', 1), wr(X, Y, .55, .82, 9.5, p.job ? t('st_' + p.job.state) : txt, '#bfe3d3'));
-  p.now.slice(0, 1).forEach(x => g.append(wr(X, Y, .55, .4, 9, '• ' + cut(x, Math.floor(w * 3.4)), '#fff6d8')));
+  notes[p.name] ||= { at: holder(p), moving: false };
+  g.append(wr(X, Y, .5, 1.2, Math.min(15, 170 / Math.min(18, p.title.length)), cut(p.title, 18), '#262a52', 1), wr(X, Y, .5, .7, 9.5, p.job ? t('st_' + p.job.state) : txt, '#262a52'));
   if (p.ready || p.parkingTotal) { g.append(left(X, Y, .3, d - .3, .25, H - .12, '#fdfefe'), wl(X, Y, d - .55, 1.28, 10.5, `${t('parking')} (${p.parkingTotal})`, '#262a52', 1)); p.parking.slice(0, 2).forEach((x, i) => g.append(wl(X, Y, d - .55, .82 - i * .42, 9, '• ' + cut(x, 26), '#262a52'))); }
-  if (run) g.append(wifi(X + w - 1.8, Y, p));
+  spots[p.name] = { X, Y, w, easel: [X + w - 1.75, Y + 1.4] }; g.append(easel(p, X + w - 2.5, Y + .6));
   const cx0 = X + w / 2 - .75, cy0 = Y + 1.3;   // the chief, facing the team
   if (crew(p).includes('chief')) g.append(...desk(cx0, cy0, 'chief', p, 0)); else if (tel) g.append(box(cx0, cy0 + .1, 0, 1.5, .85, .9, WOOD));
   if (crew(p).includes('chief') || tel) g.append(phone(cx0 + .95, cy0 + .5, .9, p, tel));
@@ -651,7 +671,7 @@ async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline') + ' ' + t('panic_down'); $('scene').style.opacity = .4; return; }
   if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
   $('newBar').hidden = !E.update; panicSee(); requestAnimationFrame(panicBtn); const al = E.alert?.[0], wb = { off: 'wall_off', no_key: 'no_key', no_wall: 'no_wall' }[E.wall] || (al && 'alert_' + al) || ''; $('wallBar').hidden = !wb; if ($('wallBar').textContent !== (wb && t(wb))) $('wallBar').textContent = wb && t(wb); $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach();
-  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [...resting.keys()])]); if (s !== sig) { sig = s; draw(); walk(); } tourNow();
+  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [...resting.keys()])]); if (s !== sig) { sig = s; draw(); walk(); } baton(); tourNow();
   const p = JSON.stringify([E.decisions, E.asks, E.suggest, E.projects.map(p => [p.title, p.job]), E.pending, E.tour, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
   if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); } else if ($('dMeet').open && !document.hidden) agendaIn(); else if ($('dSrv').open) srvIn();
 }
