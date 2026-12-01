@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
-import base64, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import base64, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 import wall
 
 DEMO = '--demo' in sys.argv
@@ -2798,6 +2798,136 @@ def restart(d):
 ARGV = []
 
 
+# ---------- connections ----------
+GH_APP = 'Ov23liBQD82tSvUVfZSM'   # public id of the GitHub app of the project: no secret exists
+KID = re.compile(r'github(\.[A-Za-z0-9][A-Za-z0-9_-]{0,39})?')
+FLOWS = {}   # connecting now, in memory only: a restart starts it again
+
+
+def keys_dir():
+    d = os.path.join(DATA, 'keys'); os.makedirs(d, mode=0o700, exist_ok=True); os.chmod(d, 0o700); return d
+
+
+def save_key(i, d):
+    if not KID.fullmatch(i): raise Err(400, 'bad_request')
+    write_atomic(os.path.join(keys_dir(), i + '.json'), json.dumps(d))   # never write_kept: no copy of an old key is left behind
+
+
+def load_key(i):
+    """A key kept by the office. None if absent, or if anybody else could read or change it."""
+    if not KID.fullmatch(i): return None
+    try: fd = os.open(os.path.join(keys_dir(), i + '.json'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError: return None
+    with os.fdopen(fd, 'rb') as f:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid() or st.st_size > 65536: return None
+        try: d = json.loads(f.read())
+        except (ValueError, RecursionError): return None
+    return d if isinstance(d, dict) and isinstance(d.get('token'), str) else None
+
+
+def drop_key(i):
+    try: os.remove(os.path.join(keys_dir(), i + '.json'))
+    except FileNotFoundError: pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a): return None
+
+
+def github(path, data=None, token=None, method=None):
+    """GitHub's own addresses only, no redirect, no proxy; what comes back is data."""
+    u = ('https://github.com' if path.startswith('/login/') else 'https://api.github.com') + path
+    h = {'Accept': 'application/json' if path.startswith('/login/') else 'application/vnd.github+json', 'User-Agent': 'claudeoffice', **({'Authorization': 'Bearer ' + token} if token else {})}
+    body = urllib.parse.urlencode(data).encode() if path.startswith('/login/') and data else json.dumps(data).encode() if data is not None else None
+    if body is not None and not path.startswith('/login/'): h['Content-Type'] = 'application/json'
+    op = urllib.request.build_opener(NoRedirect, urllib.request.ProxyHandler({}))
+    try:
+        with op.open(urllib.request.Request(u, data=body, headers=h, method=method), timeout=20) as r: code, raw = r.status, r.read(1 << 20)
+    except urllib.error.HTTPError as e: code, raw = e.code, e.read(1 << 20)
+    except (OSError, ValueError) as e: print('github:', type(e).__name__, file=sys.stderr, flush=True); raise Err(502, 'gh_down')
+    try: return code, json.loads(raw or b'{}')
+    except ValueError: return code, {}
+
+
+def conn_target(i):
+    if i == 'github': return None
+    if not isinstance(i, str) or not i.startswith('github.') or not KID.fullmatch(i): raise Err(400, 'bad_request')
+    folder(i[7:]); return i[7:]
+
+
+def connect(d):
+    i = d.get('id'); conn_target(i)
+    if DEMO or panic_state(): raise Err(409, 'stopped' if panic_state() else 'demo_only')
+    for f in [f for f in FLOWS.values() if f['conn'] == i and f['state'] in ('waiting', 'confirm')]: f['state'] = 'cancelled'
+    c, r = github('/login/device/code', {'client_id': GH_APP, 'scope': 'repo'})
+    if c != 200 or not all(isinstance(r.get(k), str) for k in ('device_code', 'user_code')): raise Err(502, 'gh_down')
+    fid = secrets.token_urlsafe(16); f = FLOWS[fid] = {'id': fid, 'conn': i, 'state': 'waiting', 'code': r['user_code'][:20], 'url': 'https://github.com/login/device', 'until': time.time() + min(900, int(r.get('expires_in') or 900))}
+    def poll(dev, wait):
+        while f['state'] == 'waiting':
+            time.sleep(wait)
+            if f['state'] != 'waiting': return
+            if time.time() > f['until'] or panic_state(): f['state'] = 'expired'; return
+            try: c, r = github('/login/oauth/access_token', {'client_id': GH_APP, 'device_code': dev, 'grant_type': 'urn:ietf:params:oauth:grant-type:device_code'})
+            except Err: continue
+            e = r.get('error')
+            if e == 'slow_down': wait += 5
+            elif e == 'authorization_pending': continue
+            elif e or not isinstance(r.get('access_token'), str): f['state'] = 'refused' if e == 'access_denied' else 'expired'; return
+            else:
+                try: c, u = github('/user', token=r['access_token'])
+                except Err: c, u = 0, {}
+                if c != 200 or not isinstance(u.get('login'), str) or type(u.get('id')) is not int: f['state'] = 'failed'; return
+                g = load_key('github') if i != 'github' else None
+                if g and g.get('uid') == u['id']: f['state'] = 'same'; return   # the browser was still in the general account
+                f.update(state='confirm', login=u['login'][:40], uid=u['id'], name=str(u.get('name') or '')[:80], _token=r['access_token'])
+    threading.Thread(target=poll, args=(r['device_code'], max(5, int(r.get('interval') or 5))), daemon=True).start()
+    return 200, flow_view(f)
+
+
+def flow_view(f): return {k: v for k, v in f.items() if not k.startswith('_') and k != 'until'}
+
+
+def get_flow(fid):
+    f = FLOWS.get(fid)
+    if not f: raise Err(404, 'flow_gone')
+    if f['state'] == 'confirm' and time.time() > f['until']: f.pop('_token', None); f['state'] = 'expired'
+    return flow_view(f)
+
+
+def connect_ok(d):
+    f = FLOWS.get(d.get('id'))
+    if not f or f['state'] != 'confirm' or not isinstance(d.get('yes'), bool): raise Err(409, 'flow_gone')
+    if panic_state(): raise Err(409, 'stopped')
+    tok = f.pop('_token', None)
+    if not d['yes'] or not tok: f['state'] = 'cancelled'; return 200, flow_view(f)
+    save_key(f['conn'], {'token': tok, 'uid': f['uid'], 'login': f['login']})
+    with board(rev=False) as b: b.setdefault('conns', {})[f['conn']] = {'login': f['login'], 'uid': f['uid'], 'at': now()}
+    s = settings()
+    if f['conn'] == 'github' and not s.get('git_name'): save_settings({**s, 'git_name': f['name'] or f['login'], 'git_email': f"{f['uid']}+{f['login']}@users.noreply.github.com"})   # commits signed without showing the person's e-mail
+    f['state'] = 'done'; return 200, flow_view(f)
+
+
+def connect_cancel(d):
+    f = FLOWS.get(d.get('id'))
+    if f and f['state'] in ('waiting', 'confirm'): f.pop('_token', None); f['state'] = 'cancelled'
+    return 200, {}
+
+
+def disconnect(d):
+    i = d.get('id'); conn_target(i)
+    if d.get('confirm') is not True: raise Err(400, 'bad_request')
+    drop_key(i)
+    with board(rev=False) as b: b.setdefault('conns', {}).pop(i, None)
+    return 200, connections()
+
+
+def connections():
+    b = load_board(); conns = b.get('conns', {}); git = b.get('git', {})
+    return {'github': conns.get('github') if load_key('github') else None, 'uses': sum(x.get('mode') == 'general' for x in git.values()), 'own': sum(x.get('mode') == 'own' for x in git.values()),
+            'claude': {'key': bool(wall.key(DATA)), 'who': PLAN['who']}, 'bots': bool(bots()), 'flows': [flow_view(f) for f in FLOWS.values() if f['state'] in ('waiting', 'confirm')]}
+
+
 # ---------- rooms' command line ----------
 def cwd_room(p=None):
     p, r = os.path.realpath(p or os.getcwd()), os.path.realpath(root())
@@ -2921,7 +3051,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -3001,7 +3131,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/rounds': get_rounds, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/connections': connections, '/api/flow': lambda: get_flow(q('id')), '/api/rounds': get_rounds, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),

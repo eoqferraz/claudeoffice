@@ -736,6 +736,37 @@ class Test(Base):
         self.assertEqual(s.live('hp'), ['chief', 'explore', 'general-purpose', 'plan']); self.assertEqual(s.acting('hp', 'busy', None), s.live('hp')); self.assertEqual(s.acting('hp', 'idle', None), [])
         s.ACTING['hp']['plan'] = (time.time() - 100, True); self.assertNotIn('plan', s.live('hp')); s.ACTING.clear(); self.assertEqual(s.live('hp'), []); self.assertEqual(s.acting('hp', 'busy', None), ['chief'])
 
+    def test_github_connection(self):
+        st = {'n': 0, 'deny': False}
+        def fake(path, data=None, token=None, method=None):
+            if path == '/login/device/code': self.assertEqual((data['client_id'], data['scope']), (s.GH_APP, 'repo')); return 200, {'device_code': 'DEVSECRET', 'user_code': 'ABCD-1234', 'expires_in': 900, 'interval': 0}
+            if path == '/login/oauth/access_token': st['n'] += 1; return 200, ({'error': 'access_denied'} if st['deny'] else {'error': 'authorization_pending'} if st['n'] < 2 else {'error': 'slow_down'} if st['n'] == 2 else {'access_token': 'gho_' + 'x' * 30})
+            if path == '/user': self.assertEqual(token, 'gho_' + 'x' * 30); return 200, {'login': 'ana', 'id': 7, 'name': 'Ana'}
+        P = unittest.mock.patch.object; self.new('gh1'); s.FLOWS.clear()
+        with P(s, 'github', fake), P(time, 'sleep', lambda x: None):
+            for bad in ({'id': 'x'}, {'id': 'github.nope'}, {'id': 'github..x'}, {'id': 5}): self.assertIn(self.post('/api/connect', **bad)[0], (400, 404), bad)
+            f = self.post('/api/connect', id='github')[1]; self.assertEqual((f['state'], f['code']), ('waiting', 'ABCD-1234')); self.assertNotIn('DEVSECRET', json.dumps(f))
+            for _ in range(50):
+                g = self.req('GET', '/api/flow?id=' + f['id'])[1]
+                if g['state'] != 'waiting': break
+            self.assertEqual((g['state'], g['login']), ('confirm', 'ana')); self.assertNotIn('gho_', json.dumps(g)); self.assertNotIn('gho_', json.dumps(self.req('GET', '/api/connections')[1])); self.assertIsNone(s.load_key('github'))   # nothing kept before "is it this account?"
+            self.assertEqual(self.post('/api/connect/ok', id=f['id'], yes=True)[1]['state'], 'done'); k = s.load_key('github'); self.assertEqual((k['login'], k['uid']), ('ana', 7)); self.assertEqual(os.stat(s.DATA + '/keys/github.json').st_mode & 0o777, 0o600); self.assertEqual(os.stat(s.DATA + '/keys').st_mode & 0o777, 0o700)
+            self.assertEqual(self.post('/api/connect/ok', id=f['id'], yes=True)[0], 409); c = self.req('GET', '/api/connections')[1]; self.assertEqual(c['github']['login'], 'ana'); self.assertNotIn('gho_', json.dumps(c)); self.assertNotIn('gho_', json.dumps(s.load_board()))
+            self.assertEqual(s.settings()['git_email'], '7+ana@users.noreply.github.com')
+            st['n'] = 0; f = self.post('/api/connect', id='github.gh1')[1]
+            for _ in range(50):
+                g = self.req('GET', '/api/flow?id=' + f['id'])[1]
+                if g['state'] != 'waiting': break
+            self.assertEqual(g['state'], 'same'); self.assertIsNone(s.load_key('github.gh1'))   # the general account again
+            st['deny'] = True; f = self.post('/api/connect', id='github.gh1')[1]
+            for _ in range(50):
+                if self.req('GET', '/api/flow?id=' + f['id'])[1]['state'] != 'waiting': break
+            self.assertEqual(self.req('GET', '/api/flow?id=' + f['id'])[1]['state'], 'refused'); self.assertEqual(self.req('GET', '/api/flow?id=nope')[0], 404)
+        os.chmod(s.DATA + '/keys/github.json', 0o644); self.assertIsNone(s.load_key('github')); os.chmod(s.DATA + '/keys/github.json', 0o600)
+        os.rename(s.DATA + '/keys/github.json', s.DATA + '/keys/real'); os.symlink(s.DATA + '/keys/real', s.DATA + '/keys/github.json'); self.assertIsNone(s.load_key('github')); os.remove(s.DATA + '/keys/github.json'); os.rename(s.DATA + '/keys/real', s.DATA + '/keys/github.json')
+        self.assertEqual(self.post('/api/disconnect', id='github')[0], 400); self.assertIsNone(self.post('/api/disconnect', id='github', confirm=True)[1]['github']); self.assertFalse(os.path.exists(s.DATA + '/keys/github.json'))
+        self.post('/api/settings', language='en', git_name='', git_email='')
+
     def test_update_button(self):
         import shutil
         D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
