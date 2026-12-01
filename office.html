@@ -328,10 +328,10 @@ async function openRoom(n) {
 }
 async function openFloor() {
   if ($('dFloor').open) return; $('eFloor').textContent = ''; $('flQ').value = ''; $('flList').replaceChildren(); $('dFloor').showModal(); $('flQ').focus();
-  try { const r = await call('/api/floor'); $('flList').replaceChildren(...r.projects.sort((a, b) => b.tmux - a.tmux || a.title.localeCompare(b.title)).map(p => { const i = h('input', { type: 'checkbox', value: p.name, checked: p.on || p.forced, disabled: p.forced }); i.dataset.run = p.tmux ? 1 : ''; i.dataset.was = p.on ? 1 : '';
-    return h('label', { className: 'line' }, i, h('span', {}, p.title), h('small', { className: 'tags' }, [p.tmux && '📶 ' + t('sign_running'), p.telegram && '☎ ' + t('sign_phone'), p.forced && t('floor_in_use')].filter(Boolean).join(' · '))); }), h('p', { id: 'flNo', hidden: true, textContent: t('floor_empty') })); } catch (x) { $('eFloor').textContent = x.message; }
+  try { const r = await call('/api/floor'); $('flList').replaceChildren(...r.projects.sort((a, b) => b.tmux - a.tmux || a.title.localeCompare(b.title)).map(p => { const i = h('input', { type: 'checkbox', value: p.name, checked: p.on || p.forced, disabled: p.forced }); i.dataset.run = p.tmux ? 1 : ''; i.dataset.was = p.on ? 1 : ''; i.dataset.q = (p.title + ' ' + p.name).toLowerCase();
+    return h('label', { className: 'line' }, i, h('span', {}, p.title), h('small', { className: 'tags' }, [p.tmux && '📶 ' + t('sign_running'), p.telegram && '☎ ' + t('sign_phone'), p.forced && t('floor_in_use')].filter(Boolean).join(' · '))); }), h('p', { id: 'flNo', hidden: true, textContent: t('floor_empty'), role: 'status' })); flSee(); } catch (x) { $('eFloor').textContent = x.message; }
 }
-const flBoxes = () => [...$('flList').querySelectorAll('input')], flSee = () => { const q = $('flQ').value.trim().toLowerCase(); let n = 0; for (const i of flBoxes()) { const on = i.parentElement.textContent.toLowerCase().includes(q); i.parentElement.hidden = !on; n += on; } if ($('flNo')) $('flNo').hidden = n > 0; };
+const flBoxes = () => [...$('flList').querySelectorAll('input')], flSee = () => { const q = $('flQ').value.trim().toLowerCase(); let n = 0; for (const i of flBoxes()) { const on = i.dataset.q.includes(q); i.parentElement.hidden = !on; n += on; } if ($('flNo')) $('flNo').hidden = n > 0; };
 $('flQ').oninput = flSee; $('flRun').onclick = () => flBoxes().forEach(i => { if (i.dataset.run) i.checked = true; }); $('flNone').onclick = () => flBoxes().forEach(i => { if (!i.disabled) i.checked = false; });
 $('flSave').onclick = act($('eFloor'), async () => { await call('/api/floor', { rooms: flBoxes().filter(i => i.disabled ? i.dataset.was : i.checked).map(i => i.value) }); await see(); $('dFloor').close(); });
 function openMeet() {

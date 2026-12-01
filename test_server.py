@@ -464,13 +464,15 @@ class Test(Base):
     def test_owner_sessions_are_not_rooms(self):
         self.new('own'); s.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'own', '-c', s.root() + '/own', 'exec cat'); pane, pid, win = s.tmux('display', '-p', '-t', 'own', '#{pane_id} #{pane_pid} #{window_id}').stdout.split()
         os.makedirs(s.CLAUDE_DIR + '/sessions', exist_ok=True); put(f'{s.CLAUDE_DIR}/sessions/{pid}.json', json.dumps({'pid': int(pid), 'cwd': s.root() + '/own', 'status': 'idle', 'tmux': f'own:{win}.{pane}'}))
+        stray = subprocess.Popen(['sleep', '60'], env={**os.environ, 'CLAUDEOFFICE_MARK': s.mark('own')}); self.addCleanup(stray.wait); self.addCleanup(stray.kill)   # something of the room still runs somewhere: the session is still the owner's
+        self.consent(); self.assertEqual(self.post('/api/job/new', project='own', kind='fix', text='x')[1]['error'], 'own_session'); self.consent(False); self.assertEqual(self.post('/api/open', project='own')[1]['error'], 'own_session'); self.assertNotEqual(next(p for p in s.office()['projects'] if p['name'] == 'own')['status'], 'opening')
         self.assertEqual(len(s.sessions_of('own')), 1); self.assertFalse(s.type_in('own', 'x')); self.assertEqual(self.post('/api/reopen', project='own')[1]['error'], 'not_ours'); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0)
         s.panic({'cli': True}); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0); os.remove(s.DATA + '/panic.json'); s.tmux('kill-session', '-t', '=own')
 
     def test_floor(self):
         os.makedirs(s.root() + '/rawa/sub'); os.makedirs(s.root() + '/rawb'); names = lambda: [p['name'] for p in self.req('GET', '/api/office')[1]['projects']]
         self.new('fla'); self.assertIn('fla', names()); self.assertNotIn('rawa', names())   # created: on the floor; found: not
-        for bad in (None, 'rawa', ['../x'], ['nope'], [1]): self.assertEqual(self.post('/api/floor', rooms=bad)[0], 400, bad)
+        for bad in (None, 'rawa', ['../x'], ['nope'], [1], [1, 'rawa']): self.assertEqual(self.post('/api/floor', rooms=bad)[0], 400, bad)
         keep = s.floor(s.load_board()); self.assertEqual(self.post('/api/floor', rooms=['rawb'])[0], 200); self.assertIn('rawb', names()); self.assertNotIn('fla', names()); self.assertEqual(os.listdir(s.root() + '/rawb'), [])
         self.new('flb'); self.assertIn('flb', names()); self.assertIn('rawb', names()); self.assertEqual(self.err(lambda: s.open_meeting('flb', 'fla', 'q')), 'room_not_ready')   # off the floor
         with unittest.mock.patch.object(s, 'alive', lambda: {1: 'fla'}): self.assertIn('fla', names()); self.assertTrue(next(p for p in s.get_floor()['projects'] if p['name'] == 'fla')['forced'])   # a live room cannot be hidden

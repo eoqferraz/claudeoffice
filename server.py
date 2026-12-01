@@ -398,8 +398,8 @@ def office_session(room): return DEMO or any(ours(s, room) for s in sessions_of(
 def own_sessions(room, ss=None, ob=None):
     """The owner's own Claude sessions in the project or in a folder inside it: shown, never touched."""
     if DEMO: return []
-    out, ob = [], alive() if ob is None else ob
-    for s in sessions() if ss is None else ss:
+    ss = sessions() if ss is None else ss; out, ob = [], alive() if ob is None else ob   # sessions first: one opened in between is not mistaken for the owner's
+    for s in ss:
         if s['pid'] in ob or not s['cwd'] or cwd_room(s['cwd']) != room: continue
         try:
             if b'claude' in read(f"/proc/{s['pid']}/cmdline"): out.append(s)   # a reused pid is not a session
@@ -407,10 +407,22 @@ def own_sessions(room, ss=None, ob=None):
     return out
 
 
+def panes(ob=None):
+    """{room: [pane]} of the panes the office itself opened. A marked process somewhere does not make a tmux session ours: the pane's own process does."""
+    ob, out = alive() if ob is None else ob, {}
+    for l in tmux('list-panes', '-a', '-F', '#{session_name} #{pane_id} #{pane_pid}').stdout.splitlines():
+        x = l.split()
+        if len(x) == 3 and ob.get(int(x[2])) == x[0]: out.setdefault(x[0], []).append(x[1])
+    return out
+
+
+def taken(room): return tmux('has-session', '-t', '=' + room).returncode == 0 and room not in panes()   # a session of the owner with the project's name
+
+
 def alone(room):
     """Two Claudes on the same files would undo each other: with the owner's session there, the office does not work in the folder."""
     s = own_sessions(room)
-    if s: raise Err(409, 'own_session', s[0]['tmux'] or '-')
+    if s or taken(room): raise Err(409, 'own_session', s and s[0]['tmux'] or room)
 
 
 def bots(proc='/proc'):
@@ -476,7 +488,7 @@ def run_rounds(t=None):
     last = load_board().get('rounds', {})
     due = [r for r in due if t - last.get(r['id'], 0) >= r['every'] * 60]
     if not due or crowded(): return
-    jobs = load_board(); idle = [n for n in projects() if n in floor(jobs) and not active(jobs, n) and any(s['status'] == 'idle' and ours(s, n) for s in sessions_of(n))]
+    jobs = load_board(); fl = floor(jobs); idle = [n for n in projects() if n in fl and not active(jobs, n) and any(s['status'] == 'idle' and ours(s, n) for s in sessions_of(n))]
     with board(rev=False) as b:
         waiting = {a['proj'] for a in b.get('notices', [])}
         for r in due:
@@ -703,7 +715,7 @@ def open_room(proj, sid=None):
     if not exe: raise Err(503, 'no_claude')
     if proj != FRONTDESK: gate(proj)
     if tmux('has-session', '-t', '=' + proj).returncode == 0:
-        if proj != FRONTDESK and proj not in alive().values(): raise Err(409, 'own_session', proj)   # the owner's, with the same name
+        if proj != FRONTDESK and taken(proj): raise Err(409, 'own_session', proj)   # the owner's, with the same name
         return 200, {'name': proj}
     if proj != FRONTDESK: alone(proj)
     # claude is the pane's command: if it exits the pane closes and no shell is left to receive text
@@ -725,9 +737,9 @@ def reopen(d):
     room = d.get('project'); folder(room)
     if DEMO: raise Err(409, 'demo_only')
     if stopped(room): raise Err(409, 'stopped')
-    if tmux('has-session', '-t', '=' + room).returncode == 0 and room not in alive().values(): raise Err(409, 'not_ours')   # a session of the owner with the same name
+    if taken(room): raise Err(409, 'not_ours')
     if any(s['tmux'] == room and s['status'] in ('busy', 'waiting') for s in sessions_of(room)): raise Err(409, 'room_working')
-    tmux('kill-session', '-t', '=' + room)
+    for x in panes().get(room, []): tmux('kill-pane', '-t', x)   # only ours, not the whole session
     return open_room(room)
 
 
@@ -778,22 +790,22 @@ def get_floor():
 def save_floor(d):
     """Only says what is shown: nothing is written in the projects."""
     r = d.get('rooms')
-    if not isinstance(r, list) or not set(map(str, r)) <= set(projects()): raise Err(400, 'bad_request')
+    if not isinstance(r, list) or not all(isinstance(x, str) for x in r) or not set(r) <= set(projects()): raise Err(400, 'bad_request')
     with board(rev=False) as b: b['floor'] = sorted(set(r))
     return 200, get_floor()
 
 
 def office():
     b, ag, ss, ob, bt = load_board(), base(), sessions(), alive(), bots()
-    out = []
+    out, op = [], panes(ob)
     for n in shown(b, ob):
         s = next((x for x in sessions_of(n, ss) if DEMO or x['tmux'] == n and x['pid'] in ob), None); own = own_sessions(n, ss, ob)
         try: d = inside(n, '.claude', 'agents'); est = {a['id']: agent_state(d, a['id']) for a in ag}
         except Err: est = {}
         try: w = get_wall(n)
         except Err: w = {'now': [], 'parking': []}
-        out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in ob.values() else None,
-                    'tmux': n if s or n in ob.values() else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own)} if own else {'tmux': None, 'telegram': True} if DEMO and n == 'shop' else None, 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+        out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in op else None,
+                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own)} if own else {'tmux': None, 'telegram': True} if DEMO and n == 'shop' else None, 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
