@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wiki</title>
-<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
+<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
 <link rel="stylesheet" href="/top.css">
 <style>
   :root { --bg:#fbfdfc; --panel:#e6f0ee; --line:#cfdcda; --fg:#262a52; --mut:#566070; --acc:#1f5fa0; --on:#fff; color-scheme: light; }

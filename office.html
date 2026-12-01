@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>claudeoffice</title>
 <link rel="icon" href="data:,">
-<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
+<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
 <link rel="stylesheet" href="/top.css">
 <style>
   :root { --taco:#b5713a; --taco2:#9c5d2c; --lousa:#24574a; --azulejo:#2a6a96; --mostarda:#e8ab2e; --carbono:#262a52; --reboco:#cfe2da; --chao:#8fb4bd; --papel:#fbfdfc; --tijolo:#b53c32; --ink:#262a52; --soft:#dfeaea; --tint:#e6f0ee; --warm:#fff8e2; --alert:#fdecea; --past:#bfdccb; --sel:#fbe7b6; --field:#fff; --bad:#b53c32; color-scheme: light; }
@@ -13,10 +13,10 @@
   html, body { margin: 0; height: 100%; }
   body { display: grid; grid-template: auto 1fr / 1fr 340px; background: var(--chao); color: var(--ink); font: 16px/1.45 'Avenir Next', 'Century Gothic', 'URW Gothic', Futura, 'Trebuchet MS', sans-serif; }
   #mach.warn { background: var(--mostarda); color: var(--carbono); padding: 2px 10px; border-radius: 3px; }
-  #down { background: var(--tijolo); padding: 2px 10px; border-radius: 3px; } #down:empty { display: none; }
+  #down { background: var(--tijolo); color: #fff; padding: 2px 10px; border-radius: 3px; } #down:empty { display: none; }
   button { font: inherit; border: 0; border-radius: 4px; padding: 8px 14px; background: var(--azulejo); color: #fff; cursor: pointer; }
   button.soft { background: var(--soft); color: var(--ink); } button[aria-pressed=true] { background: var(--mostarda); color: var(--carbono); } button:disabled { opacity: .5; }
-  :focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
   main { min-height: 0; min-width: 0; position: relative; overflow: auto; }
   #scene { display: block; flex: none; margin: auto; } main { display: flex; }
   #zoom { position: fixed; right: 356px; bottom: 14px; z-index: 4; display: flex; gap: 6px; align-items: center; background: var(--papel); padding: 6px 10px; border-radius: 6px; box-shadow: 0 2px 8px #0004; } #zoom button { min-width: 44px; min-height: 40px; padding: 4px 10px; font-weight: 700; } #zoom input { width: 150px; padding: 0; border: 0; accent-color: var(--azulejo); } #zoom output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -51,7 +51,7 @@
   body:has(#stopBar:not([hidden])) { grid-template-rows: auto auto 1fr; } .stopRoom { border-top: 2px solid var(--tijolo); padding: 10px 0; } .stopRoom pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); padding: 8px; margin: 4px 0; max-height: 180px; overflow: auto; } #pStop:not(.soft) { background: var(--tijolo); font-size: 18px; padding: 12px 22px; } #pErr:empty { display: none; }
   .doc { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--tint); padding: 10px; max-height: 340px; overflow: auto; font-size: 14px; }
   #flList { margin-top: 10px; } #flList label[hidden] { display: none; } #flList label { padding: 7px 0; margin: 0; border-top: 1px solid var(--soft); } .tags { margin-left: auto; text-align: right; }
-  @media (max-width: 800px) { #zoom { right: 10px; padding: 4px; } #zoom input, #zoom output, #zFit { display: none; } }
+  @media (max-width: 800px) { #zoom { right: 10px; bottom: 76px; padding: 4px; } #zoom input, #zoom output, #zFit { display: none; } }
   @media (max-width: 800px) { body { padding-bottom: 76px; } dialog { max-height: calc(100dvh - 150px); } }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
   @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types { animation: none; } }

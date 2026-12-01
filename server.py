@@ -682,7 +682,9 @@ HUSH = re.compile(r'acess|access|senha|passw|credenc|secret|segred|token|chave|\
 def staff(room):
     """Names of the owner's own agents (all projects) and of the project's. Only file names."""
     names = set()
-    for d in (os.path.join(CLAUDE_DIR, 'agents'), os.path.join(folder(room), '.claude', 'agents')):
+    try: mine = inside(room, '.claude', 'agents')
+    except Err: mine = None   # a link out of the project
+    for d in filter(None, (os.path.join(CLAUDE_DIR, 'agents'), mine)):
         try: names |= {n[:-3] for n in os.listdir(d) if n.endswith('.md') and NAME.fullmatch(n[:-3])}
         except OSError: pass
     return sorted({'chief' if n in ('chefe', 'jefe') else n for n in names})[:40]
@@ -692,7 +694,7 @@ def base_of(room, own):
     """Folder the owner's session works in: the project or one inside it."""
     for s in own:
         rel = os.path.relpath(os.path.realpath(s['cwd']), os.path.realpath(folder(room)))
-        if not rel.startswith('..'): return [] if rel == '.' else rel.split(os.sep)
+        if rel != '..' and not rel.startswith('..' + os.sep): return [] if rel == '.' else rel.split(os.sep)
     return []
 
 
@@ -724,7 +726,7 @@ def todo(room, parts):
         if re.match(r'(docs/)?(BACKLOG|TODO|ROADMAP|PLANO?)', n, re.I):
             try: t = read_doc(os.path.join(inside(room, *parts, *n.split('/')[:-1]), n.split('/')[-1])) or ''
             except (Err, OSError): continue
-            l = re.findall(r'^\s*[-*] \[ \] (.+)$', t, re.M)
+            l = re.findall(r'^[ \t]{0,40}[-*] \[ \] (.+)$', t, re.M)
             if l: return [x.strip()[:200] for x in l[:50]]
     return []
 
@@ -1207,7 +1209,7 @@ QA = 'bash .office/qa.sh'   # written by the QA agent, allowed with the checks, 
 def parse_checks(t):
     c = parse(t)
     if not (isinstance(c, list) and not c) and not texts(c, 10, 300): raise Err(400, 'bad_checks')
-    if any(NEVER.search(x) or '\n' in x for x in c): raise Err(400, 'never_allowed')
+    if any(never(x) or '\n' in x for x in c): raise Err(400, 'never_allowed')
     return c
 
 
@@ -1316,7 +1318,7 @@ def job_qa(room, t):
         if r['verdict'] == 'FAIL' and not bad: raise Err(400, 'bad_qa')   # nothing to fix
         if bad or r['verdict'] == 'FAIL': fail(b, j, 'QA FAILED\n' + '\n'.join(f"- {c['item']}: {c['how']} -> {c['what']}" for c in bad)); return 'QA failed it: fix and run work test again'
         if not script.strip(): raise Err(400, 'qa_no_script')
-        if NEVER.search(script): raise Err(400, 'never_allowed')
+        if never(script): raise Err(400, 'never_allowed')
         j['qa_sha'] = hashlib.sha256(script.encode()).hexdigest(); write_atomic(os.path.join(job_dir(j), 'qa.sh'), script); move(b, j, 'qa_run')
     return 'ok: end your turn, the office is running the QA script'
 
@@ -1520,7 +1522,21 @@ def say(d):
 
 
 # ---------- permission requests (PermissionRequest hook: nothing is typed in the terminal) ----------
-NEVER = re.compile(r'(^|[\s;&|(`$])(sudo|su|pkexec|doas|crontab|systemctl|shutdown|reboot|mkfs\S*)(\s|$)|(curl|wget)\b[^\n]*\|\s*\S*sh\b|git\b[^\n;&|]*\bpush\b|--privileged|\.ssh\b|\.claude(office)?/(?!office\b)|\.bashrc|\.profile|/etc/')
+NEVER = re.compile(r'(^|[\s;&|(`$])(sudo|su|pkexec|doas|crontab|systemctl|shutdown|reboot|mkfs\S*)(\s|$)|--privileged|\.ssh\b|\.claude(office)?/(?!office\b)|\.bashrc|\.profile|/etc/')
+
+
+def never(text):
+    """Commands the office never allows. A text filter, not a barrier (the wall is). Each piece is read once: the room writes this text and must not be able to freeze the office."""
+    if NEVER.search(text): return True
+    for l in text.split('\n'):
+        g = re.search(r'curl\b|wget\b', l)
+        if g and re.search(r'\| ?[^\s|]{0,200}sh\b', ' '.join(l[g.end():].split())): return True
+        for x in re.split('[;&|]', l):
+            g = re.search(r'git\b', x)
+            if g and re.search(r'\bpush\b', x[g.end():]): return True
+    return False
+
+
 TOOLS = ('Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch')
 
 
@@ -1533,7 +1549,7 @@ def target_of(tool, i): return str(i.get('command') if tool == 'Bash' else i.get
 def forbidden(room, tool, what):
     if tool not in TOOLS: return True
     if tool in ('WebFetch', 'WebSearch'): return False
-    if tool == 'Bash': return bool(NEVER.search(what))
+    if tool == 'Bash': return never(what)
     p, r = os.path.realpath(os.path.join(root(), room, os.path.expanduser(what))), os.path.join(root(), room)
     if p != r and not p.startswith(r + os.sep): return True   # other rooms, secrets: the project is the room's whole world
     return tool in WRITES and bool(GUARDED & {x.lower() for x in os.path.relpath(p, r).split(os.sep)})   # files that run by themselves or change permissions

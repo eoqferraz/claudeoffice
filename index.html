@@ -4,11 +4,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>claudeoffice</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🤖</text></svg>">
-<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
+<script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
 <link rel="stylesheet" href="/top.css">
 <style>
-  :root { --bg:#f3f7f6; --fg:#262a52; --btn:#dfeaea; --pan:#fbfdfc; --col:#e6f0ee; --card:#fff; --line:#cfdcda; --line2:#9fb0ae; --mut:#566070; --good:#1f6b3c; --bad:#b53c32; --warn:#8a4b12; --code:#1f5fa0; --ok:#1d7f4a; --blue:#1f5fa0; color-scheme: light; }
-  [data-theme=dark] { --bg:#111; --fg:#ddd; --btn:#333; --pan:#222; --col:#1a1a1a; --card:#262626; --line:#2a2a2a; --line2:#555; --mut:#9a9a9a; --good:#8c8; --bad:#f77; --warn:#da8; --code:#9ad; color-scheme: dark; }
+  :root { --bg:#f3f7f6; --fg:#262a52; --btn:#dfeaea; --pan:#fbfdfc; --col:#e6f0ee; --card:#fff; --line:#cfdcda; --line2:#9fb0ae; --mut:#566070; --good:#1f6b3c; --bad:#b53c32; --warn:#8a4b12; --code:#1f5fa0; --ok:#1d7f4a; --blue:#1f5fa0; --waitbg:#fbe7b6; --waitfg:#5a3e12; color-scheme: light; }
+  [data-theme=dark] { --bg:#111; --fg:#ddd; --btn:#333; --pan:#222; --col:#1a1a1a; --card:#262626; --line:#2a2a2a; --line2:#555; --mut:#9a9a9a; --good:#8c8; --bad:#f77; --warn:#da8; --code:#9ad; --waitbg:#5a3e12; --waitfg:#f1c27a; color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px system-ui, sans-serif; }
   body { display: flex; flex-direction: column; }
   #nav { display: flex; gap: 6px; padding: 6px; align-items: center; }
@@ -33,7 +33,7 @@
   .card .t { white-space: pre-wrap; }
   .card .m { display: flex; gap: 6px; align-items: center; margin-top: 5px; font-size: 11px; color: var(--mut); }
   .card .tag { background: var(--btn); border-radius: 3px; padding: 0 5px; color: var(--fg); }
-  .card .tag.wait { background: #5a3e12; color: #f1c27a; }
+  .card .tag.wait { background: var(--waitbg); color: var(--waitfg); }
   /* project filter (only with the kanban open) */
   #kFilt { display: none; position: relative; margin-left: 8px; font-size: 13px; }
   body.kanban #kFilt { display: block; }
@@ -64,7 +64,7 @@
   #kHist .msg { max-width: 88%; padding: 6px 9px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; line-height: 1.35; }
   #kHist .msg.director { align-self: flex-end; margin-left: auto; background: var(--blue); color: #fff; border-bottom-right-radius: 3px; }
   #kHist .msg.pl { align-self: flex-start; margin-right: auto; background: var(--btn); color: var(--fg); border-bottom-left-radius: 3px; }
-  #kHist .msg small { display: block; color: #bcd; font-size: 10px; margin-top: 3px; text-align: right; opacity: .8; }
+  #kHist .msg small { display: block; color: #fff; font-size: 11px; margin-top: 3px; text-align: right; }
   #kHist .msg.pl small { color: var(--mut); }
 </style>
 <header class="top"></header>
