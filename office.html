@@ -43,7 +43,7 @@
   .x { float: right; font-size: 22px; line-height: 1; padding: 6px 12px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .trail { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 10px 0; font-size: 14px; } .trail li { padding: 4px 10px; background: #dfeaea; border-radius: 3px; } .trail li.past { background: #bfdccb; } .trail li.cur { background: var(--mostarda); font-weight: 700; }
   .card { background: #fff8e2; border: 2px solid var(--mostarda); padding: 12px 16px; margin: 12px 0; } .card h3 { margin-top: 0; } .card ul { margin: 4px 0 10px; padding-left: 20px; } .card fieldset { border: 0; padding: 8px 0; margin: 0; } .card legend { font-weight: 700; }
-  .ask { background: #fdecea; border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
+  .ask { background: #fdecea; border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre, .card pre { white-space: pre-wrap; } .card pre { background: #fff; padding: 8px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
   #cBox { height: 300px; overflow-y: auto; background: #e6f0ee; padding: 10px; display: flex; flex-direction: column; gap: 8px; } .bub { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
   .bub.director { align-self: flex-end; background: var(--azulejo); color: #fff; } .bub.wait { opacity: .65; } .bub.event { align-self: center; background: none; font-size: 13px; padding: 0; } .bub small { display: block; opacity: .75; font-size: 12px; } #cForm { display: flex; gap: 8px; margin-top: 8px; } details.adv { margin-top: 20px; border-top: 2px solid #dfeaea; padding-top: 10px; }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
@@ -61,6 +61,7 @@
   <div class="row"><button class="soft" id="bChange" data-i18n="change_it"></button><button class="soft" id="bFix" data-i18n="broke_it"></button><span id="rQueue"></span></div>
   <form id="reqForm" hidden><label><span id="reqLabel"></span><textarea id="reqText" rows="4" maxlength="20000" required></textarea></label><small id="reqQueue" data-i18n="queue_hint"></small><div class="row"><button data-i18n="send_request"></button></div></form>
   <h3 data-i18n="chat"></h3><div id="cBox" role="log" aria-live="polite" tabindex="0"></div><form id="cForm"><input id="cText" maxlength="2000" autocomplete="off" required data-i18n-placeholder="chat_ph" data-i18n-aria-label="chat_ph"><button data-i18n="send"></button></form></div>
+  <details class="adv"><summary data-i18n="saved_points"></summary><p><small data-i18n="points_hint"></small></p><div id="pts"></div></details>
   <details class="adv"><summary data-i18n="advanced"></summary><div class="row"><button id="rOpen"></button></div><p id="rBranch"></p>
   <div id="rWall"><h3><label for="wText" data-i18n="board"></label></h3><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBase"></div></details></dialog>
 <dialog id="dMeet" aria-labelledby="tMeet"><h2 id="tMeet" data-i18n="meeting_room"></h2><div id="mList"></div><p class="err" id="eMeet" role="alert"></p><div class="row"><button class="soft" data-close data-i18n="close"></button></div></dialog>
@@ -143,8 +144,9 @@ function meet(X, Y) {
   return g;
 }
 
+const MINE = ['answering', 'plan_review', 'checks_review', 'ready', 'publish_failed', 'stuck'];
 // everything that waits for the director: permissions, request steps and cards
-const needs = () => [...E.asks.map(a => ({ id: a.id, proj: a.room, text: t('allow') })), ...E.projects.filter(p => ['answering', 'plan_review'].includes(p.job?.state)).map(p => ({ id: p.name + p.job.id + p.job.state, proj: p.name, text: t('st_' + p.job.state) })), ...E.decisions];
+const needs = () => [...E.asks.map(a => ({ id: a.id, proj: a.room, text: t('allow') })), ...E.projects.filter(p => MINE.includes(p.job?.state)).map(p => ({ id: p.name + p.job.id + p.job.state, proj: p.name, text: t('st_' + p.job.state) })), ...E.decisions];
 const titleOf = n => E.projects.find(p => p.name === n)?.title || n;
 let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0]; const walking = new Map();
 function draw() {
@@ -178,7 +180,7 @@ const draft = new Map();   // free answers survive the panel being rebuilt
 function panel() {
   const typing = document.activeElement?.dataset?.d;
   const n = needs().length; $('sum').textContent = (n ? n > 1 ? t('n_decisions', n) : t('one_decision') : t('nobody')) + (E.pending ? ' ' + t('queued', E.pending) : '');
-  const flow = E.projects.filter(p => ['answering', 'plan_review'].includes(p.job?.state)).map(p => h('div', { className: 'decision' }, h('b', {}, `${p.title}: ${t('st_' + p.job.state)}`), h('div', { className: 'opts' }, h('button', { textContent: t('open_room'), onclick: () => openRoom(p.name) }))));
+  const flow = E.projects.filter(p => MINE.includes(p.job?.state)).map(p => h('div', { className: 'decision' }, h('b', {}, `${p.title}: ${t('st_' + p.job.state)}`), h('div', { className: 'opts' }, h('button', { textContent: t('open_room'), onclick: () => openRoom(p.name) }))));
   $('decisions').replaceChildren(...E.asks.map(askBox), ...flow, ...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', `${t('answer')}: ${d.text}`); box.dataset.d = d.id; box.value = draft.get(d.id) || ''; box.oninput = () => draft.set(d.id, box.value);
     return h('div', { className: 'decision', role: 'group', ariaLabel: `${d.proj}: ${d.text}` }, h('small', {}, titleOf(d.proj)), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
       ...(d.opts?.length ? [] : [box, h('button', { textContent: t('answer'), onclick: act(e, async () => { await call('/api/instruct', { id: d.id, text: box.value }); await done(); }) })])), e); }));
@@ -204,7 +206,7 @@ $('bNew').onclick = $('bEmpty').onclick = () => { $('eNew').textContent = ''; $(
 $('fNew').onsubmit = async e => { e.preventDefault(); $('cNew').disabled = true;
   try { const j = await call('/api/start', { text: $('pText').value, title: $('pTitle').value }); $('dNew').close(); $('fNew').reset(); await see(); openRoom(j.name); if (j.warning) $('eRoom').textContent = t(j.warning); } catch (x) { $('eNew').textContent = x.message; } finally { $('cNew').disabled = false; } };
 
-const TRAIL = ['asking', 'plan_review', 'approved', 'building', 'testing', 'reviewing', 'ready', 'publishing'];
+const TRAIL = ['asking', 'plan_review', 'refining', 'building', 'testing', 'reviewing', 'ready', 'publishing'], STEP = { answering: 'asking', checks_review: 'testing', fixing: 'building', stuck: 'building', publish_failed: 'publishing' };
 const list = (k, v) => v?.length ? [h('b', {}, t(k)), h('ul', {}, ...v.map(x => h('li', {}, x)))] : [];
 function questionCard(n, j) {
   const f = h('form'), e = h('p', { className: 'err' }); e.setAttribute('role', 'alert');
@@ -219,17 +221,36 @@ function planCard(n, j) {
     h('b', {}, t('p_publish')), h('p', {}, [t('pub_' + p.publish.kind), p.publish.what, p.publish.where].filter(Boolean).join('. ')), ...list('p_needs', p.publish.needs), ...(p.publish.undo ? list('p_undo', [p.publish.undo]) : []),
     fix, h('p', {}, h('small', {}, t('approve_hint'))), h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ask_correction'), onclick: go(() => call('/api/job/correct', { project: n, id: j.id, text: fix.value })) }), h('button', { textContent: t('approve_plan'), onclick: go(() => call('/api/job/approve', { project: n, id: j.id, sha: j.sha })) })), e);
 }
-let cardSig = '', cur = '', asked = '';
+const fold = (k, ...v) => h('details', {}, h('summary', {}, t(k)), ...v.map(x => h('pre', {}, x)));
+function correctBox(n, j, go, key) { const fix = h('textarea', { rows: 3, placeholder: t('result_ph') }); fix.setAttribute('aria-label', t('result_ph')); return [fix, h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t(key), onclick: go(() => call('/api/job/correct', { project: n, id: j.id, text: fix.value })) }))]; }
+function stepCard(n, j) {
+  const e = h('p', { className: 'err' }), p = j.plan, ids = { project: n, id: j.id }; e.setAttribute('role', 'alert'); const go = fn => act(e, async () => { await fn(); await see(); flow(n); }); let body = [];
+  if (j.state === 'checks_review') body = [h('p', {}, t('checks_text')), h('pre', {}, j.checks.join('\n') || '-'), h('p', {}, h('small', {}, t('ask_warn_checks'))), h('div', { className: 'row' }, h('button', { textContent: t('checks_allow'), onclick: go(() => call('/api/job/checks', { ...ids, checks: j.checks })) }))];
+  if (j.state === 'stuck') body = [fold('see_result', j.result || '-'), ...correctBox(n, j, go, 'try_more')];
+  if (j.state === 'ready' || j.state === 'publish_failed') {
+    const pub = p.publish.kind !== 'none', boxes = p.manual_checks.map(c => { const i = h('input', { type: 'checkbox', className: 'mc' }); return h('label', { className: 'line' }, i, c); });
+    const names = pub ? [...new Set([...(j.script?.match(/DEPLOY_[A-Z0-9_]+/g) || []), ...j.secrets])] : [];
+    const cred = names.map(k => { const i = h('input', { type: 'password', autocomplete: 'off' }); return h('label', {}, `${k} ${j.secrets.includes(k) ? '✓' : ''}`, h('div', { className: 'row' }, i, h('button', { type: 'button', className: 'soft', textContent: t('save'), onclick: go(async () => { await call('/api/secret', { project: n, name: k, value: i.value }); cardSig = ''; }) }))); });
+    body = [h('b', {}, p.title), h('p', {}, p.summary), ...(boxes.length ? [h('b', {}, t('check_yourself')), ...boxes] : []),
+      ...(pub ? [h('b', {}, t('p_publish')), h('p', {}, [t('pub_' + p.publish.kind), p.publish.what, p.publish.where].filter(Boolean).join('. ')), ...list('p_undo', [p.publish.undo]), ...(cred.length ? [h('b', {}, t('credentials')), h('small', {}, t('credentials_hint')), ...cred] : []), fold('see_script', j.script || '-')] : []),
+      ...(j.result ? [fold('see_result', j.result)] : []), ...(j.reviews ? [fold('see_reviews', ...Object.entries(j.reviews).map(([k, r]) => `${k}: ${r.verdict}\n${r.report}`))] : []),
+      ...correctBox(n, j, go, 'ask_fix'), h('div', { className: 'row' }, ...(j.state === 'publish_failed' && j.script ? [h('button', { className: 'soft', textContent: t('undo_publish'), onclick: go(async () => { if (confirm(t('undo_confirm'))) { const r = await call('/api/job/undo', ids); cardSig = ''; if (!r.ok) throw Error(t('undo_failed')); } }) })] : []),
+        h('button', { textContent: t(j.state === 'publish_failed' ? 'publish_again' : pub ? 'publish_now' : 'finish'), onclick: go(() => call('/api/job/accept', { ...ids, tree: j.tree, checked: document.querySelectorAll('#rCard .mc:checked').length })) }))];
+  }
+  return h('div', {}, h('h3', {}, t('st_' + j.state)), h('p', {}, t('hint_' + j.state)), ...body, e);
+}
+let cardSig = '', cur = '', asked = '', pts = '';
 async function flow(n) {
   if (openRoom.cur !== n || !$('dRoom').open) return; const p = E.projects.find(x => x.name === n), r = await call('/api/job?project=' + encodeURIComponent(n)).catch(() => null); if (!r || openRoom.cur !== n) return;
-  const j = r.job, at = j ? TRAIL.indexOf(j.state === 'answering' ? 'asking' : j.state) : -1;
+  const j = r.job, at = j ? TRAIL.indexOf(STEP[j.state] || j.state) : -1;
   $('trail').hidden = !j; $('trail').replaceChildren(...TRAIL.map((s, i) => { const li = h('li', { className: i < at ? 'past' : i === at ? 'cur' : '', textContent: (i < at ? '✓ ' : '') + t('st_' + s) }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
   const mine = E.asks.filter(a => a.room === n), as = JSON.stringify(mine); if (as !== asked) { asked = as; $('rAsk').replaceChildren(...mine.map(askBox)); }
+  const ps = JSON.stringify(r.points); if (ps !== pts) { pts = ps; $('pts').replaceChildren(...(r.points.length ? r.points.map(x => h('div', { className: 'row' }, h('span', {}, `${x.at}: ${t('pt_' + x.label)}`), h('button', { className: 'soft', textContent: t('go_back'), ariaLabel: `${t('go_back')}: ${x.at}`, onclick: act($('eRoom'), async () => { if (confirm(t('back_confirm'))) { await call('/api/restore', { project: n, id: x.id }); $('eRoom').textContent = t('went_back'); await see(); flow(n); } }) }))) : [h('p', {}, t('no_points'))])); }
   $('rQueue').textContent = r.queue.length ? t('queue_n', r.queue.length) : '';
-  const s = JSON.stringify([n, j?.id, j?.state, j?.sha, j?.batch]); if (s === cardSig) return; const had = cardSig && $('rCard').contains(document.activeElement); cardSig = s; $('rSay').textContent = j ? `${t('st_' + j.state)}. ${t('hint_' + j.state)}` : ''; $('reqQueue').hidden = !j;   // do not rebuild what the director is filling in
+  const s = JSON.stringify([n, j?.id, j?.state, j?.sha, j?.batch, j?.fixes.length]); if (s === cardSig) return; const had = cardSig && $('rCard').contains(document.activeElement); cardSig = s; $('rSay').textContent = j ? `${t('st_' + j.state)}. ${t('hint_' + j.state)}` : ''; $('reqQueue').hidden = !j;   // do not rebuild what the director is filling in
   const e = h('p', { className: 'err' }), b = (k, fn) => h('button', { className: 'soft', textContent: t(k), onclick: act(e, async () => { await fn(); await see(); flow(n); }) });
-  $('rCard').className = j ? 'card' : ''; $('rCard').replaceChildren(...(!j ? [] : [j.state === 'answering' ? questionCard(n, j) : j.state === 'plan_review' ? planCard(n, j) : h('p', {}, t('hint_' + j.state)),
-    h('div', { className: 'row' }, ...(j.state === 'asking' ? [b('continue_work', () => call('/api/job/continue', { project: n, id: j.id }))] : []), b('cancel_request', async () => { if (confirm(t('cancel_confirm'))) await call('/api/job/cancel', { project: n, id: j.id }); })), e]));
+  $('rCard').className = j ? 'card' : ''; $('rCard').replaceChildren(...(!j ? [] : [j.state === 'answering' ? questionCard(n, j) : j.state === 'plan_review' ? planCard(n, j) : MINE.includes(j.state) ? stepCard(n, j) : h('p', {}, t('hint_' + j.state)),
+    h('div', { className: 'row' }, ...(['asking', 'refining', 'building', 'fixing', 'reviewing'].includes(j.state) ? [b('continue_work', () => call('/api/job/continue', { project: n, id: j.id }))] : []), ...(j.state === 'publishing' ? [] : [b('cancel_request', async () => { if (confirm(t('cancel_confirm'))) await call('/api/job/cancel', { project: n, id: j.id }); })])), e]));
   const first = $('rCard').querySelector('h3'); if (had && first) { first.tabIndex = -1; first.focus(); }
 }
 async function talk(n) {
@@ -246,7 +267,7 @@ $('reqForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur;
 $('bReopen').onclick = act($('eRoom'), async () => { await call('/api/reopen', { project: openRoom.cur }); await see(); openRoom(openRoom.cur); });
 
 async function openRoom(n) {
-  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = cur = asked = ''; $('cBox').replaceChildren(); $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('reqForm').hidden = true; $('rFlow').hidden = !p.ready;
+  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = cur = asked = pts = ''; $('cBox').replaceChildren(); $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('reqForm').hidden = true; $('rFlow').hidden = !p.ready;
   $('rName').textContent = p.title; $('rBranch').textContent = p.branch ? t('branch', p.branch) : ''; $('rInfo').textContent = [stat(p.status)[0], p.status && !p.tmux && t('outside_tmux')].filter(Boolean).join('. ');
   $('rOpen').textContent = t(p.tmux ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.status && !p.tmux; $('rOpen').onclick = act(err, () => p.tmux && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(p.tmux)}` : session(n));
   $('rStale').hidden = !p.stale; $('rSetup').hidden = p.ready; $('rWall').hidden = !p.ready; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });

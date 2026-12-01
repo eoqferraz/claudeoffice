@@ -234,16 +234,73 @@ class Test(Base):
         self.assertEqual(P('correct', text='more')[0], 200); self.assertEqual(W('plan', '.office/p.json', {**self.PLAN, 'title': 'T2'})[0], 0)
         self.assertEqual(P('approve', sha=old)[1]['error'], 'plan_changed'); self.assertEqual(P('approve')[0], 409)   # only the plan on screen
         f = f'{s.DATA}/work/{n}/{jid}/plan-2.json'; good = get(f); put(f, good + ' '); self.assertEqual(P('approve', sha=job().get('job', {}) and '' or '')[0], 409); put(f, good)
-        sha = job()['job']['sha']; self.assertEqual(P('approve', sha=sha)[0], 200); self.assertEqual(P('approve', sha=sha)[0], 409); self.assertEqual(job()['job']['state'], 'approved')
-        self.assertNotEqual(W('plan', '.office/p.json', self.PLAN)[0], 0)
+        sha = job()['job']['sha']; self.assertEqual(P('approve', sha=sha)[0], 200); self.assertEqual(P('approve', sha=sha)[0], 409); self.assertEqual(job()['job']['state'], 'refining')
         self.assertEqual(self.post('/api/job/new', project=n, kind='fix', text='broke')[0], 201); self.assertEqual(len(job()['queue']), 1); self.notices()
         k = self.post('/api/job/new', project=n, kind='change', text='third')[1]['id']; self.assertEqual([x for x in self.notices() if x['proj'] == n], [])   # waiting requests do not wake the room
-        self.assertEqual(self.post('/api/job/cancel', project=n, id=k)[0], 200); self.assertEqual(sorted(x['state'] for x in s.load_board()['jobs'] if x['room'] == n), ['approved', 'cancelled', 'queued'])   # nothing promoted over the active one
+        self.assertEqual(self.post('/api/job/cancel', project=n, id=k)[0], 200); self.assertEqual(sorted(x['state'] for x in s.load_board()['jobs'] if x['room'] == n), ['cancelled', 'queued', 'refining'])   # nothing promoted over the active one
         self.assertEqual(self.post('/api/start', text='x' * 20001)[0], 413)
         self.assertEqual(self.post('/api/discard')[0], 200); self.assertEqual(P('cancel')[0], 200); self.assertEqual((job()['job']['kind'], job()['queue']), ('fix', [])); self.assertEqual(len(self.notices(False)), 1)
         self.assertEqual(self.post('/api/discard')[0], 200); self.assertEqual(len(self.notices()), 1)   # requests survive the discard
         b = self.req('GET', '/api/kanban')[1]; b['jobs'] = []; self.req('POST', '/api/kanban', b); self.assertTrue(s.load_board()['jobs'])   # the board page cannot touch requests
         self.assertEqual(self.post('/api/job/new', project=n, kind='new', text='x')[0], 400); self.consent(False); self.assertEqual(self.post('/api/job/new', project=n, kind='fix', text='x')[1]['error'], 'consent_first')
+
+    def ready_room(self, n, pub='none', manual=()):
+        """A room with an approved plan, in building."""
+        self.new(n); self.consent(); op = s.open_room; s.open_room = lambda p: (200, {})
+        try: jid = self.post('/api/job/new', project=n, kind='change', text='x')[1]['id']
+        finally: s.open_room = op
+        plan = {**self.PLAN, 'screen': False, 'manual_checks': list(manual), 'publish': {'kind': pub, 'where': 'here', 'undo': 'back'}}
+        s.job_plan(n, json.dumps(plan)); sha = s.active(s.load_board(), n)['sha']; self.assertEqual(self.post('/api/job/approve', project=n, id=jid, sha=sha)[0], 200)
+        s.job_build(n, 'steps'); self.notices(); return jid, lambda: s.active(s.load_board(), n), lambda a, **k: self.post('/api/job/' + a, project=n, id=jid, **k)
+    OK = json.dumps({k: {'verdict': 'PASS', 'report': 'fine'} for k in ('code-reviewer', 'security-reviewer')})
+
+    def test_building(self):
+        jid, job, P = self.ready_room('bld', manual=['see it']); R = s.root() + '/bld/'; put(R + 'app.sh', 'exit 1\n')
+        for bad in ('x', '[1]', '["sudo ls"]', '["a\\nb"]', json.dumps(['a'] * 11)): self.assertIsNotNone(self.err(lambda: s.job_test('bld', bad)), bad)
+        s.job_test('bld', '["sh app.sh"]'); self.assertEqual(job()['state'], 'checks_review')
+        self.assertEqual(P('checks', checks=['other'])[1]['error'], 'plan_changed'); self.assertEqual(P('checks', checks=['sh app.sh'])[0], 200)
+        s.run_checks(job()); self.assertEqual((job()['state'], job()['fails']), ('fixing', 1)); self.assertIn('[exit 1]', job()['result'])
+        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); self.assertEqual(job()['state'], 'testing')   # same commands: no new permission
+        s.run_checks(job()); self.assertEqual(job()['state'], 'reviewing'); tree = job()['tree']
+        for bad in ('{}', '{"code-reviewer": {"verdict": "PASS", "report": "x"}}', self.OK.replace('PASS', 'MAYBE')): self.assertEqual(self.err(lambda: s.job_review('bld', bad)), 'bad_reviews')
+        put(R + 'app.sh', 'echo sneaky\n'); s.job_review('bld', self.OK); self.assertEqual(job()['state'], 'building')   # code changed after the checks
+        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); s.job_review('bld', self.OK.replace('PASS', 'FAIL', 1)); self.assertEqual((job()['state'], job()['fails']), ('fixing', 2))
+        s.job_test('bld', '["sh app.sh"]'); s.run_checks(job()); self.assertEqual(job()['tree'], tree); s.job_review('bld', self.OK); self.assertEqual(job()['state'], 'ready')
+        self.assertEqual(P('accept', tree='x', checked=1)[1]['error'], 'plan_changed'); self.assertEqual(P('accept', tree=tree, checked=0)[1]['error'], 'check_all')
+        put(R + 'app.sh', 'echo late\n'); self.assertEqual(P('accept', tree=tree, checked=1)[1]['error'], 'code_changed'); self.assertEqual(job()['state'], 'building')
+        for _ in range(3): s.job_test('bld', '["false"]') if job()['state'] in ('building', 'fixing') else None; P('checks', checks=['false']); s.run_checks(job())
+        self.assertEqual(job()['state'], 'stuck'); self.assertEqual(P('correct', text='again')[0], 200); self.assertEqual((job()['state'], job()['fails']), ('fixing', 0))
+        put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '[]'); P('checks', checks=[]); s.run_checks(job()); s.job_review('bld', self.OK); self.assertEqual(P('accept', tree=job()['tree'], checked=1)[0], 200); self.assertIsNone(job())
+        s.job_test  # run limits: output and time
+        self.assertEqual(s.execute('bld', 'sleep 30', .5)[0], 124); self.assertNotIn('CLAUDEOFFICE_DATA', s.execute('bld', 'env')[1]); self.assertLessEqual(len(s.execute('bld', 'yes | head -c 300000')[1]), 64 << 10)
+        self.notices(); self.consent(False)
+
+    def test_points(self):
+        self.new('pts'); R = s.root() + '/pts/'; put(R + 'a', '1'); put(R + '.env', 'SECRET'); subprocess.run(['git', 'init', '-q', R]); put(R + '.git/hooks/post-checkout', f'#!/bin/sh\ntouch {T}/HOOKED\n'); os.chmod(R + '.git/hooks/post-checkout', 0o755)
+        os.truncate(os.open(R + 'huge', os.O_CREAT | os.O_WRONLY), 21 << 20); os.symlink('/etc/passwd', R + 'ln'); put(R + '.gitattributes', '* filter=evil\n'); head = get(R + '.git/HEAD')
+        s.point('pts', 'one'); t1 = s.tree_of('pts'); self.assertEqual(t1, s.tree_of('pts')); self.assertEqual(sorted(s.shadow('pts', 'ls-tree', '-r', '--name-only', t1).split()), ['.gitattributes', '.gitignore', 'CLAUDE.md', 'a', 'ln'] if os.path.exists(R + '.gitignore') else ['.gitattributes', 'CLAUDE.md', 'a', 'ln'])
+        put(R + 'a', '2'); put(R + 'b', 'new'); self.assertNotEqual(s.tree_of('pts'), t1); p = s.points('pts')[-1]; self.assertEqual(p['label'], 'one')
+        self.assertEqual(self.post('/api/restore', project='pts', id='HEAD')[0], 404); self.assertEqual(self.post('/api/restore', project='pts', id=p['id'])[0], 200)
+        self.assertEqual(get(R + 'a'), '1'); self.assertFalse(os.path.exists(R + 'b')); self.assertEqual(get(R + '.env'), 'SECRET'); self.assertTrue(os.path.exists(R + 'huge')); self.assertFalse(os.path.exists(T + '/HOOKED')); self.assertEqual(get(R + '.git/HEAD'), head)
+        q = next(x for x in s.points('pts') if x['label'] == 'before_back'); self.assertEqual(self.post('/api/restore', project='pts', id=q['id'])[0], 200); self.assertEqual(get(R + 'b'), 'new')   # going back can be undone
+        ss = s.sessions; s.sessions = lambda: [{'cwd': R, 'status': 'busy', 'tmux': 'pts', 'pid': 1, 'pane': '%0'}]
+        try: self.assertEqual(self.post('/api/restore', project='pts', id=p['id'])[1]['error'], 'room_working')
+        finally: s.sessions = ss
+
+    def test_publish(self):
+        jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; s.job_test('pub', '["true"]'); P('checks', checks=['true']); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
+        os.makedirs(R + 'deploy'); put(R + 'deploy/office.sh', f'echo "$1 $DEPLOY_KEY"; echo $1 >> {T}/pub.log; [ "$1" = check ] && exit $(cat {T}/code); exit 0\n'); put(T + '/code', '1')
+        s.job_test('pub', '["true"]'); s.run_checks(job()); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
+        for k, v in (('PATH', 'x'), ('DEPLOY_x', 'y'), ('DEPLOY_KEY', ''), ('DEPLOY_KEY', 3)): self.assertEqual(self.post('/api/secret', project='pub', name=k, value=v)[0], 400)
+        self.assertEqual(self.post('/api/secret', project='pub', name='DEPLOY_KEY', value='hunter2secret')[1], {'names': ['DEPLOY_KEY']}); self.assertEqual(os.stat(s.DATA + '/secrets/pub.json').st_mode & 0o777, 0o600)
+        self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); self.assertEqual(P('cancel')[0], 409); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(get(T + '/pub.log').split(), ['up', 'check'])
+        self.assertNotIn('hunter2', json.dumps(self.req('GET', '/api/job?project=pub')[1]) + json.dumps(s.load_board())); self.assertIn('***', job()['result'])
+        self.assertEqual(P('undo')[1], {'ok': True}); self.assertEqual(get(T + '/pub.log').split()[-1], 'undo')
+        self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200)
+        with s.board(rev=False) as b: s.active(b, 'pub')['started'] = True   # the server died in the middle
+        n = len(get(T + '/pub.log')); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(get(T + '/pub.log')), n)   # never publishes again by itself
+        put(T + '/code', '0'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); put(R + 'x', 'changed'); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(get(T + '/pub.log')), n)   # the code changed
+        os.remove(R + 'x'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); s.run_publish(job()); self.assertIsNone(job()); self.notices(); self.consent(False)
 
     def test_chat(self):
         self.new('talk'); sid = '0' * 8 + '-0000-0000-0000-' + '0' * 12; d = f"{s.CLAUDE_DIR}/projects/{re.sub('[^A-Za-z0-9]', '-', s.root() + '/talk')}"; os.makedirs(d); f = f'{d}/{sid}.jsonl'
