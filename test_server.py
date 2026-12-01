@@ -460,9 +460,15 @@ class Test(Base):
             log = subprocess.run(['git', '-C', s.root() + '/wr', 'log', '--format=%s', '--name-only'], capture_output=True, text=True).stdout; self.assertIn("title 'q'; touch pwned", log); self.assertIn('a.txt', log); self.assertNotIn('.env', log); self.assertFalse(os.path.exists(s.root() + '/wr/pwned')); self.assertFalse(os.path.exists(s.root() + '/wr/.git/planted'))
         finally: os.remove(s.DATA + '/claude-token')
 
+    def test_owner_sessions_are_not_rooms(self):
+        self.new('own'); s.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'own', '-c', s.root() + '/own', 'exec cat'); pane, pid, win = s.tmux('display', '-p', '-t', 'own', '#{pane_id} #{pane_pid} #{window_id}').stdout.split()
+        os.makedirs(s.CLAUDE_DIR + '/sessions', exist_ok=True); put(f'{s.CLAUDE_DIR}/sessions/{pid}.json', json.dumps({'pid': int(pid), 'cwd': s.root() + '/own', 'status': 'idle', 'tmux': f'own:{win}.{pane}'}))
+        self.assertEqual(len(s.sessions_of('own')), 1); self.assertFalse(s.type_in('own', 'x')); self.assertEqual(self.post('/api/reopen', project='own')[1]['error'], 'not_ours'); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0)
+        s.panic({'cli': True}); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0); os.remove(s.DATA + '/panic.json'); s.tmux('kill-session', '-t', '=own')
+
     def test_panic(self):
         self.new('pa'); self.new('pb'); self.assertIsNone(self.req('GET', '/api/office')[1]['panic']); self.assertEqual(self.post('/api/resume', project='pa')[1]['error'], 'not_stopped')
-        mine = {**os.environ, 'CLAUDEOFFICE_MARK': s.mark('pa')}; loose = subprocess.Popen(['setsid', 'sleep', '60'], env=mine); other = subprocess.Popen(['sleep', '60']); err = []
+        mine = {**os.environ, 'CLAUDEOFFICE_MARK': s.mark('pa')}; self.assertNotIn('pa', s.mark('pa')); self.assertNotEqual(s.mark('pa')[:8], s.mark('pb')[:8]); loose = subprocess.Popen(['setsid', 'sleep', '60'], env=mine); other = subprocess.Popen(['sleep', '60']); err = []
         def run():
             try: s.execute('pb', 'sleep 60')
             except s.Err as e: err.append(e.args[1])
@@ -493,7 +499,7 @@ class Test(Base):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')
 
     def test_type_only_in_idle_claude(self):
-        s.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'target', '-x', '200', 'exec cat')
+        s.tmux('-f', '/dev/null', 'new-session', '-d', '-s', 'target', '-x', '200', 'exec cat'); real, s.ours = s.ours, lambda *_: True; self.addCleanup(setattr, s, 'ours', real)
         pane, pid, win = s.tmux('display', '-p', '-t', 'target', '#{pane_id} #{pane_pid} #{window_id}').stdout.split()
         os.makedirs(s.CLAUDE_DIR + '/sessions', exist_ok=True); os.makedirs(s.root() + '/target', exist_ok=True)
         def rec(p, **k): put(f'{s.CLAUDE_DIR}/sessions/{pid}.json', json.dumps({'pid': int(p), 'cwd': s.root() + '/target', 'status': 'idle', 'tmux': f'target:{win}.{pane}', **k}))

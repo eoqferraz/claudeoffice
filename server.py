@@ -385,13 +385,14 @@ def sessions_of(target, ss=None):
     return [s for s in ss if s['cwd'] and os.path.realpath(s['cwd']) == p]
 
 
-def office_session(room):
-    """A live session opened by this office version: only those have the permission hook and the rules."""
-    for s in sessions_of(room):
-        try: cmd = read(f"/proc/{s['pid']}/cmdline").split(b'\0')
-        except OSError: continue
-        if s['tmux'] == room and b'--setting-sources' in cmd and (b'/office/room/room.json' if walled() else os.path.join(DATA, 'room.json').encode()) in cmd: return True
-    return DEMO
+def ours(s, room):
+    """A session opened by this office version: only those have the permission hook and the rules. The owner's own sessions in the same folder are not ours."""
+    try: cmd = read(f"/proc/{s['pid']}/cmdline").split(b'\0')
+    except OSError: return False
+    return s['tmux'] == room and b'--setting-sources' in cmd and (b'/office/room/room.json' if walled() else os.path.join(DATA, 'room.json').encode()) in cmd
+
+
+def office_session(room): return DEMO or any(ours(s, room) for s in sessions_of(room))
 
 
 def free_pane(target):
@@ -399,7 +400,7 @@ def free_pane(target):
     While the trust dialog is open the session file does not exist (checked on 2.1.333), so it ends up None."""
     if stopped(target): return None
     for s in sessions_of(target):
-        if not s['tmux'] or s['status'] != 'idle': continue
+        if not s['tmux'] or s['status'] != 'idle' or target != FRONTDESK and not ours(s, target): continue   # never types in the owner's sessions
         r = tmux('display', '-p', '-t', s['pane'], '#{session_name} #{pane_pid} #{pane_in_mode}')
         if r.returncode or r.stdout.split() != [s['tmux'], str(s['pid']), '0']: continue
         c = tmux('list-clients', '-t', '=' + s['tmux'], '-F', '#{client_activity}').stdout.split()
@@ -682,6 +683,7 @@ def reopen(d):
     room = d.get('project'); folder(room)
     if DEMO: raise Err(409, 'demo_only')
     if stopped(room): raise Err(409, 'stopped')
+    if tmux('has-session', '-t', '=' + room).returncode == 0 and room not in alive().values(): raise Err(409, 'not_ours')   # a session of the owner with the same name
     if any(s['tmux'] == room and s['status'] in ('busy', 'waiting') for s in sessions_of(room)): raise Err(409, 'room_working')
     tmux('kill-session', '-t', '=' + room)
     return open_room(room)
@@ -1452,19 +1454,30 @@ def room_json(cmd, hook_cmd):
 
 
 # ---------- panic button: stop first, write down afterwards ----------
-def mark(room): return hashlib.sha256(DATA.encode()).hexdigest()[:16] + ':' + room   # in the environment of everything the office starts for a room
+def mark(room): return hashlib.sha256(f'{token()}:{DATA}:{room}'.encode()).hexdigest()[:32]   # in the environment of everything the office starts for a room; each room only knows its own
 
 
 def panic_state():
     """None when nothing is stopped. A file that cannot be read means stopped."""
+    if STOP['mem']: return STOP['mem']
     try: p = json.loads(read(os.path.join(DATA, 'panic.json'))); p['rooms'].items(), p['resumed'][:], p['left'][:]; return p
-    except FileNotFoundError: return STOP['mem']
-    except Exception: return STOP['mem'] or {'id': 'unreadable', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}
+    except FileNotFoundError: return None
+    except Exception: return {'id': 'unreadable', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}
 
 
 def stopped(room):
     p = panic_state()
     return bool(p and room not in p['resumed'])
+
+
+@contextmanager
+def panic_lock():
+    """The server and `start.sh panic` change the same file. A lock that cannot be had never blocks a stop."""
+    with LAUNCH:
+        try: k = open(os.path.join(DATA, '.panic.lock'), 'w'); fcntl.flock(k, fcntl.LOCK_EX)
+        except OSError: k = None
+        try: yield
+        finally: k and k.close()
 
 
 def panic_save(p):
@@ -1476,16 +1489,18 @@ def alive():
     """{pid: room} of everything the office started for rooms: never the owner's own sessions, terminals or front desk."""
     out = {}
     if DEMO: return out
-    m = b'CLAUDEOFFICE_MARK=' + mark('').encode()
+    try: known = set(projects()) | set(os.listdir(os.path.join(DATA, 'rooms')))
+    except OSError: known = set(projects())
+    marks = {b'CLAUDEOFFICE_MARK=' + mark(r).encode(): r for r in known}
     for n in os.listdir('/proc'):
         if not n.isdigit() or int(n) == os.getpid(): continue
         try:
             if os.stat('/proc/' + n).st_uid != os.getuid() or read(f'/proc/{n}/stat').rsplit(b')', 1)[1].split()[0] in (b'Z', b'X'): continue
-            e = next((x for x in read(f'/proc/{n}/environ').split(b'\0') if x.startswith(m)), None)
-            if e: out[int(n)] = e[len(m):].decode(); continue
+            e = next((x for x in read(f'/proc/{n}/environ').split(b'\0') if x in marks), None)
+            if e: out[int(n)] = marks[e]; continue
             c = read(f'/proc/{n}/cmdline').split(b'\0')   # opened before this version
             if b'--setting-sources' in c:
-                for r in projects():
+                for r in known:
                     if os.path.join(DATA, 'home', r).encode() in c and b'/office/room/room.json' in c or os.path.join(DATA, 'rooms', r, 'plugin').encode() in c: out[int(n)] = r
         except (OSError, IndexError, ValueError): continue
     return out
@@ -1501,7 +1516,7 @@ def panic(d):
     def safe(f, other):
         try: return f()
         except Exception as e: print('panic:', repr(e), file=sys.stderr, flush=True); return other
-    with LAUNCH:
+    with panic_lock():
         STOP['gen'] += 1; gen = STOP['gen']; p = panic_state()
         p = {**p, 'resumed': []} if p else {'id': datetime.now().strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(2), 'at': now(), 'rooms': {}, 'resumed': [], 'left': []}
         panic_save(p)
@@ -1526,8 +1541,8 @@ def panic(d):
         j = safe(lambda: active(load_board(), r), None)
         note = {'doing': j and {k: j[k] for k in ('id', 'state', 'kind')}, 'command': str(running.get(r, ''))[:500], 'asking': [a['what'][:300] for a in waiting if a['room'] == r]}
         if not os.path.exists(note_path(p, r)): safe(lambda: save_note(p, r, note), None)
-    with LAUNCH:
-        if STOP['gen'] == gen: panic_save(p)
+    with panic_lock():   # someone may have resumed a room meanwhile: what was swept is stopped, what opened after is not
+        q = panic_state() or p; q['rooms'] = {**p['rooms'], **q['rooms']}; q['left'] = p['left']; q['resumed'] = [r for r in q['resumed'] if r not in first.values() and r not in running]; p = q; panic_save(q)
     if not d.get('cli'): threading.Thread(target=notes, args=(p, gen), daemon=True).start()
     return 200, panic_view()
 
@@ -1546,17 +1561,17 @@ def notes(p, gen):
     for step in (office_note, room_note):   # the office's own for every room first
         for r, x in p['rooms'].items():
             if STOP['gen'] != gen: return
-            try: save_note(p, r, step(r, x, gen))
+            try: save_note(p, r, step(p, r, x, gen))
             except Exception as e: print('note:', r, repr(e), file=sys.stderr, flush=True); save_note(p, r, {'saved': False} if step is office_note else {'says': None, 'noted': True})
 
 
-def office_note(room, x, gen):
+def office_note(p, room, x, gen):
     last = [i for i in chat(room, '')['items'] if i.get('text')][-3:]
-    save_note(panic_state() or {'id': 'late'}, room, {'last': [{'who': i['who'], 'text': i['text'][:500]} for i in last]})
+    save_note(p, room, {'last': [{'who': i['who'], 'text': i['text'][:500]} for i in last]})
     return {'saved': bool(point(room, 'panic'))}
 
 
-def room_note(room, x, gen):
+def room_note(p, room, x, gen):
     """The room's own words, written after it is dead and with no tools at all."""
     no = {'says': None, 'noted': True}
     if not x['sid'] or not walled() or crowded(): return no
@@ -1587,31 +1602,32 @@ def panic_view():
 
 def resume(d):
     room, text = d.get('project'), clean(str(d.get('text') or ''))[:1000]
-    with LAUNCH:
+    with panic_lock():
         p = panic_state()
         if not p: raise Err(409, 'not_stopped')
-        if p['rooms'] and room not in p['rooms']: raise Err(404, 'no_project')
+        if p['rooms'] and room not in p['rooms']: folder(room)   # it was not running: it may go on too
         if room in p['resumed']: return 200, panic_view()
         if room in NOTING:
             try: os.killpg(NOTING[room], 9)
             except OSError: pass
         if p['rooms']: p['resumed'].append(room)
         gen = STOP['gen']; panic_save(p)
+    was = p['rooms'].get(room, {'open': False, 'sid': None})
     try:
-        if p['rooms'] and p['rooms'][room]['open']: open_room(room, p['rooms'][room]['sid'])
+        if was['open']: open_room(room, was['sid'])
     except Exception:
-        with LAUNCH:
+        with panic_lock():
             q = panic_state()
             if q and room in q['resumed']: q['resumed'].remove(room); panic_save(q)
         raise
     if p['rooms']:
         with board(rev=False) as b:
-            if p['rooms'][room]['open']: notice(b, room, f'DIRECTOR RESUME: you were stopped in the middle of your work. Look at what is really done before going on ({office_cmd()} work read {room}).' + (' The Director says: ' + text if text else ''), meeting=True, keep=True)
+            if was['open']: notice(b, room, f'DIRECTOR RESUME: you were stopped in the middle of your work. Look at what is really done before going on ({office_cmd()} work read {room}).' + (' The Director says: ' + text if text else ''), meeting=True, keep=True)
             j = active(b, room)
             if j and j['state'] not in WAITS and not any(n['msg'].startswith(f"WORK {j['id']}:") for n in b.get('notices', [])): move(b, j, j['state'])   # what was typed just before the stop may be lost
             for m in b.get('meetings', []):
                 if m['state'] == 'open' and m.get('turn') == room: call(b, m, room)
-    with LAUNCH:
+    with panic_lock():
         q = panic_state()
         if q and STOP['gen'] == gen and set(q['rooms']) <= set(q['resumed']):   # everyone is back: the stop ends and stays on record
             f = os.path.join(DATA, 'panics', q['id']); os.makedirs(f, mode=0o700, exist_ok=True); STOP['mem'] = None
@@ -1873,7 +1889,9 @@ def main():
         try: return print(cli(args))
         except Err as e: sys.exit(__doc__.split('link:\n')[1] if e.args[1] == 'usage' else 'error: ' + tr(e.args[1], *e.args[2:], lang='en'))
     if args == ['--panic']:
-        v = panic({'cli': True})[1]; print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
+        v = panic({'cli': True})[1]
+        if not v['kept']: print(tr('panic_memory'))
+        print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
     ip, port = (args + ['127.0.0.1', '8080'][len(args):])[:2]
     s = make_server(ip, int(port))
     if DEMO: demo_data()
