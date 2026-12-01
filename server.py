@@ -279,7 +279,7 @@ def end_meeting(b, m, by, text):
 
 def open_meeting(a, z, text):
     for r in (a, z):
-        if not room_ready(r): raise Err(409, 'room_not_ready', r)
+        if not room_ready(r) or r not in floor(load_board()): raise Err(409, 'room_not_ready', r)
     if a == z: raise Err(400, 'same_room')
     with board(rev=False) as b:
         ms, day = b.setdefault('meetings', []), now()[:10]
@@ -395,6 +395,38 @@ def ours(s, room):
 def office_session(room): return DEMO or any(ours(s, room) for s in sessions_of(room))
 
 
+def own_sessions(room, ss=None, ob=None):
+    """The owner's own Claude sessions in the project or in a folder inside it: shown, never touched."""
+    if DEMO: return []
+    out, ob = [], alive() if ob is None else ob
+    for s in sessions() if ss is None else ss:
+        if s['pid'] in ob or not s['cwd'] or cwd_room(s['cwd']) != room: continue
+        try:
+            if b'claude' in read(f"/proc/{s['pid']}/cmdline"): out.append(s)   # a reused pid is not a session
+        except OSError: pass
+    return out
+
+
+def alone(room):
+    """Two Claudes on the same files would undo each other: with the owner's session there, the office does not work in the folder."""
+    s = own_sessions(room)
+    if s: raise Err(409, 'own_session', s[0]['tmux'] or '-')
+
+
+def bots(proc='/proc'):
+    """Processes with a live Telegram bot under them. Only the program's name and its folder are looked at, never arguments or environment: they may hold keys."""
+    parent, found, out = {}, [], set()
+    for n in os.listdir(proc):
+        if not n.isdigit(): continue
+        try:
+            name, rest = read(f'{proc}/{n}/stat').rsplit(b')', 1); parent[int(n)] = int(rest.split()[1])
+            if name.split(b'(', 1)[1] == b'bun' and 'telegram' in os.readlink(f'{proc}/{n}/cwd').removesuffix(' (deleted)').split('/'): found.append(int(n))
+        except (OSError, ValueError, IndexError): continue
+    for p in found:
+        while p > 1 and p not in out: out.add(p); p = parent.get(p, 0)
+    return out
+
+
 def free_pane(target):
     """Pane safe to type into: Claude idle, the pane's pid is Claude's own, and nobody typing there. When in doubt, None.
     While the trust dialog is open the session file does not exist (checked on 2.1.333), so it ends up None."""
@@ -426,7 +458,7 @@ def deliver():
         used, left = set(), []
         for a in b.get('notices', []):
             target = a['proj'] if a.get('meeting') else FRONTDESK or a['proj']
-            if target in used or a.get('keep') and not office_session(target) or not type_in(target, a['msg']): left.append(a)
+            if target in used or not type_in(target, a['msg']): left.append(a)
             used.add(target)
         if len(left) == len(b.get('notices', [])): raise Err(0, 'nothing')
         b['notices'] = left
@@ -444,7 +476,7 @@ def run_rounds(t=None):
     last = load_board().get('rounds', {})
     due = [r for r in due if t - last.get(r['id'], 0) >= r['every'] * 60]
     if not due or crowded(): return
-    jobs = load_board(); idle = [n for n in projects() if room_ready(n) and not active(jobs, n) and any(s['tmux'] and s['status'] == 'idle' for s in sessions_of(n))]
+    jobs = load_board(); idle = [n for n in projects() if n in floor(jobs) and not active(jobs, n) and any(s['status'] == 'idle' and ours(s, n) for s in sessions_of(n))]
     with board(rev=False) as b:
         waiting = {a['proj'] for a in b.get('notices', [])}
         for r in due:
@@ -466,8 +498,13 @@ def courier():
 
 
 # ---------- projects, rooms and agents ----------
+def office_itself(p):
+    """The office's own code and data are never a room: whoever works there would change what runs outside the wall."""
+    return any((os.path.realpath(x) + os.sep).startswith(os.path.realpath(p) + os.sep) for x in (ROOT, DATA))
+
+
 def projects():
-    try: return sorted(e.name for e in os.scandir(root()) if NAME.fullmatch(e.name) and e.is_dir(follow_symlinks=False))
+    try: return sorted(e.name for e in os.scandir(root()) if NAME.fullmatch(e.name) and e.is_dir(follow_symlinks=False) and not office_itself(e.path))
     except FileNotFoundError: return []
 
 
@@ -475,7 +512,7 @@ def folder(name):
     """Project folder, only a real direct child of the root (no symlink)."""
     if not isinstance(name, str) or not NAME.fullmatch(name): raise Err(400, 'bad_name')
     p = os.path.join(root(), name)
-    if os.path.islink(p) or not os.path.isdir(p): raise Err(404, 'no_project')
+    if os.path.islink(p) or not os.path.isdir(p) or office_itself(p): raise Err(404, 'no_project')
     return p
 
 
@@ -589,7 +626,9 @@ def create_project(name, ags):
     for a in ags: change_agent(name, a, 'install')
     set_up_room(name, False)
     create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
-    return 201, {'name': name, 'warning': None if git_init(p) else 'git_failed'}
+    ok = git_init(p)
+    with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
+    return 201, {'name': name, 'warning': None if ok else 'git_failed'}
 
 
 def board_path(proj): return os.path.join(inside(proj, '.office'), 'board.md')
@@ -663,7 +702,10 @@ def open_room(proj, sid=None):
     exe = shutil.which('claude')
     if not exe: raise Err(503, 'no_claude')
     if proj != FRONTDESK: gate(proj)
-    if tmux('has-session', '-t', '=' + proj).returncode == 0: return 200, {'name': proj}
+    if tmux('has-session', '-t', '=' + proj).returncode == 0:
+        if proj != FRONTDESK and proj not in alive().values(): raise Err(409, 'own_session', proj)   # the owner's, with the same name
+        return 200, {'name': proj}
+    if proj != FRONTDESK: alone(proj)
     # claude is the pane's command: if it exits the pane closes and no shell is left to receive text
     if proj != FRONTDESK and not walled() and not wall.off(): raise Err(409, 'no_key' if wall.works() else 'no_wall')   # never outside the wall by accident
     base_ = ['--permission-mode', 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config']
@@ -714,17 +756,44 @@ def machine():
     return {'load': round(os.getloadavg()[0], 1), 'cpus': os.cpu_count(), 'free': m.get('MemAvailable'), 'total': m.get('MemTotal')}
 
 
-def office():
-    b, ag, ss = load_board(), base(), sessions()
-    names, out = set(tmux('ls', '-F', '#S').stdout.split()), []
+def floor(b):
+    """Rooms the director chose. Never chosen yet: the ones the office had already set up."""
+    have = projects(); return [n for n in have if n in b['floor']] if isinstance(b.get('floor'), list) else [n for n in have if room_ready(n)]
+
+
+def shown(b, ob):
+    """The floor plus what cannot be hidden: work in progress, a question waiting, a meeting, a live room."""
+    must = {j['room'] for j in b.get('jobs', []) if j['state'] not in OVER} | {a['room'] for a in asks()} | set(ob.values()) | {r for m in b.get('meetings', []) if m['state'] != 'closed' for r in (m['from'], m['to'])}
+    f = floor(b); return [n for n in projects() if n in f or n in must]
+
+
+def get_floor():
+    b, ss, ob, bt = load_board(), sessions(), alive(), bots(); f, see = floor(b), shown(b, ob); out = []
     for n in projects():
-        s = next(iter(sorted(sessions_of(n, ss), key=lambda x: not x['tmux'])), None)
+        o = own_sessions(n, ss, ob); live = [s for s in ss if s['tmux'] and s in o] or n in ob.values() or DEMO and n != 'blog'
+        out.append({'name': n, 'title': b.get('titles', {}).get(n) or n, 'on': n in f, 'forced': n in see and n not in f, 'tmux': bool(live), 'telegram': any(s['pid'] in bt for s in o)})
+    return {'projects': out}
+
+
+def save_floor(d):
+    """Only says what is shown: nothing is written in the projects."""
+    r = d.get('rooms')
+    if not isinstance(r, list) or not set(map(str, r)) <= set(projects()): raise Err(400, 'bad_request')
+    with board(rev=False) as b: b['floor'] = sorted(set(r))
+    return 200, get_floor()
+
+
+def office():
+    b, ag, ss, ob, bt = load_board(), base(), sessions(), alive(), bots()
+    out = []
+    for n in shown(b, ob):
+        s = next((x for x in sessions_of(n, ss) if DEMO or x['tmux'] == n and x['pid'] in ob), None); own = own_sessions(n, ss, ob)
         try: d = inside(n, '.claude', 'agents'); est = {a['id']: agent_state(d, a['id']) for a in ag}
         except Err: est = {}
         try: w = get_wall(n)
         except Err: w = {'now': [], 'parking': []}
-        out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in names else None,
-                    'tmux': s['tmux'] if s else n if n in names else None, 'stale': bool(s and s['tmux'] == n and not office_session(n)), 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+        out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in ob.values() else None,
+                    'tmux': n if s or n in ob.values() else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own)} if own else {'tmux': None, 'telegram': True} if DEMO and n == 'shop' else None, 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
@@ -819,6 +888,7 @@ def new_job(room, kind, text):
 
 def request(d):
     if d.get('kind') == 'new': raise Err(400, 'bad_request')
+    folder(d.get('project')); alone(d['project'])   # before anything is written
     i, warning = new_job(d.get('project'), d.get('kind'), d.get('text')), None
     try: open_room(d['project'])   # a closed room would wait in silence
     except Err as e: warning = e.args[1] if e.args[1] != 'demo_only' else None
@@ -1023,6 +1093,7 @@ def restore(d):
     room, pid = d.get('project'), d.get('id'); folder(room)
     if pid not in [p['id'] for p in points(room)]: raise Err(404, 'no_point')
     if any(x['status'] != 'idle' for x in sessions_of(room)): raise Err(409, 'room_working')
+    alone(room)
     if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')   # not while checks or a publication run
     try:
         with GIT: point(room, 'before_back'); shadow(room, 'read-tree', '--reset', '-u', pid); point(room, 'back')
@@ -1325,7 +1396,7 @@ def chat_items(line):
 
 def chat(room, cursor):
     folder(room); memo = os.path.join(DATA, 'work', room + '.session')
-    s = next((x for x in sessions_of(room) if x['tmux'] == room and x.get('sid')), None)   # the room's own session, never just the newest file
+    s = next((x for x in sessions_of(room) if x['tmux'] == room and x.get('sid') and (DEMO or ours(x, room))), None)   # the room's own session, never just the newest file
     if s and not DEMO:
         os.makedirs(os.path.dirname(memo), exist_ok=True)
         try: old = read(memo).decode()
@@ -1521,7 +1592,7 @@ def panic(d):
         p = {**p, 'resumed': []} if p else {'id': datetime.now().strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(2), 'at': now(), 'rooms': {}, 'resumed': [], 'left': []}
         panic_save(p)
     waiting, first, running, sids = safe(asks, []), safe(alive, {}), dict(RUNNING), {}
-    look = threading.Thread(target=lambda: safe(lambda: sids.update({s['tmux']: s['sid'] for s in sessions() if s['tmux'] and s['sid']}), None), daemon=True); look.start(); look.join(1)   # asks tmux: never waits for it
+    look = threading.Thread(target=lambda: safe(lambda: sids.update({s['tmux']: s['sid'] for s in sessions() if s['tmux'] and s['sid'] and ours(s, s['tmux'])}), None), daemon=True); look.start(); look.join(1)   # asks tmux: never waits for it
     for x in list(LIVE):   # first what runs now, then what needs looking
         LIVE.discard(x)
         try: os.killpg(x, 9)
@@ -1614,7 +1685,10 @@ def resume(d):
         gen = STOP['gen']; panic_save(p)
     was = p['rooms'].get(room, {'open': False, 'sid': None})
     try:
-        if was['open']: open_room(room, was['sid'])
+        if was['open']:
+            try: open_room(room, was['sid'])
+            except Err as e:
+                if e.args[1] != 'own_session': raise   # the owner took the folder: the stop ends, the room stays closed
     except Exception:
         with panic_lock():
             q = panic_state()
@@ -1637,8 +1711,8 @@ def resume(d):
 
 
 # ---------- rooms' command line ----------
-def cwd_room():
-    p, r = os.path.realpath(os.getcwd()), root()
+def cwd_room(p=None):
+    p, r = os.path.realpath(p or os.getcwd()), os.path.realpath(root())
     rel = os.path.relpath(p, r)
     return None if rel.startswith('..') or rel == '.' else rel.split(os.sep)[0]
 
@@ -1750,7 +1824,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -1829,7 +1903,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),

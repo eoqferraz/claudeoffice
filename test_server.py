@@ -106,6 +106,7 @@ class Test(Base):
 
     def test_adopt(self):
         p = s.root() + '/old'; os.mkdir(p); put(p + '/CLAUDE.md', 'mine'); room = lambda: next(x for x in s.office()['projects'] if x['name'] == 'old')
+        self.assertFalse(any(x['name'] == 'old' for x in s.office()['projects'])); on = [x['name'] for x in s.get_floor()['projects'] if x['on']]; self.assertEqual(self.post('/api/floor', rooms=on + ['old'])[0], 200); self.assertEqual(os.listdir(p), ['CLAUDE.md'])   # choosing writes nothing there
         self.assertFalse(room()['ready']); self.assertEqual(self.req('GET', '/api/board?project=old')[0], 404)
         for _ in 1, 2: self.assertEqual(self.post('/api/adopt', project='old'), (200, {'ready': True}))
         self.assertEqual(get(p + '/CLAUDE.md'), 'mine'); self.assertEqual(get(p + '/.office/.gitignore'), '*\n'); self.assertFalse(os.path.exists(p + '/.git'))
@@ -183,7 +184,7 @@ class Test(Base):
         self.new('r1'); self.new('r2'); self.new('r3'); self.notices()
         self.assertEqual(self.post('/api/settings', language='en', rounds=[{**ok, 'rooms': ['r1', 'r2']}, {**ok, 'name': 'off', 'on': False}])[0], 200)
         self.assertEqual(len(self.post('/api/settings', language='en')[1]['rounds']), 2)   # saving without rounds keeps them
-        ss, cr = s.sessions, s.crowded; full = [True]
+        ss, cr = s.sessions, s.crowded; full = [True]; real, s.ours = s.ours, lambda *_: True; self.addCleanup(setattr, s, 'ours', real)
         s.sessions = lambda: [{'cwd': s.root() + '/' + n, 'status': st, 'tmux': n, 'pane': '%0', 'pid': 1} for n, st in (('r1', 'idle'), ('r2', 'busy'), ('r3', 'idle'), ('raw', 'idle'))]; s.crowded = lambda: full[0]
         try:
             t = time.time(); os.mkdir(s.root() + '/raw'); s.run_rounds(t); self.assertEqual(self.notices(), [])   # machine full
@@ -203,7 +204,7 @@ class Test(Base):
         for _ in range(29): s.new_card('lim', 'q', ['a'])
         self.assertEqual(self.err(lambda: s.new_card('lim', 'q', ['a'])), 'too_many_cards')
         os.makedirs(s.root() + '/big/.claude/agents'); put(s.root() + '/big/.claude/agents/architect.md', ''); os.truncate(s.root() + '/big/.claude/agents/architect.md', 1 << 40)
-        self.assertEqual(next(p for p in s.office()['projects'] if p['name'] == 'big')['agents'], {'architect': 'edited'})
+        self.post('/api/floor', rooms=s.floor(s.load_board()) + ['big']); self.assertEqual(next(p for p in s.office()['projects'] if p['name'] == 'big')['agents'], {'architect': 'edited'})
 
     PLAN = {'title': 'T', 'summary': 'S', 'included': ['a'], 'tests': ['make test'], 'publish': {'kind': 'none'}}
     def consent(self, on=True): self.assertEqual(self.post('/api/settings', language='en', consent=on)[0], 200)
@@ -465,6 +466,26 @@ class Test(Base):
         os.makedirs(s.CLAUDE_DIR + '/sessions', exist_ok=True); put(f'{s.CLAUDE_DIR}/sessions/{pid}.json', json.dumps({'pid': int(pid), 'cwd': s.root() + '/own', 'status': 'idle', 'tmux': f'own:{win}.{pane}'}))
         self.assertEqual(len(s.sessions_of('own')), 1); self.assertFalse(s.type_in('own', 'x')); self.assertEqual(self.post('/api/reopen', project='own')[1]['error'], 'not_ours'); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0)
         s.panic({'cli': True}); self.assertEqual(s.tmux('has-session', '-t', '=own').returncode, 0); os.remove(s.DATA + '/panic.json'); s.tmux('kill-session', '-t', '=own')
+
+    def test_floor(self):
+        os.makedirs(s.root() + '/rawa/sub'); os.makedirs(s.root() + '/rawb'); names = lambda: [p['name'] for p in self.req('GET', '/api/office')[1]['projects']]
+        self.new('fla'); self.assertIn('fla', names()); self.assertNotIn('rawa', names())   # created: on the floor; found: not
+        for bad in (None, 'rawa', ['../x'], ['nope'], [1]): self.assertEqual(self.post('/api/floor', rooms=bad)[0], 400, bad)
+        keep = s.floor(s.load_board()); self.assertEqual(self.post('/api/floor', rooms=['rawb'])[0], 200); self.assertIn('rawb', names()); self.assertNotIn('fla', names()); self.assertEqual(os.listdir(s.root() + '/rawb'), [])
+        self.new('flb'); self.assertIn('flb', names()); self.assertIn('rawb', names()); self.assertEqual(self.err(lambda: s.open_meeting('flb', 'fla', 'q')), 'room_not_ready')   # off the floor
+        with unittest.mock.patch.object(s, 'alive', lambda: {1: 'fla'}): self.assertIn('fla', names()); self.assertTrue(next(p for p in s.get_floor()['projects'] if p['name'] == 'fla')['forced'])   # a live room cannot be hidden
+        real = s.sessions; me = {'cwd': s.root() + '/rawa/sub', 'status': 'idle', 'tmux': 'other-name', 'pane': '%9', 'pid': os.getpid(), 'sid': None}
+        with unittest.mock.patch.object(s, 'sessions', lambda: [me]), unittest.mock.patch.object(s, 'read', lambda p, rd=s.read: b'claude' if p == f'/proc/{os.getpid()}/cmdline' else rd(p)):
+            x = next(p for p in s.get_floor()['projects'] if p['name'] == 'rawa'); self.assertTrue(x['tmux']); self.assertFalse(x['telegram'])
+            self.post('/api/floor', rooms=['rawa']); self.assertEqual(next(p for p in s.office()['projects'] if p['name'] == 'rawa')['own'], {'tmux': 'other-name', 'telegram': False})
+            self.assertEqual(self.post('/api/job/new', project='rawa', kind='fix', text='x')[1]['error'], 'own_session'); self.assertEqual(self.err(lambda: s.open_room('rawa')), 'own_session'); self.assertEqual(os.listdir(s.root() + '/rawa'), ['sub'])
+        self.post('/api/floor', rooms=keep)
+        old, s.ROOT = s.ROOT, s.root() + '/rawb/deep'
+        try: self.assertNotIn('rawb', s.projects()); self.assertEqual(self.err(lambda: s.folder('rawb')), 'no_project')   # the office's own code is never a room
+        finally: s.ROOT = old
+        P = T + '/proc'
+        for pid, ppid, comm, cwd in ((10, 1, 'claude', '/x'), (11, 10, 'bun', '/a/telegram (deleted)'), (20, 1, 'claude', '/x'), (21, 20, 'grep', '/a/telegram'), (22, 20, 'bun', '/a/telegram-notes')): os.makedirs(f'{P}/{pid}'); put(f'{P}/{pid}/stat', f'{pid} ({comm}) S {ppid} 0'); os.symlink(cwd, f'{P}/{pid}/cwd')
+        self.assertEqual(s.bots(P), {10, 11})
 
     def test_panic(self):
         self.new('pa'); self.new('pb'); self.assertIsNone(self.req('GET', '/api/office')[1]['panic']); self.assertEqual(self.post('/api/resume', project='pa')[1]['error'], 'not_stopped')
