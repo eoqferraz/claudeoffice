@@ -4,18 +4,20 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>claudeoffice</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🤖</text></svg>">
+<link rel="stylesheet" href="/top.css">
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
   body { display: flex; flex-direction: column; }
-  nav { display: flex; gap: 6px; padding: 6px; align-items: center; }
-  nav button { background: #333; color: #ddd; border: 0; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
-  nav button.on { background: #2a6; color: #fff; }
+  #nav { display: flex; gap: 6px; padding: 6px; align-items: center; }
+  #nav button { background: #333; color: #ddd; border: 0; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+  #nav button.on { background: #2a6; color: #fff; }
   #grid { flex: 1; display: grid; gap: 4px; padding: 0 4px 4px; min-height: 0; }
   .cell { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .cell input { background: #222; color: #ddd; border: 0; padding: 4px 6px; }
   .cell iframe { flex: 1; border: 0; background: #000; min-height: 0; }
   /* kanban */
   #kb { flex: 1; display: none; gap: 8px; padding: 0 8px 8px; min-height: 0; overflow-x: auto; }
+  [hidden] { display: none !important; }
   body.kanban #grid { display: none; }  body.kanban #kb { display: flex; }
   .col { flex: 1 0 240px; display: flex; flex-direction: column; background: #1a1a1a; border-radius: 6px; min-width: 240px; max-width: 420px; }
   .col h3 { margin: 0; padding: 8px 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #aaa; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid #2a2a2a; }
@@ -62,7 +64,8 @@
   #kHist .msg small { display: block; color: #bcd; font-size: 10px; margin-top: 3px; text-align: right; opacity: .8; }
   #kHist .msg.pl small { color: #999; }
 </style>
-<div style="display:flex;align-items:center"><a href="/" style="color:#ddd;padding:0 10px" data-i18n="office"></a><nav id="nav"></nav><button id="btnKb" data-i18n="kanban" style="margin-left:auto;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><details id="kFilt"><summary data-i18n="projects"></summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" data-i18n="plus_terminal" data-i18n-title="plain_terminal" style="margin-left:6px;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:#2a6;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer" data-i18n="plus_new"></button></div>
+<header class="top"></header>
+<div id="tools" style="display:flex;align-items:center"><nav id="nav"></nav><span style="margin-left:auto"></span><details id="kFilt"><summary data-i18n="projects"></summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" data-i18n="plus_terminal" data-i18n-title="plain_terminal" style="margin-left:6px;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:#2a6;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer" data-i18n="plus_new"></button></div>
 <div id="grid"></div>
 <div id="kb"></div>
 <datalist id="sess"></datalist>
@@ -96,6 +99,7 @@
   </form>
 </dialog>
 <script type="module">
+import '/top.js';
 import { t, start } from '/i18n.js';
 // layout -> [columns, rows]
 const LAYOUTS = { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
@@ -104,7 +108,7 @@ const fail = async r => { const j = await r.json().catch(() => ({})); return t(j
 const TTYD = CFG.ttyd;
 const load = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
 const alvo = new URLSearchParams(location.search).get('session');   // coming from the office: opens only this session, saved layout untouched
-const save = (k, v) => { if (!alvo || k === 'kanban') try { localStorage[k] = JSON.stringify(v); } catch {} };
+const save = (k, v) => { if (!alvo) try { localStorage[k] = JSON.stringify(v); } catch {} };
 
 let layout = load('layout', 2);
 let sessions = load('sessions', []);   // tmux session name per cell
@@ -177,10 +181,10 @@ render();
 
 // ---------- Kanban: one board on the server for every device ----------
 let board = { cols: [], cards: [] };
-let kbOn = load('kanban', false);
+let kbOn = false;   // the header's tab says which one: terminals or post-its
 const PROJ = ['general', ...CFG.projects];
-const setKb = on => { kbOn = on; save('kanban', on); document.body.classList.toggle('kanban', on); btnKb.className = on ? 'on' : ''; btnKb.style.background = on ? '#2a6' : '#333'; if (on) loadBoard(); };
-btnKb.onclick = () => setKb(!kbOn);
+const setKb = on => { kbOn = on; document.body.classList.toggle('kanban', on); for (const b of [nav, btnShell, btnNew]) b.hidden = on; if (on) loadBoard(); };
+addEventListener('hashchange', () => setKb(location.hash === '#kanban'));
 let saveT;
 const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { if (r.ok) board.rev = (await r.json()).rev; else { alert(await fail(r)); loadBoard(); } }).catch(() => alert(t('save_failed'))), 300); };
 const loadBoard = () => fetch('/api/kanban').then(r => r.json()).then(b => { if (b.cols && b.cols.length) { board = b; renderKb(); } }).catch(() => {});
@@ -286,6 +290,6 @@ kInstBtn.onclick = async () => {
 kDel.onclick = () => { if (kCur && confirm(t('card_delete_confirm'))) { board.cards = board.cards.filter(x => x !== kCur); saveBoard(); renderKb(); kdlg.close(); } };
 kClose.onclick = () => kdlg.close(); dClose.onclick = () => dlg.close();
 if (alvo) { layout = 1; sessions = [alvo]; render(); }
-setKb(!alvo && (location.hash === '#kanban' || kbOn));
+setKb(location.hash === '#kanban');
 setInterval(() => { if (kbOn && !document.hidden && !kdlg.open) loadBoard(); }, 30000);   // picks up what another device (or a room) changed
 </script>

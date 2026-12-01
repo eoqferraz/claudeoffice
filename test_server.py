@@ -82,7 +82,7 @@ class Test(Base):
         self.assertEqual(self.req('POST', '/api/project', [])[0], 400)
 
     def test_static(self):
-        for p in ('/', '/terminals', '/wiki.html', '/i18n.js', '/i18n.json'): self.assertEqual(self.req('GET', p)[0], 200, p)
+        for p in ('/', '/terminals', '/wiki.html', '/i18n.js', '/i18n.json', '/top.js', '/top.css'): self.assertEqual(self.req('GET', p)[0], 200, p)
         put(s.DATA + '/wiki/ok.md', 'hi'); os.symlink(s.DATA + '/token', s.DATA + '/wiki/link.md')
         self.assertEqual(self.req('GET', '/wiki/ok.md')[0], 200)
         for p in ('/server.py', '/../server.py', '/wiki/..%2Ftoken', '/wiki/link.md', '/kanban.json', '/.git/config', '/settings.json'): self.assertEqual(self.req('GET', p)[0], 404, p)
@@ -491,6 +491,9 @@ class Test(Base):
         P = T + '/proc'
         for pid, ppid, comm, cwd in ((10, 1, 'claude', '/x'), (11, 10, 'bun', '/a/telegram (deleted)'), (20, 1, 'claude', '/x'), (21, 20, 'grep', '/a/telegram'), (22, 20, 'bun', '/a/telegram-notes')): os.makedirs(f'{P}/{pid}'); put(f'{P}/{pid}/stat', f'{pid} ({comm}) S {ppid} 0'); os.symlink(cwd, f'{P}/{pid}/cwd')
         self.assertEqual(s.bots(P), {10, 11})
+
+    def test_same_header_everywhere(self):
+        for p in ('office.html', 'index.html', 'wiki.html'): t = get(s.ROOT + '/' + p); self.assertEqual(t.count('<header'), 1, p); self.assertIn('<header class="top"></header>', t); self.assertLess(t.index("import '/top.js'"), t.index("await start("))
 
     def test_panic(self):
         self.new('pa'); self.new('pb'); self.assertIsNone(self.req('GET', '/api/office')[1]['panic']); self.assertEqual(self.post('/api/resume', project='pa')[1]['error'], 'not_stopped')

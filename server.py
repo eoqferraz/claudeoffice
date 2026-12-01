@@ -36,7 +36,7 @@ KANBAN = os.path.join(DATA, 'kanban.json')   # cards, notices and meetings (one 
 FRONTDESK = os.environ.get('CLAUDEOFFICE_FRONTDESK', '')   # optional: session that receives every decision
 NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,39}')   # no '.' or ':', tmux gives them meaning in -t
 PAGES = {'/': 'office.html', '/terminals': 'index.html', '/wiki.html': 'wiki.html'}   # closed list
-STATIC = {'/i18n.js': 'text/javascript', '/i18n.json': 'application/json'}
+STATIC = {'/top.js': 'text/javascript', '/top.css': 'text/css', '/i18n.js': 'text/javascript', '/i18n.json': 'application/json'}
 COLS = [{'id': 'director', 'name': 'Director'}, {'id': 'doing', 'name': 'Doing'},
         {'id': 'waiting', 'name': 'Waiting'}, {'id': 'done', 'name': 'Done', 'done': True}]
 LANGS = ('en', 'pt', 'es')
