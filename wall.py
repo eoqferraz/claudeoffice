@@ -1,21 +1,26 @@
 """The wall around a room: it sees its project, its own home and the system's programs. No other project, no home of the
 owner, no network except the office's door. Uses bubblewrap (bwrap), which the installer puts on the computer."""
-import functools, ipaddress, os, shutil, socket, subprocess, threading
+import ipaddress, os, shutil, socket, stat, subprocess, threading
 from relay import both
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
-ETC = ('ssl', 'ca-certificates', 'alternatives', 'ld.so.cache', 'localtime', 'mime.types')   # nothing that names people or keeps keys
+ETC = ('ssl/certs', 'ssl/openssl.cnf', 'ca-certificates', 'alternatives', 'ld.so.cache', 'localtime', 'mime.types')   # nothing that names people or keeps keys
+GUARD = ('.git', '.claude')
 DOORS, LOCK, MANY = {}, threading.Lock(), 64
 
 
 def off(): return os.environ.get('CLAUDEOFFICE_WALL') == '0'   # the owner's explicit choice, only in the server's environment
 
 
-@functools.lru_cache(1)
+OK = []
+
+
 def works():
+    if OK: return True   # a failure is not remembered: it may pass
     if not shutil.which('bwrap'): return False
-    try: return subprocess.run(['bwrap', *FENCE, '--ro-bind', '/usr', '/usr', *LINKS, '--proc', '/proc', '--dev', '/dev', '/bin/true'], capture_output=True, timeout=10).returncode == 0
-    except (OSError, subprocess.SubprocessError): return False
+    try: OK[:] = [1] * (subprocess.run(['bwrap', *FENCE, '--ro-bind', '/usr', '/usr', *LINKS, '--proc', '/proc', '--dev', '/dev', '/bin/true'], capture_output=True, timeout=10).returncode == 0)
+    except (OSError, subprocess.SubprocessError): pass
+    return bool(OK)
 
 
 FENCE = ['--unshare-user', '--disable-userns', '--unshare-pid', '--unshare-ipc', '--unshare-uts', '--unshare-net', '--unshare-cgroup-try', '--cap-drop', 'ALL', '--die-with-parent']
@@ -40,7 +45,14 @@ def command(data, room, project, cmd):
     n = node()
     if n: a += ['--ro-bind', n + '/bin', '/opt/node/bin', '--ro-bind', n + '/lib', '/opt/node/lib']
     a += ['--bind', mine['tmp'], '/tmp', '--bind', mine['home'], '/home/room', '--ro-bind', mine['net'], '/run/net', '--ro-bind', os.path.join(ROOT, 'relay.py'), '/office/relay.py',
-          '--bind', project, project, '--remount-ro', '/', '--chdir', project]
+          '--bind', project, project]
+    for x in GUARD:   # what they hold runs later, outside the wall: hooks, settings
+        p = os.path.join(project, x); empty = os.path.join(data, 'empty')
+        try: m = os.lstat(p).st_mode
+        except FileNotFoundError: os.makedirs(empty, mode=0o700, exist_ok=True); a += ['--ro-bind', empty, p]; continue   # nor create one (bwrap leaves an empty folder there)
+        if not stat.S_ISDIR(m) and not stat.S_ISREG(m): raise OSError(x + ' is not a real folder')
+        a += ['--ro-bind', p, p]   # ponytail: a room outside the wall could swap it here; closes when its session is inside
+    a += ['--remount-ro', '/', '--chdir', project]
     return [*a, '/usr/bin/python3', '-I', '/office/relay.py', *cmd]
 
 
@@ -53,7 +65,10 @@ def env():
 
 def allowed(ip):
     ip = ipaddress.ip_address(ip)
-    return ip.version == 4 and ip.is_global and not ip.is_multicast   # ponytail: IPv4 only; the many ways of writing an IPv4 inside IPv6 are not worth the risk
+    if ip.version != 4 or not ip.is_global or ip.is_multicast: return False
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:   # sends nothing: only asks which address would be used to get there
+        s.connect((str(ip), 443)); return s.getsockname()[0] != str(ip)   # this computer's own public address
+    # ponytail: IPv4 only; the many ways of writing an IPv4 inside IPv6 are not worth the risk
 
 
 def door(folder, room):

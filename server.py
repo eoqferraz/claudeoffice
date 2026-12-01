@@ -1018,7 +1018,8 @@ def execute(room, cmd, limit=1800, env=None, walled=True):
     run = ['bash', '-c', cmd]
     if walled and not wall.off():
         if not wall.works(): return 126, tr('no_wall')   # never outside the wall by accident
-        run = wall.command(DATA, room, folder(room), run)
+        try: run = wall.command(DATA, room, folder(room), run)
+        except OSError as e: return 126, f'{tr("no_wall")} ({e})'
     e = {k: os.environ[k] for k in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'USER', 'LOGNAME', 'SHELL') if k in os.environ}
     e = (wall.env() if run[0] == 'bwrap' else e) | (env or {})   # the server's own environment may carry keys
     with tempfile.TemporaryFile() as f:
