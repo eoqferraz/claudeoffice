@@ -283,6 +283,9 @@ class Test(Base):
         self.assertEqual(P('checks', checks=['other'])[1]['error'], 'plan_changed'); self.assertEqual(P('checks', checks=['sh app.sh'])[0], 200); self.assertEqual(job()['state'], 'building')
         for ok in ('sh app.sh', 'sh app.sh 2>&1', 'sh app.sh 2>&1 | tail -20', ' sh app.sh | head -n 5'): self.assertTrue(s.check_allowed('bld', ok), ok)
         for bad in ('sh app.sh; id', 'sh app.sh && id', 'sh app.sh | sh', 'sh app.sh x', 'sh app.sh | tail -f /etc/passwd', 'id', 'sh app.sh > x', 'sh app.sh\nid', 'sh app.sh | tail -5; id'): self.assertFalse(s.check_allowed('bld', bad), bad)
+        real, s.active = s.active, lambda *_: {'state': 'building', 'checks': ['make t 2>&1'], 'checks_ok': 1, 'checks_sha': 1}
+        try: self.assertEqual([s.check_allowed('bld', c) for c in ('make t 2>&1', 'make t', 'make t 2>&1 | tail -5', 'make t; id')], [True, True, True, False])
+        finally: s.active = real
         self.assertFalse(s.check_allowed('p1', 'sh app.sh')); s.job_test('bld', '["sh app.sh"]')
         self.rc(job); self.assertEqual((job()['state'], job()['fails']), ('fixing', 1)); self.assertIn('[exit 1]', job()['result'])
         put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '["sh app.sh"]'); self.assertEqual(job()['state'], 'testing')   # same commands: no new permission

@@ -1369,7 +1369,7 @@ VIEW = re.compile(r'(\s*2>&1)?(\s*\|\s*(tail|head)(\s+-n?\s*\d+)?)?\s*$')
 def check_allowed(room, cmd):
     """Exactly a check the director allowed for the request being built (seeing only part of the output is fine)."""
     j = active(load_board(), room)
-    return bool(j and j['state'] in ('building', 'fixing', 'qa', 'reviewing') and j.get('checks') is not None and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in [*j['checks'], QA])
+    return bool(j and j['state'] in ('building', 'fixing', 'qa', 'reviewing') and j.get('checks') is not None and j.get('checks_ok') == j.get('checks_sha') and VIEW.sub('', cmd).strip() in [VIEW.sub('', c).strip() for c in (*j['checks'], QA)])
 
 
 def hook(raw, wait=3600, room=None, gone=lambda: False):
