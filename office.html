@@ -40,24 +40,34 @@
   .foot { position: sticky; bottom: -22px; background: var(--papel); padding: 4px 0 14px; }
   .round { border-left: 6px solid var(--mostarda); padding: 4px 0 10px 14px; margin: 12px 0; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .says { margin: 8px 0; padding: 8px 12px; background: #e6f0ee; border-left: 6px solid var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .trail { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 10px 0; font-size: 14px; } .trail li { padding: 4px 10px; background: #dfeaea; border-radius: 3px; } .trail li.past { background: #bfdccb; } .trail li.cur { background: var(--mostarda); font-weight: 700; }
+  .card { background: #fff8e2; border: 2px solid var(--mostarda); padding: 12px 16px; margin: 12px 0; } .card h3 { margin-top: 0; } .card ul { margin: 4px 0 10px; padding-left: 20px; } .card fieldset { border: 0; padding: 8px 0; margin: 0; } .card legend { font-weight: 700; }
+  .ask { background: #fdecea; border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
+  #cBox { height: 300px; overflow-y: auto; background: #e6f0ee; padding: 10px; display: flex; flex-direction: column; gap: 8px; } .bub { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
+  .bub.director { align-self: flex-end; background: var(--azulejo); color: #fff; } .bub.wait { opacity: .65; } .bub.event { align-self: center; background: none; font-size: 13px; padding: 0; } .bub small { display: block; opacity: .75; font-size: 12px; } #cForm { display: flex; gap: 8px; margin-top: 8px; } details.adv { margin-top: 20px; border-top: 2px solid #dfeaea; padding-top: 10px; }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
   @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types { animation: none; } }
 </style>
 <header><h1>claudeoffice</h1><span id="mach"></span><span id="down" role="status"></span><a href="/terminals" data-i18n="terminals"></a><a href="/terminals#kanban" data-i18n="kanban"></a><a href="/wiki.html" data-i18n="wiki"></a><button class="end" id="bSet" data-i18n="settings" disabled></button><button id="bNew" data-i18n="new_project" disabled></button></header>
 <main><svg id="scene" role="group" xmlns="http://www.w3.org/2000/svg" data-i18n-aria-label="floor"><g id="rooms"></g><g id="walkers"></g></svg>
-  <div id="empty"><h2 data-i18n="empty_title"></h2><p data-i18n="empty_text2"></p><button id="bEmpty" data-i18n="new_project"></button></div></main>
+  <div id="empty"><h2 data-i18n="empty_title"></h2><p data-i18n="empty_text3"></p><button id="bEmpty" data-i18n="new_project"></button></div></main>
 <aside><h2 data-i18n="your_desk"></h2><p id="sum" aria-live="polite" tabindex="-1"></p><div id="decisions"></div><div id="extra"></div><p><small data-i18n="legend"></small></p></aside>
-<dialog id="dNew" aria-labelledby="tNew"><form id="fNew"><h2 id="tNew" data-i18n="new_project"></h2><label><span data-i18n="folder_name"></span><input id="pName" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" autocomplete="off" data-i18n-title="bad_name"><small data-i18n="bad_name"></small></label>
-  <h3 data-i18n="ready_teams"></h3><div class="row" id="teams"></div><div id="base"></div>
-  <div class="foot"><p class="err" id="eNew" role="alert"></p><div class="row"><button id="cNew" data-i18n="create_project"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></form></dialog>
-<dialog id="dRoom" aria-labelledby="rName"><h2 id="rName"></h2><p id="rInfo"></p><div class="row"><button id="rOpen"></button><button class="soft" data-close data-i18n="close"></button></div><p class="err" id="eRoom" role="alert"></p>
+<dialog id="dNew" aria-labelledby="tNew"><form id="fNew"><h2 id="tNew"><label for="pText" data-i18n="what_create"></label></h2><p data-i18n="what_create_hint"></p><textarea id="pText" rows="9" maxlength="20000" required></textarea><label><span data-i18n="project_title"></span><input id="pTitle" maxlength="60" autocomplete="off"></label>
+  <div class="foot"><p class="err" id="eNew" role="alert"></p><div class="row"><button id="cNew" data-i18n="start_project"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></form></dialog>
+<dialog id="dRoom" aria-labelledby="rName"><h2 id="rName"></h2><p id="rInfo"></p><div class="row"><button class="soft" data-close data-i18n="close"></button></div><p class="err" id="eRoom" role="alert"></p>
   <div id="rSetup"><p data-i18n="set_up_hint"></p><button id="bSetup" data-i18n="set_up_room"></button></div>
-  <div id="rWall"><h3><label for="wText" data-i18n="board"></label></h3><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBase"></div></dialog>
+  <div id="rFlow"><ol class="trail" id="trail"></ol><div id="rAsk"></div><div id="rCard"></div>
+  <div class="row"><button class="soft" id="bChange" data-i18n="change_it"></button><button class="soft" id="bFix" data-i18n="broke_it"></button><span id="rQueue"></span></div>
+  <form id="reqForm" hidden><label><span id="reqLabel"></span><textarea id="reqText" rows="4" maxlength="20000" required></textarea></label><div class="row"><button data-i18n="send_request"></button></div></form>
+  <h3 data-i18n="chat"></h3><div id="cBox" role="log" aria-live="polite" tabindex="0"></div><form id="cForm"><input id="cText" maxlength="2000" autocomplete="off" required data-i18n-placeholder="chat_ph" data-i18n-aria-label="chat_ph"><button data-i18n="send"></button></form></div>
+  <details class="adv"><summary data-i18n="advanced"></summary><div class="row"><button id="rOpen"></button></div><p id="rBranch"></p>
+  <div id="rWall"><h3><label for="wText" data-i18n="board"></label></h3><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBase"></div></details></dialog>
 <dialog id="dMeet" aria-labelledby="tMeet"><h2 id="tMeet" data-i18n="meeting_room"></h2><div id="mList"></div><p class="err" id="eMeet" role="alert"></p><div class="row"><button class="soft" data-close data-i18n="close"></button></div></dialog>
 <dialog id="dSet" aria-labelledby="tSet"><form id="fSet"><h2 id="tSet"></h2><p id="sHello" data-i18n="welcome_text"></p>
   <label><span data-i18n="language"></span><select id="sLang"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label>
   <label><span data-i18n="projects_dir"></span><input id="sDir" required></label>
   <h3>Git</h3><label class="line"><input type="checkbox" id="sGit"><span data-i18n="git_init"></span></label><label><span data-i18n="git_name"></span><input id="sName" autocomplete="off"></label><label><span data-i18n="git_email"></span><input id="sMail" autocomplete="off"></label>
+  <h3 data-i18n="how_works"></h3><p data-i18n="consent_text"></p><label class="line"><input type="checkbox" id="sConsent"><span data-i18n="consent"></span></label>
   <h3 data-i18n="permissions"></h3><label class="line"><input type="checkbox" id="sAllow"><span data-i18n="allow_office"></span></label>
   <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button>
   <div class="foot"><p class="err" id="eSet" role="alert"></p><div class="row"><button data-i18n="save"></button><button type="button" class="soft" id="xSet" data-close data-i18n="cancel"></button></div></div></form></dialog>
@@ -68,9 +78,8 @@ const el = (n, a = {}, ...f) => { const e = document.createElementNS(NS, n); for
 const h = (n, p = {}, ...f) => { const e = Object.assign(document.createElement(n), p); e.append(...f); return e; };
 const call = async (u, b) => { const r = await fetch(u, b && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(t(j.error || 'failed', j.arg)); return j; };
 const color = s => `hsl(${[...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7)} 48% 45%)`;
-const AREAS = { area_plan: ['architect', 'planner', 'story-writer', 'story-challenger'], area_build: ['tdd-guide', 'characterization-test-writer', 'legacy-mapper', 'refactor-cleaner'],
+const AREAS = { area_plan: ['architect', 'tech-lead', 'planner', 'story-writer', 'story-challenger'], area_build: ['tdd-guide', 'characterization-test-writer', 'legacy-mapper', 'refactor-cleaner'],
   area_review: ['code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], area_run: ['chief', 'doc-updater', 'commit-historian'] };
-const TEAMS = { team_full: ['architect', 'planner', 'tdd-guide', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], team_legacy: ['legacy-mapper', 'characterization-test-writer', 'refactor-cleaner', 'code-reviewer'], team_review: ['code-reviewer', 'security-reviewer'] };
 const LIGHT = { busy: '#39a85b', idle: '#e8ab2e', waiting: '#b53c32', shell: '#2a6a96', opening: '#b53c32' };
 const stat = s => [!s ? t('closed') : LIGHT[s] ? t(s) : s, LIGHT[s] || '#8a8f9c'];
 const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
@@ -100,9 +109,9 @@ function shell(g, X, Y, w, d, f1, f2) {
   g.append(left(X, Y, 0, d, 0, Z, '#b9d1c8'), right(X, Y, 0, w, 0, Z, 'var(--reboco)'), right(X, Y, 0, w, 0, .7, 'var(--azulejo)'), left(X, Y, 0, d, 0, .7, '#215a82'));
 }
 function room(p, X, Y) {
-  const [txt, light] = stat(p.status), g = hit(`${p.name}: ${txt}. ${t('now')}: ${p.now.join(', ') || '-'}. ${t('parking')}: ${p.parkingTotal}`, p.name, () => openRoom(p.name));
-  g.append(el('title', {}, p.name)); shell(g, X, Y, L, L, 'var(--taco)', 'var(--taco2)');
-  g.append(right(X, Y, .5, L - .4, 1.05, 3.75, 'var(--lousa)'), wr(X, Y, .75, 3.15, Math.min(14, 150 / Math.min(16, p.name.length)), cut(p.name, 16), '#fff', 1), wr(X, Y, .75, 2.62, 9.5, txt, '#bfe3d3'));
+  const [txt, light] = stat(p.status), g = hit(`${p.title}: ${txt}. ${p.job ? t('st_' + p.job.state) + '.' : ''} ${t('now')}: ${p.now.join(', ') || '-'}. ${t('parking')}: ${p.parkingTotal}`, p.name, () => openRoom(p.name));
+  g.append(el('title', {}, p.title)); shell(g, X, Y, L, L, 'var(--taco)', 'var(--taco2)');
+  g.append(right(X, Y, .5, L - .4, 1.05, 3.75, 'var(--lousa)'), wr(X, Y, .75, 3.15, Math.min(14, 150 / Math.min(16, p.title.length)), cut(p.title, 16), '#fff', 1), wr(X, Y, .75, 2.62, 9.5, p.job ? t('st_' + p.job.state) : txt, '#bfe3d3'));
   p.now.slice(0, 2).forEach((x, i) => g.append(wr(X, Y, .75, 2 - i * .55, 9.5, '• ' + cut(x, 23), '#fff6d8')));
   if (p.ready) { g.append(left(X, Y, .5, L - .5, 1.05, 3.75, '#fdfefe'), wl(X, Y, L - .8, 3.2, 10.5, `${t('parking')} (${p.parkingTotal})`, '#262a52', 1)); p.parking.slice(0, 3).forEach((x, i) => g.append(wl(X, Y, L - .8, 2.6 - i * .55, 9.5, '• ' + cut(x, 23), '#262a52'))); }
   const ids = Object.keys(p.agents).sort((a, b) => (b === 'chief') - (a === 'chief')), more = ids.length - 6, pos = [[1, 1], [3, 1], [5, 1], [1, 3.8], [3, 3.8], [5, 3.8]];
@@ -124,7 +133,7 @@ function boss(X, Y) {
   const cab = hit(t('settings'), '>settings', () => openSettings()); cab.append(box(X + .3, Y + 4.4, 0, 1.2, 1.9, 2.2, ['#8f9bb3', '#6f7b95', '#5b667e']));
   for (const z of [.35, 1.05, 1.75]) { const [a, b] = P(X + 1.5, Y + 5.35, z); cab.append(el('circle', { cx: a, cy: b, r: 3, fill: '#e8ab2e' })); }
   const [sx, sy] = P(X + .9, Y + 5.35, 2.55); cab.append(el('text', { x: sx, y: sy, 'text-anchor': 'middle', 'font-size': 22, fill: '#262a52' }, '⚙')); g.append(cab);
-  const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, E.decisions.length), ['#fff', '#ddd', '#ccc']));
+  const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, needs().length), ['#fff', '#ddd', '#ccc']));
   return g;
 }
 function meet(X, Y) {
@@ -134,6 +143,9 @@ function meet(X, Y) {
   return g;
 }
 
+// everything that waits for the director: permissions, request steps and cards
+const needs = () => [...E.asks.map(a => ({ id: a.id, proj: a.room, text: t('allow') })), ...E.projects.filter(p => ['answering', 'plan_review'].includes(p.job?.state)).map(p => ({ id: p.name + p.job.id + p.job.state, proj: p.name, text: t('st_' + p.job.state) })), ...E.decisions];
+const titleOf = n => E.projects.find(p => p.name === n)?.title || n;
 let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0]; const walking = new Map();
 function draw() {
   const n = E.projects.length, col = Math.max(1, Math.ceil(Math.sqrt(n))), focus = document.activeElement?.dataset?.k, S = L + V, w = Math.max(col * S, 20), my = Math.ceil(n / col) * S;
@@ -148,7 +160,7 @@ function draw() {
 // who needs the director walks to their room with a paper; who meets walks to the meeting room
 function walk() {
   const at = (x, y) => { const [a, b] = P(x, y); return `translate(${a}px,${b}px)`; }, want = new Map();
-  E.decisions.slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, at(bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2), true, `${d.proj}: ${d.text}`]));
+  needs().slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, at(bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2), true, `${d.proj}: ${d.text}`]));
   const seats = [[1.5, 3.4], [5.7, 3.6], [3.4, 1.5], [3.7, 5.8], [1.7, 5.6], [5.6, 1.7]];
   E.meetings.filter(m => m.state !== 'closed').slice(0, 3).forEach((m, i) => [m.from, m.to].forEach((r, k) => want.set(`${m.id}:${r}`, [r, at(mx[0] + seats[i * 2 + k][0], mx[1] + seats[i * 2 + k][1]), false, `${m.id}: ${r}`])));
   for (const [id, g] of walking) if (!want.has(id)) { g.style.transform = g.dataset.home; walking.delete(id); setTimeout(() => g.remove(), 2700); }
@@ -157,11 +169,17 @@ function walk() {
     g.style.transform = dest; }
 }
 const act = (err, fn) => async ev => { const b = ev?.currentTarget; if (b?.tagName === 'BUTTON') b.disabled = true; try { await fn(); } catch (x) { err.textContent = x.message; } finally { if (b) b.disabled = false; } };
+function askBox(a) {
+  const e = h('p', { className: 'err' }), go = allow => act(e, async () => { await call('/api/permission', { id: a.id, allow }); await see(); $('sum').focus(); }), kind = a.tool === 'Bash' ? 'ask_Bash' : /Web/.test(a.tool) ? 'ask_web' : /Edit|Write/.test(a.tool) ? 'ask_file' : 'ask_read'; e.setAttribute('role', 'alert');
+  return h('div', { className: 'ask', role: 'group', ariaLabel: t('ask_title', titleOf(a.room)) }, h('b', {}, t('ask_title', titleOf(a.room))), h('p', {}, t(kind)), a.says ? h('p', {}, t('ask_says', a.says)) : '', h('details', {}, h('summary', {}, t('see_exact')), h('pre', {}, (a.agent ? a.agent + ': ' : '') + a.what)),
+    h('div', { className: 'row' }, h('button', { className: 'no', textContent: t('deny'), onclick: go(false) }), h('button', { textContent: t('allow'), onclick: go(true) })), e);
+}
 const draft = new Map();   // free answers survive the panel being rebuilt
 function panel() {
   const typing = document.activeElement?.dataset?.d;
-  const n = E.decisions.length; $('sum').textContent = (n ? n > 1 ? t('n_decisions', n) : t('one_decision') : t('nobody')) + (E.pending ? ' ' + t('queued', E.pending) : '');
-  $('decisions').replaceChildren(...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', `${t('answer')}: ${d.text}`); box.dataset.d = d.id; box.value = draft.get(d.id) || ''; box.oninput = () => draft.set(d.id, box.value);
+  const n = needs().length; $('sum').textContent = (n ? n > 1 ? t('n_decisions', n) : t('one_decision') : t('nobody')) + (E.pending ? ' ' + t('queued', E.pending) : '');
+  const flow = E.projects.filter(p => ['answering', 'plan_review'].includes(p.job?.state)).map(p => h('div', { className: 'decision' }, h('b', {}, `${p.title}: ${t('st_' + p.job.state)}`), h('div', { className: 'opts' }, h('button', { textContent: t('open_room'), onclick: () => openRoom(p.name) }))));
+  $('decisions').replaceChildren(...E.asks.map(askBox), ...flow, ...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', `${t('answer')}: ${d.text}`); box.dataset.d = d.id; box.value = draft.get(d.id) || ''; box.oninput = () => draft.set(d.id, box.value);
     return h('div', { className: 'decision', role: 'group', ariaLabel: `${d.proj}: ${d.text}` }, h('small', {}, `${d.proj}, ${d.code}${d.meeting ? ', ' + d.meeting : ''}`), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
       ...(d.opts?.length ? [] : [box, h('button', { textContent: t('answer'), onclick: act(e, async () => { await call('/api/instruct', { id: d.id, text: box.value }); await done(); }) })])), e); }));
   if (typing) $('decisions').querySelector(`[data-d="${CSS.escape(typing)}"]`)?.focus();
@@ -182,17 +200,57 @@ document.addEventListener('click', e => { const k = e.target.closest?.('[data-k]
 for (const d of document.querySelectorAll('dialog')) d.onclose = () => { if (back) document.querySelector(`[data-k="${CSS.escape(back)}"]`)?.focus(); back = null; };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
 $('bSet').onclick = () => openSettings();
-$('bNew').onclick = $('bEmpty').onclick = () => { $('eNew').textContent = ''; $('base').replaceChildren(...badges(TEAMS.team_full)); $('teams').replaceChildren(...Object.entries(TEAMS).map(([k, l]) => h('button', { type: 'button', className: 'soft', textContent: t(k), ariaPressed: k === 'team_full', onclick: e => { $('base').replaceChildren(...badges(l)); for (const b of $('teams').children) b.ariaPressed = b === e.target; } }))); $('dNew').showModal(); };
-$('fNew').onsubmit = async e => { e.preventDefault(); const ags = [...$('base').querySelectorAll(':checked:not(:disabled)')].map(i => i.value); if (!ags.length && !confirm(t('no_agents_confirm'))) return; $('cNew').disabled = true;
-  try { const j = await call('/api/project', { name: $('pName').value, agents: ags }); $('dNew').close(); $('fNew').reset(); await see(); if (j.warning) alert(t(j.warning)); } catch (x) { $('eNew').textContent = x.message; } finally { $('cNew').disabled = false; } };
+$('bNew').onclick = $('bEmpty').onclick = () => { $('eNew').textContent = ''; $('dNew').showModal(); $('pText').focus(); };
+$('fNew').onsubmit = async e => { e.preventDefault(); $('cNew').disabled = true;
+  try { const j = await call('/api/start', { text: $('pText').value, title: $('pTitle').value }); $('dNew').close(); $('fNew').reset(); await see(); openRoom(j.name); if (j.warning) $('eRoom').textContent = t(j.warning); } catch (x) { $('eNew').textContent = x.message; } finally { $('cNew').disabled = false; } };
+
+const TRAIL = ['asking', 'plan_review', 'approved', 'building', 'testing', 'reviewing', 'ready', 'publishing'];
+const list = (k, v) => v?.length ? [h('b', {}, t(k)), h('ul', {}, ...v.map(x => h('li', {}, x)))] : [];
+function questionCard(n, j) {
+  const f = h('form'), e = h('p', { className: 'err' }); e.setAttribute('role', 'alert');
+  f.append(h('h3', {}, t('questions_title')), ...j.questions.map((q, i) => { const own = h('input', { placeholder: t('other_answer') }); own.setAttribute('aria-label', `${t('other_answer')}: ${q.q}`); own.dataset.own = i;
+    return h('fieldset', {}, h('legend', {}, q.q), q.why ? h('small', {}, q.why) : '', ...[...q.options, ''].map((o, k) => h('label', { className: 'line' }, h('input', { type: 'radio', name: 'q' + i, value: o, checked: k === 0 }), o || t('decide_for_me'))), own); }), h('button', { textContent: t('send_answers') }), e);
+  f.onsubmit = ev => { ev.preventDefault(); act(e, async () => { await call('/api/job/answer', { project: n, id: j.id, answers: j.questions.map((_, i) => f.querySelector(`[data-own="${i}"]`).value.trim() || f.querySelector(`[name=q${i}]:checked`)?.value || '') }); await see(); flow(n); })(); };
+  return f;
+}
+function planCard(n, j) {
+  const p = j.plan, e = h('p', { className: 'err' }), fix = h('textarea', { rows: 3, placeholder: t('correction_ph') }); e.setAttribute('role', 'alert'); fix.setAttribute('aria-label', t('correction_ph')); const go = fn => act(e, async () => { await fn(); await see(); flow(n); });
+  return h('div', {}, h('h3', {}, t('plan_title')), h('b', {}, p.title), h('p', {}, p.summary), ...['included', 'excluded', 'assumptions', 'costs', 'risks', 'tests', 'manual_checks'].flatMap(k => list('p_' + k, p[k])),
+    h('b', {}, t('p_publish')), h('p', {}, [t('pub_' + p.publish.kind), p.publish.what, p.publish.where].filter(Boolean).join('. ')), ...list('p_needs', p.publish.needs), ...(p.publish.undo ? list('p_undo', [p.publish.undo]) : []),
+    h('div', { className: 'row' }, h('button', { textContent: t('approve_plan'), onclick: go(() => call('/api/job/approve', { project: n, id: j.id, sha: j.sha })) })), fix, h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ask_correction'), onclick: go(() => call('/api/job/correct', { project: n, id: j.id, text: fix.value })) })), e);
+}
+let cardSig = '', cur = '', asked = '';
+async function flow(n) {
+  if (openRoom.cur !== n || !$('dRoom').open) return; const p = E.projects.find(x => x.name === n), r = await call('/api/job?project=' + encodeURIComponent(n)).catch(() => null); if (!r || openRoom.cur !== n) return;
+  const j = r.job, at = j ? TRAIL.indexOf(j.state === 'answering' ? 'asking' : j.state) : -1;
+  $('trail').hidden = !j; $('trail').replaceChildren(...TRAIL.map((s, i) => { const li = h('li', { className: i < at ? 'past' : i === at ? 'cur' : '', textContent: t('st_' + s) }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
+  const mine = E.asks.filter(a => a.room === n), as = JSON.stringify(mine); if (as !== asked) { asked = as; $('rAsk').replaceChildren(...mine.map(askBox)); }
+  $('rQueue').textContent = r.queue.length ? t('queue_n', r.queue.length) : '';
+  const s = JSON.stringify([n, j?.id, j?.state, j?.sha]); if (s === cardSig) return; cardSig = s;   // do not rebuild what the director is filling in
+  const e = h('p', { className: 'err' }), b = (k, fn) => h('button', { className: 'soft', textContent: t(k), onclick: act(e, async () => { await fn(); await see(); flow(n); }) });
+  $('rCard').className = j ? 'card' : ''; $('rCard').replaceChildren(...(!j ? [] : [j.state === 'answering' ? questionCard(n, j) : j.state === 'plan_review' ? planCard(n, j) : h('p', {}, j.state === 'approved' ? t('approved_hint') : t('st_' + j.state)),
+    h('div', { className: 'row' }, ...(j.state === 'asking' ? [b('continue_work', () => call('/api/job/continue', { project: n, id: j.id }))] : []), b('cancel_request', async () => { if (confirm(t('cancel_confirm'))) await call('/api/job/cancel', { project: n, id: j.id }); })), e]));
+}
+async function talk(n) {
+  if (openRoom.cur !== n || !$('dRoom').open || talk.on) return; talk.on = true;
+  try { const c = await call(`/api/chat?project=${encodeURIComponent(n)}&cursor=${encodeURIComponent(cur)}`); if (openRoom.cur !== n) return; const box = $('cBox'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    if (c.reset) box.replaceChildren(); cur = c.cursor; for (const x of box.querySelectorAll('.wait, .none')) x.remove();
+    box.append(...c.items.map(i => h('div', { className: 'bub ' + i.who }, ...(i.who === 'event' ? [t(i.key)] : [h('small', {}, i.who === 'director' ? t('director') : t('chief')), i.text]))), ...c.queued.map(q => h('div', { className: 'bub director wait' }, h('small', {}, t('in_queue')), q)));
+    if (!box.children.length) box.append(h('p', { className: 'none' }, t('chat_empty'))); if (low) box.scrollTop = box.scrollHeight;
+  } catch (x) { $('eRoom').textContent = x.message; } finally { talk.on = false; }
+}
+$('cForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur; try { await call('/api/say', { project: n, text: $('cText').value }); $('cText').value = ''; $('eRoom').textContent = ''; talk(n); } catch (x) { $('eRoom').textContent = x.message; } };
+for (const [id, kind, label] of [['bChange', 'change', 'describe_change'], ['bFix', 'fix', 'describe_fix']]) $(id).onclick = () => { $('reqForm').hidden = false; $('reqForm').dataset.kind = kind; $('reqLabel').textContent = t(label); $('reqText').focus(); };
+$('reqForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur; try { await call('/api/job/new', { project: n, kind: $('reqForm').dataset.kind, text: $('reqText').value }); $('reqForm').reset(); $('reqForm').hidden = true; $('eRoom').textContent = ''; await see(); flow(n); } catch (x) { $('eRoom').textContent = x.message; } };
 
 async function openRoom(n) {
-  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n;
-  $('rName').textContent = n; $('rInfo').textContent = [stat(p.status)[0], p.branch && t('branch', p.branch), p.status && !p.tmux && t('outside_tmux')].filter(Boolean).join('. ');
+  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = cur = asked = ''; $('cBox').replaceChildren(); $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('reqForm').hidden = true; $('rFlow').hidden = !p.ready;
+  $('rName').textContent = p.title; $('rBranch').textContent = p.branch ? t('branch', p.branch) : ''; $('rInfo').textContent = [stat(p.status)[0], p.status && !p.tmux && t('outside_tmux')].filter(Boolean).join('. ');
   $('rOpen').textContent = t(p.tmux ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.status && !p.tmux; $('rOpen').onclick = act(err, () => p.tmux && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(p.tmux)}` : session(n));
   $('rSetup').hidden = p.ready; $('rWall').hidden = !p.ready; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
   $('rBase').replaceChildren(h('h3', {}, t('team_next')), ...badges(Object.keys(p.agents), async (a, i) => { i.disabled = true; try { await call('/api/agent', { project: n, agent: a, act: i.checked ? 'install' : 'remove' }); see(); } catch (x) { err.textContent = x.message; i.checked = !i.checked; } finally { i.disabled = a === 'chief' && i.checked; } }, p.agents));
   if (!$('dRoom').open) $('dRoom').showModal();
+  if (p.ready) { flow(n); talk(n); }
   if (p.ready) try { const w = await call('/api/board?project=' + encodeURIComponent(n)); if (openRoom.cur !== n) return; $('wText').value = w.text; $('wSave').disabled = false; $('wSave').onclick = act(err, async () => {
     try { w.rev = (await call('/api/board', { project: n, text: $('wText').value, rev: w.rev })).rev; } catch (x) { const f = await call('/api/board?project=' + encodeURIComponent(n)).catch(() => null); if (!f || f.rev === w.rev || !confirm(t('wall_overwrite'))) throw x; w.rev = (await call('/api/board', { project: n, text: $('wText').value, rev: f.rev })).rev; }
     err.textContent = t('saved'); see(); }); } catch (x) { if (openRoom.cur === n) err.textContent = x.message; }
@@ -213,21 +271,21 @@ function roundBox(r) {
 async function openSettings(first) {
   if ($('dSet').open) return; let s; try { s = await call('/api/settings'); } catch (x) { $('down').textContent = x.message; return; }
   $('tSet').textContent = t(first ? 'welcome' : 'settings'); $('sHello').hidden = $('xSet').hidden = !first; $('xSet').hidden = !!first; $('eSet').textContent = ''; $('sLang').value = s.language || document.documentElement.lang; $('sDir').value = s.projects_dir; $('sDir').disabled = s.locked.includes('projects_dir');
-  $('sGit').checked = s.git_init; $('sAllow').checked = s.allow_office; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
+  $('sGit').checked = s.git_init; $('sAllow').checked = s.allow_office; $('sConsent').checked = s.consent; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
 }
 $('sLang').onchange = () => { if (E.setup) start($('sLang').value).then(() => { $('tSet').textContent = t('welcome'); }); };
 $('bRound').onclick = () => $('sRounds').append(roundBox({ name: '', text: '', every: 240, from: 8, to: 20, rooms: [], on: false }));
 $('fSet').onsubmit = async e => { e.preventDefault();
   const rounds = [...$('sRounds').children].map(b => { const v = k => b.querySelector(`[data-f=${k}]`); return { id: b.dataset.id, name: v('name').value, text: v('text').value, every: +v('every').value, from: +v('from').value, to: +v('to').value, on: v('on').checked, rooms: [...b.querySelectorAll('.rm:checked')].map(i => i.value) }; });
-  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, allow_office: $('sAllow').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
+  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, allow_office: $('sAllow').checked, consent: $('sConsent').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
 let lang;
 async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline'); $('scene').style.opacity = .4; return; }
   if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
   $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach(); $('empty').style.display = E.projects.length || E.setup ? 'none' : 'block';
-  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns]); if (s !== sig) { sig = s; draw(); walk(); }
-  const p = JSON.stringify([E.decisions, E.pending, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
-  if (E.setup) openSettings(true);
+  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks]); if (s !== sig) { sig = s; draw(); walk(); }
+  const p = JSON.stringify([E.decisions, E.asks, E.projects.map(p => [p.title, p.job]), E.pending, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
+  if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); }
 }
 await start(); await see(); setInterval(() => document.hidden || see(), 3000);
 </script>

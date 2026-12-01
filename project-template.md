@@ -1,9 +1,7 @@
 # {{PROJECT}}
 
-## How to work here
-Every item goes through the full flow: refine (`architect` or `planner`) > develop > test > fix what the tests caught >
-review (`code-reviewer`, `security-reviewer`; `ux-ui-reviewer` when there is a screen) > fix what the reviewers caught.
-Use the agents installed in `.claude/agents/`; if one is missing, say so and go on.
+This project runs inside claudeoffice. How to work: `.claude/rules/claudeoffice-work.md` (requests) and
+`.claude/rules/claudeoffice.md` (memory, cards and meetings).
 
 Only the Director decides: writing to production data, credentials, money, business rules, spending and anything irreversible.
 
