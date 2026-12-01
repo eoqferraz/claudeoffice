@@ -77,9 +77,10 @@ def session(data, room, project, args):
     r, exe = os.path.join(data, 'rooms', room), os.path.realpath(shutil.which('claude') or '/')
     with open(exe, 'rb') as f:
         if f.read(4) != b'\x7fELF': raise OSError('claude is not a single program')   # the npm kind would need its whole folder
-    empty = os.path.join(r, 'empty.json')
+    conf = os.path.join(data, 'claude', room)   # Claude's own folder: not in the room's home, where it could be swapped, and never seen by checks
     x = ['--ro-bind', exe, '/office/claude', '--ro-bind', os.path.join(ROOT, 'room.py'), '/office/office', '--ro-bind', r, '/office/room', '--ro-bind', os.path.join(data, 'gates', room), '/run/office']
-    for n in ('settings.json', 'settings.local.json'): x += ['--ro-bind', empty, '/home/room/.claude/' + n]   # the room does not give itself permissions
+    x += ['--bind', conf, '/claude', *[y for n in ('settings.json', 'settings.local.json') for y in ('--ro-bind', os.path.join(r, 'empty.json'), '/claude/' + n)],
+          *[y for n in ('skills', 'commands', 'agents', 'plugins', 'hooks') for y in ('--ro-bind', os.path.join(r, 'empty'), '/claude/' + n)]]   # the room does not give itself permissions
     return command(data, room, project, ['/office/claude', *args], extra=x)
 
 
@@ -87,7 +88,7 @@ def enter(data, room, project, *args):
     """The room's pane. The key goes only in the environment: never in a file, an argument or a log."""
     k = key(data)
     if not k or not works(): sys.exit('The wall or the key is missing.')
-    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM') if n in os.environ} | {'CLAUDE_CODE_OAUTH_TOKEN': k, 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
+    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM') if n in os.environ} | {'CLAUDE_CODE_OAUTH_TOKEN': k, 'CLAUDE_CONFIG_DIR': '/claude', 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
     os.execvpe('bwrap', session(data, room, project, args), e)
 
 

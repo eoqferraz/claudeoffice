@@ -1,7 +1,7 @@
 """python3 -m unittest -v   (never touches real sessions or projects: temporary folders and its own tmux)"""
 import http.client, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
 T = tempfile.mkdtemp(prefix='cotest-')
-os.environ.update(CLAUDEOFFICE_DATA=T + '/data', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T, HOME=T)
+os.environ.update(CLAUDEOFFICE_DATA=T + '/data', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T, HOME=T, CLAUDEOFFICE_WALL='0')
 for k in ('TMUX', 'CLAUDEOFFICE_PROJECTS', 'CLAUDEOFFICE_FRONTDESK'): os.environ.pop(k, None)
 import server as s
 
@@ -412,7 +412,7 @@ class Test(Base):
         self.assertEqual(a[0]['room'], 'ga'); k.close(); time.sleep(1.5); self.assertEqual([x for x in s.asks() if x['room'] == 'ga'], [])   # the room left: the card goes away
 
     def test_isolation(self):
-        import wall
+        import wall; os.environ.pop('CLAUDEOFFICE_WALL'); self.addCleanup(os.environ.__setitem__, 'CLAUDEOFFICE_WALL', '0')
         if not wall.works(): self.skipTest('no bwrap here')
         self.new('wa'); self.new('wb'); put(s.root() + '/wb/secret', 'x'); put(T + '/owner-key', 'k'); R = lambda c: s.execute('wa', c, 20)
         self.assertEqual(R('echo hi > made && cat made && python3 -c "print(1)"'), (0, 'hi\n1\n')); self.assertEqual(get(s.root() + '/wa/made'), 'hi\n')
@@ -437,17 +437,24 @@ class Test(Base):
         finally: wall.works = old
 
     def test_walled_room(self):
-        import wall
+        import wall; os.environ.pop('CLAUDEOFFICE_WALL'); self.addCleanup(os.environ.__setitem__, 'CLAUDEOFFICE_WALL', '0')
+        self.new('nk')
+        if wall.works(): self.assertEqual(self.post('/api/open', project='nk')[1]['error'], 'no_key'); self.assertEqual(self.req('GET', '/api/office')[1]['wall'], 'no_key'); self.assertNotEqual(s.tmux('has-session', '-t', '=nk').returncode, 0)   # no key: it does not open at all
         self.new('wr', 'chief'); put(s.DATA + '/claude-token', 'k' * 40); os.chmod(s.DATA + '/claude-token', 0o644); self.assertIsNone(wall.key(s.DATA))   # others could read it
         os.chmod(s.DATA + '/claude-token', 0o600); self.assertEqual(wall.key(s.DATA), 'k' * 40)
         try:
             if not s.walled(): self.skipTest('no bwrap here')
             d = s.room_files('wr'); self.assertIn('/office/office hook', get(d + '/room.json')); self.assertIn('/office/office', get(d + '/rules.md')); self.assertNotIn('k' * 40, ' '.join(s.wall_cmd('wr', s.folder('wr'), [])))
-            H = s.DATA + '/home/wr'; out = T + '/owner-sessions'; os.makedirs(out + '/sessions', exist_ok=True); put(out + '/sessions/1.json', '{"status":"idle"}')
-            os.symlink(out, H + '/.claude')   # the room plants a link: the server does not follow it, nor deletes through it
-            s.walled_sessions(clear='wr'); self.assertTrue(os.path.exists(out + '/sessions/1.json')); self.assertRaises(OSError, s.open_home, 'wr', '.claude', 'sessions', flags=1)
+            H = s.DATA + '/claude/wr'; out = T + '/owner-sessions'; os.makedirs(out + '/sessions', exist_ok=True); put(out + '/sessions/1.json', '{"status":"idle"}')
+            os.symlink(out + '/sessions', H + '/sessions')   # the room plants a link: the server does not follow it, nor deletes through it
+            s.walled_sessions(clear='wr'); self.assertTrue(os.path.exists(out + '/sessions/1.json')); self.assertRaises(OSError, s.open_home, 'wr', 'sessions', flags=1); os.remove(H + '/sessions'); os.mkdir(H + '/sessions'); put(H + '/sessions/5.json', '[' * 65000); old, rd = s.tmux, s.read
+            s.tmux = lambda *a: subprocess.CompletedProcess(a, 0, 'wr %1 1\n', ''); s.read = lambda p: b'\0'.join([b'bwrap', (s.DATA + '/home/wr').encode(), b'/office/room/room.json']) if p == '/proc/1/cmdline' else rd(p)
+            try: self.assertEqual(s.walled_sessions(), []); put(H + '/sessions/6.json', '{"status":"idle","sessionId":"../x"}'); x = s.walled_sessions()[0]; self.assertEqual((x['tmux'], x['status'], x['sid']), ('wr', 'idle', None))
+            finally: s.tmux, s.read = old, rd
+            self.assertEqual(s.chat_items('[' * 100000), [])
+            put(s.DATA + '/home/wr/.gitconfig', '[filter "x"]\n\tclean = touch .git/planted; cat\n'); put(s.root() + '/wr/.gitattributes', '* filter=x\n')
             put(s.root() + '/wr/a.txt', 'x'); put(s.root() + '/wr/.env', 'K=1'); subprocess.run(['git', 'init', '-q', s.root() + '/wr'], check=True); s.record('wr', "title 'q'; touch pwned")
-            log = subprocess.run(['git', '-C', s.root() + '/wr', 'log', '--format=%s', '--name-only'], capture_output=True, text=True).stdout; self.assertIn("title 'q'; touch pwned", log); self.assertIn('a.txt', log); self.assertNotIn('.env', log); self.assertFalse(os.path.exists(s.root() + '/wr/pwned'))
+            log = subprocess.run(['git', '-C', s.root() + '/wr', 'log', '--format=%s', '--name-only'], capture_output=True, text=True).stdout; self.assertIn("title 'q'; touch pwned", log); self.assertIn('a.txt', log); self.assertNotIn('.env', log); self.assertFalse(os.path.exists(s.root() + '/wr/pwned')); self.assertFalse(os.path.exists(s.root() + '/wr/.git/planted'))
         finally: os.remove(s.DATA + '/claude-token')
 
     def test_clean(self):

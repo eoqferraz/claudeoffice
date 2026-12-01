@@ -334,8 +334,8 @@ def sessions():
 
 
 def open_home(room, *parts, flags=0):
-    """Opens something in the room's home, where the room writes: no link is followed at any level."""
-    fd = os.open(os.path.join(DATA, 'home', room), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    """Opens something in the room's Claude folder, where the room writes: no link is followed at any level."""
+    fd = os.open(os.path.join(DATA, 'claude', room), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     for i, x in enumerate(parts):
         try: n = os.open(x, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_DIRECTORY if flags or i < len(parts) - 1 else 0), dir_fd=fd)
         finally: os.close(fd)
@@ -354,7 +354,7 @@ def walled_sessions(clear=None):
             except OSError: continue
             if cmd[0] != b'bwrap' or home.encode() not in cmd or b'/office/room/room.json' not in cmd: continue
         s = {'cwd': os.path.join(root(), room), 'status': None, 'pid': int(pid or 0), 'tmux': room, 'pane': pane, 'sid': None}; best = 0
-        try: fd = open_home(room, '.claude', 'sessions', flags=1)
+        try: fd = open_home(room, 'sessions', flags=1)
         except OSError: fd = None
         if fd is not None:
             try:
@@ -367,7 +367,7 @@ def walled_sessions(clear=None):
                         st = os.fstat(f)
                         if not stat.S_ISREG(st.st_mode) or st.st_size > 65536 or st.st_mtime <= best: continue
                         try: j = json.loads(h.read(65536))
-                        except ValueError: continue
+                        except (ValueError, RecursionError): continue
                     if not isinstance(j, dict): continue
                     best = st.st_mtime; s['status'] = j.get('status') if j.get('status') in ('idle', 'busy', 'waiting', 'shell') else '?'
                     s['sid'] = j['sessionId'] if isinstance(j.get('sessionId'), str) and re.fullmatch(r'[0-9a-f-]{36}', j['sessionId']) else None
@@ -636,7 +636,7 @@ def room_files(room):
             mine = mine.split('\n---\n', 1)[0] + '\n---\n' + body
         if st != 'absent': write_atomic(os.path.join(ag, a['id'] + '.md'), mine)
     if walled():
-        s = settings(); write_atomic(os.path.join(d, 'room.json'), room_json('/office/office', '/office/office hook')); write_atomic(os.path.join(d, 'empty.json'), '{}')
+        s = settings(); write_atomic(os.path.join(d, 'room.json'), room_json('/office/office', '/office/office hook')); write_atomic(os.path.join(d, 'empty.json'), '{}'); os.makedirs(os.path.join(d, 'empty'))
         one = lambda v: str(v or '').replace('\\', '').replace('"', '').replace('\n', ' ')
         write_atomic(os.path.join(d, 'gitconfig'), f'[user]\n\tname = "{one(s.get("git_name"))}"\n\temail = "{one(s.get("git_email"))}"\n' if s.get('git_name') else '')
     return d
@@ -644,10 +644,12 @@ def room_files(room):
 
 def wall_cmd(room, p, args):
     """Pane command of a room inside the wall."""
-    room_files(room); gate(room); home = os.path.join(DATA, 'home', room)
-    for x in (home, os.path.join(DATA, 'net', room)): os.makedirs(x, mode=0o700, exist_ok=True)
+    room_files(room); gate(room); conf = os.path.join(DATA, 'claude', room)
+    for x in (conf, os.path.join(DATA, 'home', room), os.path.join(DATA, 'net', room)): os.makedirs(x, mode=0o700, exist_ok=True)
     wall.door(os.path.join(DATA, 'net', room), room); walled_sessions(clear=room)
-    create(os.path.join(home, '.claude.json'), json.dumps({'hasCompletedOnboarding': True, 'theme': 'dark', 'projects': {p: {'hasTrustDialogAccepted': True}}}))   # only the first time; creating never follows a link
+    for n in os.listdir(conf):
+        if n.startswith(('remote-settings', 'policy-limits')) and not os.path.isdir(os.path.join(conf, n)): os.remove(os.path.join(conf, n))   # copies of the account's policies, fetched again: the room could have edited them
+    create(os.path.join(conf, '.claude.json'), json.dumps({'hasCompletedOnboarding': True, 'theme': 'dark', 'projects': {p: {'hasTrustDialogAccepted': True}}}))   # only the first time; creating never follows a link
     return [sys.executable, os.path.join(ROOT, 'wall.py'), DATA, room, p, *args, '--settings', '/office/room/room.json', '--append-system-prompt-file', '/office/room/rules.md', '--plugin-dir', '/office/room/plugin']
 
 
@@ -659,6 +661,7 @@ def open_room(proj):
     if proj != FRONTDESK: gate(proj)
     if tmux('has-session', '-t', '=' + proj).returncode == 0: return 200, {'name': proj}
     # claude is the pane's command: if it exits the pane closes and no shell is left to receive text
+    if proj != FRONTDESK and not walled() and not wall.off(): raise Err(409, 'no_key' if wall.works() else 'no_wall')   # never outside the wall by accident
     base_ = ['--permission-mode', 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config']
     room_settings(); cmd = [exe, *base_, '--settings', os.path.join(DATA, 'room.json')]
     # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
@@ -717,7 +720,7 @@ def office():
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -838,7 +841,7 @@ def start(d):
 
 def parse(t):
     try: return json.loads(t or '')
-    except ValueError: raise Err(400, 'bad_json')
+    except (ValueError, RecursionError): raise Err(400, 'bad_json')
 
 
 def texts(v, n, size): return isinstance(v, list) and len(v) <= n and all(isinstance(x, str) and x.strip() and len(x) <= size for x in v)
@@ -1217,8 +1220,9 @@ def record(room, title):
     try:
         if not walled() or not os.path.isdir(os.path.join(inside(room, '.git'))): return
         s = settings(); who = {f'GIT_{w}_{k}': v for w in ('AUTHOR', 'COMMITTER') for k, v in (('NAME', s.get('git_name') or 'claudeoffice'), ('EMAIL', s.get('git_email') or 'office@localhost'))}
+        who |= {'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1', 'HOME': '/nonexistent'}   # here .git is writable: nothing the room configured may run
         skip = ' '.join(shlex.quote(f':(exclude,glob)**/{x}') for x in (*HIDE, *(f'{d}/**' for d in SKIP)))
-        code, out = execute(room, f'git -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A -- . {skip} && (git diff --cached --quiet || git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgsign=false commit -q -m {shlex.quote(title)})', 120, who, guard=('.claude',))
+        code, out = execute(room, f'git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.attributesFile=/dev/null add -A -- . {skip} && (git diff --cached --quiet || git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgsign=false commit -q -m {shlex.quote(title)})', 120, who, guard=('.claude',))
         if code: print('record:', room, code, out[-200:], file=sys.stderr, flush=True)
     except (Err, OSError, subprocess.SubprocessError) as e: print('record:', room, type(e).__name__, file=sys.stderr, flush=True)
 
@@ -1284,7 +1288,7 @@ EVENTS = (('MEETING ', 'ev_meeting'), ('DIRECTOR ROUND', 'ev_round'), ('DIRECTOR
 
 def chat_items(line):
     try: e = json.loads(line)
-    except ValueError: return []
+    except (ValueError, RecursionError): return []
     m = e.get('message') if isinstance(e, dict) else None
     if not isinstance(m, dict) or e.get('type') not in ('user', 'assistant') or e.get('isMeta') or e.get('isSidechain'): return []
     c = m.get('content'); c = [{'type': 'text', 'text': c}] if isinstance(c, str) else c if isinstance(c, list) else []
@@ -1315,7 +1319,7 @@ def chat(room, cursor):
     none = {'items': [], 'cursor': '', 'reset': bool(cursor), 'queued': queued}
     if not re.fullmatch(r'[0-9a-f-]{36}', sid or ''): return none
     p = (re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(os.path.join(root(), room))), sid + '.jsonl')
-    try: fd = open_home(room, '.claude', 'projects', *p) if walled() else os.open(os.path.join(CLAUDE_DIR, 'projects', *p), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try: fd = open_home(room, 'projects', *p) if walled() else os.open(os.path.join(CLAUDE_DIR, 'projects', *p), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError: return none
     with os.fdopen(fd, 'rb') as f:
         st = os.fstat(fd); m = re.fullmatch(r'([0-9a-f-]{36}):(\d+):(\d+)', cursor or '')
