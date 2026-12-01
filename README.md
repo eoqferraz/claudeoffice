@@ -12,12 +12,12 @@ Clone it, open Claude Code in the folder and say **"install"**. Or, with `python
 Linux. Tested with Python 3.14, tmux 3.6, ttyd 1.7.7 and Claude Code 2.1.333. Interface in English, Portuguese and Spanish.
 
 ## What is inside
-- **Rooms:** a folder, the agents you picked, a chief, and `.office/` with `board.md` (now and parking lot), `knowledge.md` and `history.md`. Existing projects get a room in one click: it only adds files (`.office/` and a few in `.claude/`) and keeps the ones it adds out of their git.
+- **Rooms:** a folder, the agents you picked, a chief, and `.office/` with `board.md` (now and parking lot), `knowledge.md` and `history.md`. Existing projects get a room in one click: it only adds files (`.office/` and the chief in `.claude/agents`) and keeps the ones it adds out of their git.
 - **Director's room:** post-it board and settings (language, git identity, rounds).
 - **Requests:** describe what you want in your own words. The architect and the tech lead ask what they need, write a plan in plain language, and you approve it or ask for corrections. Approval is tied to the exact plan you read. (Building, testing, reviewing and publishing from an approved plan are the next version.)
 - **Conversation:** talk to the chief in the room, no terminal. When an agent wants to run something, you see what it is and choose Allow or Don't allow.
 - **Decisions:** the room asks, you choose, the answer is typed into that session when it is free and nobody is typing there.
-- **Permission:** rooms use one command, `~/.claudeoffice/office`, to ask you and to meet. By default Claude asks (or, in `dontAsk` mode, refuses). A setting, off by default, allows only that command in new rooms.
+- **Permission:** after you accept how it works, rooms may edit their own project and use one command, `~/.claudeoffice/office`. Anything else asks you, once each time, and no answer means no. Settings, hooks and MCP servers that come inside a project are not loaded.
 - **Meetings:** two rooms, taking turns, at most six lines. No conclusion? It goes to your desk. Minutes are kept.
 - **Rounds:** recurring tasks for the free rooms, on the schedule you set. Off by default: each one uses your Claude plan.
 - **Agents:** 15 ready in `agents/`. A file you edited is never overwritten or deleted.

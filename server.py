@@ -40,7 +40,6 @@ COLS = [{'id': 'director', 'name': 'Director'}, {'id': 'doing', 'name': 'Doing'}
         {'id': 'waiting', 'name': 'Waiting'}, {'id': 'done', 'name': 'Done', 'done': True}]
 LANGS = ('en', 'pt', 'es')
 MAX, MAX_DOC, MAX_LINES, MAX_DAY = 1 << 20, 64 << 10, 6, 5
-MARK, WMARK = '<!-- claudeoffice room -->', '<!-- claudeoffice work -->'
 TEAM = ['chief', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer']
 BOARD = '# Board\n\n## Now\n\n## Parking lot\n'
 
@@ -88,7 +87,7 @@ def root():
 
 def get_settings():
     s = settings()
-    return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'allow_office': s.get('allow_office', False), 'consent': s.get('consent', False), 'git_name': s.get('git_name', ''),
+    return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'consent': s.get('consent', False), 'git_name': s.get('git_name', ''),
             'git_email': s.get('git_email', ''), 'rounds': s.get('rounds', default_rounds()), 'locked': ['projects_dir'] if s or os.environ.get('CLAUDEOFFICE_PROJECTS') else []}
 
 
@@ -126,7 +125,7 @@ def save_settings(d):
         if inside(data, p) or inside(p, data) or inside(p, ROOT): raise Err(400, 'root_bad')
         if not os.path.isdir(p) and not os.access(os.path.dirname(p), os.W_OK): raise Err(400, 'root_bad')
     os.makedirs(p, exist_ok=True)
-    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'allow_office': bool(d.get('allow_office')), 'consent': bool(d.get('consent')), 'git_name': name, 'git_email': email}
+    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'consent': bool(d.get('consent')), 'git_name': name, 'git_email': email}
     if rounds is not None: new['rounds'] = rounds
     write_atomic(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p); room_settings()
@@ -237,7 +236,7 @@ def save_kanban(d):
 
 
 def discard(d):
-    with board(rev=False) as b: b['notices'] = [n for n in b.get('notices', []) if n.get('keep')]   # requests and chat are not discarded
+    with board(rev=False) as b: b['notices'] = [n for n in b.get('notices', []) if n.get('keep') and not n.get('chat')]   # requests are not discarded
     return 200, {}
 
 
@@ -341,6 +340,15 @@ def sessions_of(target, ss=None):
     return [s for s in ss if s['cwd'] and os.path.realpath(s['cwd']) == p]
 
 
+def office_session(room):
+    """A live session opened by this office version: only those have the permission hook and the rules."""
+    for s in sessions_of(room):
+        try: cmd = read(f"/proc/{s['pid']}/cmdline").split(b'\0')
+        except OSError: continue
+        if s['tmux'] == room and b'--setting-sources' in cmd and os.path.join(DATA, 'room.json').encode() in cmd: return True
+    return DEMO
+
+
 def free_pane(target):
     """Pane safe to type into: Claude idle, the pane's pid is Claude's own, and nobody typing there. When in doubt, None.
     While the trust dialog is open the session file does not exist (checked on 2.1.333), so it ends up None."""
@@ -371,7 +379,7 @@ def deliver():
         used, left = set(), []
         for a in b.get('notices', []):
             target = a['proj'] if a.get('meeting') else FRONTDESK or a['proj']
-            if target in used or not type_in(target, a['msg']): left.append(a)
+            if target in used or a.get('keep') and not office_session(target) or not type_in(target, a['msg']): left.append(a)
             used.add(target)
         if len(left) == len(b.get('notices', [])): raise Err(0, 'nothing')
         b['notices'] = left
@@ -495,23 +503,17 @@ def template(name, room):
 
 
 def room_ready(name):
-    try: return MARK in (read_doc(os.path.join(inside(name, '.claude', 'rules'), 'claudeoffice.md')) or '') and read_doc(os.path.join(inside(name, '.office'), 'board.md')) is not None
+    try: return read_doc(os.path.join(inside(name, '.office'), 'board.md')) is not None
     except Err: return False
 
 
 def set_up_room(name, private):
-    """Memory, board and rules of the room. Only creates what does not exist."""
-    r = os.path.join(inside(name, '.claude', 'rules', make=True), 'claudeoffice.md')
-    if os.path.lexists(r) and MARK not in (read_doc(r) or ''): raise Err(409, 'rules_taken')
+    """Memory and board of the room. Only creates what does not exist."""
     d = inside(name, '.office', make=True)
     for f, t in (('board.md', BOARD), ('knowledge.md', '# Knowledge\n'), ('history.md', '# History\n')): create(os.path.join(d, f), t)
     if private:   # existing repository: `git add -A` must not publish the room
         create(os.path.join(d, '.gitignore'), '*\n')
-        create(os.path.join(inside(name, '.claude'), '.gitignore'), '.gitignore\nsettings.local.json\nrules/claudeoffice*.md\nagents/chief.md\n')
-    create(r, template('room-template.md', name)); create(os.path.join(os.path.dirname(r), 'claudeoffice-work.md'), template('work-template.md', name))
-    if settings().get('allow_office'):   # the director's choice: only the office command, never over an existing file
-        rules = [f'Bash({c}:*)' for c in dict.fromkeys((office_cmd(), os.path.join(DATA, 'office')))]
-        create(os.path.join(inside(name, '.claude'), 'settings.local.json'), json.dumps({'permissions': {'allow': rules}}, indent=1) + '\n')
+        create(os.path.join(inside(name, '.claude', make=True), '.gitignore'), '.gitignore\nagents/chief.md\n')
     try: change_agent(name, 'chief', 'install')
     except Err as e:
         if e.args[1] != 'agent_edited': raise
@@ -531,7 +533,6 @@ def create_project(name, ags):
     except FileExistsError: raise Err(409, 'project_exists')
     for a in ags: change_agent(name, a, 'install')
     set_up_room(name, False)
-    create(os.path.join(p, '.gitignore'), '.claude/settings.local.json\n')
     create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
     return 201, {'name': name, 'warning': None if git_init(p) else 'git_failed'}
 
@@ -567,6 +568,24 @@ def branch(proj):
     return t.strip().removeprefix('ref: refs/heads/')[:60] or None
 
 
+def room_files(room):
+    """Rules and agents the room runs with, kept by the server: neither a hostile clone nor the room itself can change them."""
+    d = os.path.join(DATA, 'rooms', room); shutil.rmtree(d, ignore_errors=True); ag = os.path.join(d, 'plugin', 'agents')
+    os.makedirs(ag); os.makedirs(os.path.join(d, 'plugin', '.claude-plugin'))
+    write_atomic(os.path.join(d, 'plugin', '.claude-plugin', 'plugin.json'), json.dumps({'name': 'office', 'version': '1.0.0'}))
+    write_atomic(os.path.join(d, 'rules.md'), template('room-template.md', room) + '\n' + template('work-template.md', room))
+    src = inside(room, '.claude', 'agents')
+    for a in base():
+        st = agent_state(src, a['id']); mine = read(os.path.join(AGENTS, a['id'] + '.md')).decode().replace('\r\n', '\n')
+        if st == 'edited':   # the person's text with our frontmatter: an agent file can carry hooks and permissions
+            try: theirs = (read_doc(os.path.join(src, a['id'] + '.md')) or '').replace('\r\n', '\n')
+            except Err: continue
+            body = theirs.split('\n---\n', 1)[-1] if theirs.startswith('---\n') else theirs
+            mine = mine.split('\n---\n', 1)[0] + '\n---\n' + body
+        if st != 'absent': write_atomic(os.path.join(ag, a['id'] + '.md'), mine)
+    return d
+
+
 def open_room(proj):
     d = os.path.join(DATA, 'wiki') if FRONTDESK and proj == FRONTDESK else folder(proj)
     if DEMO: raise Err(409, 'demo_only')
@@ -574,10 +593,20 @@ def open_room(proj):
     if not exe: raise Err(503, 'no_claude')
     if tmux('has-session', '-t', '=' + proj).returncode == 0: return 200, {'name': proj}
     # claude is the pane's command: if it exits the pane closes and no shell is left to receive text
-    room_settings()   # explicit mode: the room must not depend on the user's global one. Never bypass
-    r = tmux('new-session', '-d', '-s', proj, '-c', d, shlex.join(['exec', exe, '--permission-mode', 'acceptEdits', '--settings', os.path.join(DATA, 'room.json')]))
+    room_settings(); cmd = [exe, '--permission-mode', 'acceptEdits', '--setting-sources', 'user', '--strict-mcp-config', '--settings', os.path.join(DATA, 'room.json')]
+    # explicit mode, never bypass. Project settings, hooks and MCP servers are not loaded: a clone could grant itself anything (checked on 2.1.333)
+    if proj != FRONTDESK: f = room_files(proj); cmd += ['--append-system-prompt-file', os.path.join(f, 'rules.md'), '--plugin-dir', os.path.join(f, 'plugin')]
+    r = tmux('new-session', '-d', '-s', proj, '-c', d, 'exec ' + shlex.join(cmd))
     if r.returncode: raise Err(409, 'tmux', r.stderr.strip())
     return 201, {'name': proj}
+
+
+def reopen(d):
+    room = d.get('project'); folder(room)
+    if DEMO: raise Err(409, 'demo_only')
+    if any(s['tmux'] == room and s['status'] in ('busy', 'waiting') for s in sessions_of(room)): raise Err(409, 'room_working')
+    tmux('kill-session', '-t', '=' + room)
+    return open_room(room)
 
 
 def new_terminal(d):
@@ -615,7 +644,7 @@ def office():
         try: w = get_wall(n)
         except Err: w = {'now': [], 'parking': []}
         out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in names else None,
-                    'tmux': s['tmux'] if s else n if n in names else None, 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+                    'tmux': s['tmux'] if s else n if n in names else None, 'stale': bool(s and s['tmux'] == n and not office_session(n)), 'ready': room_ready(n), 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
@@ -673,9 +702,9 @@ def get_job(b, d, *states):
 def move(b, j, state):
     j['state'] = state
     if state in OVER:
-        nxt = next((x for x in b['jobs'] if x['room'] == j['room'] and x['state'] == 'queued'), None)
+        nxt = not active(b, j['room']) and next((x for x in b['jobs'] if x['room'] == j['room'] and x['state'] == 'queued'), None)
         if nxt: move(b, nxt, 'asking')
-    elif state not in WAITS: notice(b, j['room'], f"WORK {j['id']}: the state is {state}. Run: {office_cmd()} work read {j['room']}", meeting=True, keep=True)
+    elif state not in (*WAITS, 'queued'): notice(b, j['room'], f"WORK {j['id']}: the state is {state}. Run: {office_cmd()} work read {j['room']}", meeting=True, keep=True)
 
 
 def new_job(room, kind, text):
@@ -689,7 +718,6 @@ def new_job(room, kind, text):
         try: change_agent(room, a, 'install')
         except Err as e:
             if e.args[1] != 'agent_edited': raise
-    create(os.path.join(inside(room, '.claude', 'rules'), 'claudeoffice-work.md'), template('work-template.md', room))
     with board(rev=False) as b:
         js = b.setdefault('jobs', [])
         if sum(j['room'] == room and j['state'] == 'queued' for j in js) >= 20: raise Err(409, 'too_many_requests')
@@ -697,6 +725,14 @@ def new_job(room, kind, text):
         write_atomic(os.path.join(job_dir(j), 'brief.txt'), text)
         busy = active(b, room); js.append(j); move(b, j, 'queued' if busy else 'asking')
     return j['id']
+
+
+def request(d):
+    if d.get('kind') == 'new': raise Err(400, 'bad_request')
+    i, warning = new_job(d.get('project'), d.get('kind'), d.get('text')), None
+    try: open_room(d['project'])   # a closed room would wait in silence
+    except Err as e: warning = e.args[1] if e.args[1] != 'demo_only' else None
+    return 201, {'id': i, 'warning': warning}
 
 
 def slug(text):
@@ -711,6 +747,7 @@ def start(d):
     """New project from a free description."""
     text, title = str(d.get('text') or '').strip(), ' '.join(str(d.get('title') or '').split())[:60]
     if not text: raise Err(400, 'empty_text')
+    if len(text) > 20000: raise Err(413, 'too_big')
     if not settings().get('consent'): raise Err(409, 'consent_first')
     name = slug(title or text)
     warning = create_project(name, TEAM)[1]['warning']
@@ -781,7 +818,7 @@ def job_brief(b, room):
 
 def job_get(room):
     folder(room); b = load_board(); j = active(b, room)
-    return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
+    return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
                           'questions': j['asked'][-1]['questions'] if j['state'] == 'answering' else None, 'plan': plan_of(j)},
             'queue': [{'id': x['id'], 'kind': x['kind']} for x in b.get('jobs', []) if x['room'] == room and x['state'] == 'queued']}
 
@@ -877,7 +914,7 @@ def chat(room, cursor):
     end = raw.rfind(b'\n') + 1
     if not end and len(raw) == 512 << 10: end = len(raw)   # a giant line: skip it, the rest of it will not parse
     items = [i for l in raw[:end].splitlines() for i in chat_items(l)]
-    return {'items': items[-200:], 'cursor': f'{sid}:{st.st_ino}:{pos + end}', 'reset': not same, 'queued': queued}
+    return {'items': items[-200:], 'cursor': f'{sid}:{st.st_ino}:{pos + end}', 'reset': not same or len(items) > 200, 'queued': queued}
 
 
 def say(d):
@@ -895,6 +932,9 @@ NEVER = re.compile(r'(^|[\s;&|(`$])(sudo|su|pkexec|doas|crontab|systemctl|shutdo
 TOOLS = ('Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch')
 
 
+WRITES, GUARDED = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'), {'.git', '.claude', '.husky', '.vscode', '.idea', '.devcontainer', '.cargo', '.yarn', '.mvn', '.mcp.json', '.envrc'}
+
+
 def target_of(tool, i): return str(i.get('command') if tool == 'Bash' else i.get('file_path') or i.get('notebook_path') or i.get('path') or i.get('url') or i.get('query') or i.get('pattern') or '')
 
 
@@ -903,8 +943,8 @@ def forbidden(room, tool, what):
     if tool in ('WebFetch', 'WebSearch'): return False
     if tool == 'Bash': return bool(NEVER.search(what))
     p, r = os.path.realpath(os.path.join(root(), room, os.path.expanduser(what))), os.path.join(root(), room)
-    if p == r or p.startswith(r + os.sep): return False   # the project's own files
-    return tool in ('Edit', 'Write', 'MultiEdit', 'NotebookEdit') or p.startswith(root() + os.sep) or bool(NEVER.search(p))   # other rooms, secrets
+    if p != r and not p.startswith(r + os.sep): return True   # other rooms, secrets: the project is the room's whole world
+    return tool in WRITES and bool(GUARDED & {x.lower() for x in os.path.relpath(p, r).split(os.sep)})   # files that run by themselves or change permissions
 
 
 def hook(raw, wait=3600):
@@ -915,6 +955,8 @@ def hook(raw, wait=3600):
         if d.get('hook_event_name') != 'PermissionRequest' or not isinstance(i, dict) or not room: return no('Invalid request.')
         what = target_of(tool, i)
         if not what or forbidden(room, tool, what): return no('The office never allows this. Find another way inside the project or tell the Director.')
+        if tool in WRITES: what += '\n\n' + str(i.get('content') or i.get('new_string') or i.get('new_source') or json.dumps(i.get('edits', ''), ensure_ascii=False))
+        if sum(a['room'] == room for a in asks()) >= 5: return no('Too many requests waiting.')
         folder_ = os.path.join(DATA, 'asks'); os.makedirs(folder_, exist_ok=True); k = secrets.token_hex(8); f = os.path.join(folder_, k)
         write_atomic(f + '.json', json.dumps({'id': k, 'room': room, 'tool': tool, 'what': what[:20000], 'says': str(i.get('description') or '')[:300], 'agent': str(d.get('agent_type') or '')[:60], 'pid': os.getpid(), 'at': now()}))
         try:
@@ -936,6 +978,10 @@ def asks():
     for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if not re.fullmatch(r'[0-9a-f]{16}\.json', n) or os.path.exists(os.path.join(d, n[:-5] + '.answer')): continue
         try: a = json.loads(read(os.path.join(d, n))); DEMO or os.kill(a['pid'], 0)   # the hook that waits must be alive
+        except ProcessLookupError:
+            try: os.remove(os.path.join(d, n))
+            except OSError: pass
+            continue
         except (OSError, ValueError, KeyError): continue
         out.append({**{k: a[k] for k in ('id', 'room', 'tool', 'says', 'agent', 'at')}, 'what': re.sub(r'[^\x20-\x7e\n\xa1-\u024f]', lambda m: '\\u%04x' % ord(m[0]), a['what'])})   # invisible characters become visible
     return sorted(out, key=lambda a: a['at'])
@@ -951,7 +997,7 @@ def room_settings():
     cmd = os.path.join(DATA, 'office'); abs_ = '/' + DATA
     allow = [f'Bash({c}:*)' for c in dict.fromkeys((office_cmd(), cmd))] if settings().get('consent') else []
     write_atomic(os.path.join(DATA, 'room.json'), json.dumps({
-        'permissions': {'allow': allow, 'deny': ['AskUserQuestion', 'EnterPlanMode', f'Read({abs_}/**)', f'Edit({abs_}/**)'], 'disableBypassPermissionsMode': 'disable'},
+        'permissions': {'allow': allow, 'deny': ['AskUserQuestion', 'EnterPlanMode', f'Bash({cmd} hook:*)', f'Bash({office_cmd()} hook:*)', f'Read({abs_}/**)', f'Edit({abs_}/**)'], 'disableBypassPermissionsMode': 'disable'},
         'hooks': {'PermissionRequest': [{'matcher': '', 'hooks': [{'type': 'command', 'command': shlex.quote(cmd) + ' hook', 'timeout': 3700}]}]}}, indent=1))
 
 
@@ -997,7 +1043,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/agent': lambda d: change_agent(d.get('project'), d.get('agent'), d.get('act')), '/api/board': save_wall,
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
-          '/api/job/new': lambda d: (201, {'id': new_job(d.get('project'), d.get('kind'), d.get('text'))}) if d.get('kind') != 'new' else (400, {'error': 'bad_request'}),
+          '/api/job/new': request, '/api/reopen': reopen,
           '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/new': new_terminal, '/api/kill': kill}
 
 

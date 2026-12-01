@@ -1,4 +1,3 @@
-<!-- claudeoffice work -->
 # Requests in {{PROJECT}}
 
 Work only on the active request. Start and resume with `{{OFFICE}} work read {{PROJECT}}`: it prints the state and what is

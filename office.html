@@ -40,12 +40,13 @@
   .foot { position: sticky; bottom: -22px; background: var(--papel); padding: 4px 0 14px; }
   .round { border-left: 6px solid var(--mostarda); padding: 4px 0 10px 14px; margin: 12px 0; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .says { margin: 8px 0; padding: 8px 12px; background: #e6f0ee; border-left: 6px solid var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .x { float: right; font-size: 22px; line-height: 1; padding: 6px 12px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .trail { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 10px 0; font-size: 14px; } .trail li { padding: 4px 10px; background: #dfeaea; border-radius: 3px; } .trail li.past { background: #bfdccb; } .trail li.cur { background: var(--mostarda); font-weight: 700; }
   .card { background: #fff8e2; border: 2px solid var(--mostarda); padding: 12px 16px; margin: 12px 0; } .card h3 { margin-top: 0; } .card ul { margin: 4px 0 10px; padding-left: 20px; } .card fieldset { border: 0; padding: 8px 0; margin: 0; } .card legend { font-weight: 700; }
   .ask { background: #fdecea; border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
   #cBox { height: 300px; overflow-y: auto; background: #e6f0ee; padding: 10px; display: flex; flex-direction: column; gap: 8px; } .bub { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
   .bub.director { align-self: flex-end; background: var(--azulejo); color: #fff; } .bub.wait { opacity: .65; } .bub.event { align-self: center; background: none; font-size: 13px; padding: 0; } .bub small { display: block; opacity: .75; font-size: 12px; } #cForm { display: flex; gap: 8px; margin-top: 8px; } details.adv { margin-top: 20px; border-top: 2px solid #dfeaea; padding-top: 10px; }
-  @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
+  @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
   @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types { animation: none; } }
 </style>
 <header><h1>claudeoffice</h1><span id="mach"></span><span id="down" role="status"></span><a href="/terminals" data-i18n="terminals"></a><a href="/terminals#kanban" data-i18n="kanban"></a><a href="/wiki.html" data-i18n="wiki"></a><button class="end" id="bSet" data-i18n="settings" disabled></button><button id="bNew" data-i18n="new_project" disabled></button></header>
@@ -54,11 +55,11 @@
 <aside><h2 data-i18n="your_desk"></h2><p id="sum" aria-live="polite" tabindex="-1"></p><div id="decisions"></div><div id="extra"></div><p><small data-i18n="legend"></small></p></aside>
 <dialog id="dNew" aria-labelledby="tNew"><form id="fNew"><h2 id="tNew"><label for="pText" data-i18n="what_create"></label></h2><p data-i18n="what_create_hint"></p><textarea id="pText" rows="9" maxlength="20000" required></textarea><label><span data-i18n="project_title"></span><input id="pTitle" maxlength="60" autocomplete="off"></label>
   <div class="foot"><p class="err" id="eNew" role="alert"></p><div class="row"><button id="cNew" data-i18n="start_project"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></form></dialog>
-<dialog id="dRoom" aria-labelledby="rName"><h2 id="rName"></h2><p id="rInfo"></p><div class="row"><button class="soft" data-close data-i18n="close"></button></div><p class="err" id="eRoom" role="alert"></p>
+<dialog id="dRoom" aria-labelledby="rName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="rName"></h2><p id="rInfo"></p><p id="rStale" hidden><span data-i18n="stale_room"></span> <button id="bReopen" data-i18n="reopen_room"></button></p>
   <div id="rSetup"><p data-i18n="set_up_hint"></p><button id="bSetup" data-i18n="set_up_room"></button></div>
-  <div id="rFlow"><ol class="trail" id="trail"></ol><div id="rAsk"></div><div id="rCard"></div>
+  <div id="rFlow"><ol class="trail" id="trail" data-i18n-aria-label="steps"></ol><p id="rSay" class="sr" role="status"></p><div id="rAsk"></div><div id="rCard"></div><p class="err" id="eRoom" role="alert"></p>
   <div class="row"><button class="soft" id="bChange" data-i18n="change_it"></button><button class="soft" id="bFix" data-i18n="broke_it"></button><span id="rQueue"></span></div>
-  <form id="reqForm" hidden><label><span id="reqLabel"></span><textarea id="reqText" rows="4" maxlength="20000" required></textarea></label><div class="row"><button data-i18n="send_request"></button></div></form>
+  <form id="reqForm" hidden><label><span id="reqLabel"></span><textarea id="reqText" rows="4" maxlength="20000" required></textarea></label><small id="reqQueue" data-i18n="queue_hint"></small><div class="row"><button data-i18n="send_request"></button></div></form>
   <h3 data-i18n="chat"></h3><div id="cBox" role="log" aria-live="polite" tabindex="0"></div><form id="cForm"><input id="cText" maxlength="2000" autocomplete="off" required data-i18n-placeholder="chat_ph" data-i18n-aria-label="chat_ph"><button data-i18n="send"></button></form></div>
   <details class="adv"><summary data-i18n="advanced"></summary><div class="row"><button id="rOpen"></button></div><p id="rBranch"></p>
   <div id="rWall"><h3><label for="wText" data-i18n="board"></label></h3><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBase"></div></details></dialog>
@@ -68,8 +69,7 @@
   <label><span data-i18n="projects_dir"></span><input id="sDir" required></label>
   <h3>Git</h3><label class="line"><input type="checkbox" id="sGit"><span data-i18n="git_init"></span></label><label><span data-i18n="git_name"></span><input id="sName" autocomplete="off"></label><label><span data-i18n="git_email"></span><input id="sMail" autocomplete="off"></label>
   <h3 data-i18n="how_works"></h3><p data-i18n="consent_text"></p><label class="line"><input type="checkbox" id="sConsent"><span data-i18n="consent"></span></label>
-  <h3 data-i18n="permissions"></h3><label class="line"><input type="checkbox" id="sAllow"><span data-i18n="allow_office"></span></label>
-  <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button>
+    <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button>
   <div class="foot"><p class="err" id="eSet" role="alert"></p><div class="row"><button data-i18n="save"></button><button type="button" class="soft" id="xSet" data-close data-i18n="cancel"></button></div></div></form></dialog>
 <script type="module">
 import { t, start } from '/i18n.js';
@@ -171,8 +171,8 @@ function walk() {
 const act = (err, fn) => async ev => { const b = ev?.currentTarget; if (b?.tagName === 'BUTTON') b.disabled = true; try { await fn(); } catch (x) { err.textContent = x.message; } finally { if (b) b.disabled = false; } };
 function askBox(a) {
   const e = h('p', { className: 'err' }), go = allow => act(e, async () => { await call('/api/permission', { id: a.id, allow }); await see(); $('sum').focus(); }), kind = a.tool === 'Bash' ? 'ask_Bash' : /Web/.test(a.tool) ? 'ask_web' : /Edit|Write/.test(a.tool) ? 'ask_file' : 'ask_read'; e.setAttribute('role', 'alert');
-  return h('div', { className: 'ask', role: 'group', ariaLabel: t('ask_title', titleOf(a.room)) }, h('b', {}, t('ask_title', titleOf(a.room))), h('p', {}, t(kind)), a.says ? h('p', {}, t('ask_says', a.says)) : '', h('details', {}, h('summary', {}, t('see_exact')), h('pre', {}, (a.agent ? a.agent + ': ' : '') + a.what)),
-    h('div', { className: 'row' }, h('button', { className: 'no', textContent: t('deny'), onclick: go(false) }), h('button', { textContent: t('allow'), onclick: go(true) })), e);
+  return h('div', { className: 'ask', role: 'group', ariaLabel: t('ask_title', titleOf(a.room)) }, h('b', {}, t('ask_title', titleOf(a.room))), h('p', {}, t(kind)), a.says ? h('p', {}, h('small', {}, t('ask_says', a.says))) : '', h('p', {}, h('small', {}, t('ask_warn'))), h('details', { open: a.tool !== 'Read' }, h('summary', {}, t('see_exact')), h('pre', {}, (a.agent ? a.agent + ': ' : '') + a.what)),
+    h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('deny'), onclick: go(false) }), h('button', { textContent: t('allow'), onclick: go(true) })), e);
 }
 const draft = new Map();   // free answers survive the panel being rebuilt
 function panel() {
@@ -180,13 +180,13 @@ function panel() {
   const n = needs().length; $('sum').textContent = (n ? n > 1 ? t('n_decisions', n) : t('one_decision') : t('nobody')) + (E.pending ? ' ' + t('queued', E.pending) : '');
   const flow = E.projects.filter(p => ['answering', 'plan_review'].includes(p.job?.state)).map(p => h('div', { className: 'decision' }, h('b', {}, `${p.title}: ${t('st_' + p.job.state)}`), h('div', { className: 'opts' }, h('button', { textContent: t('open_room'), onclick: () => openRoom(p.name) }))));
   $('decisions').replaceChildren(...E.asks.map(askBox), ...flow, ...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', `${t('answer')}: ${d.text}`); box.dataset.d = d.id; box.value = draft.get(d.id) || ''; box.oninput = () => draft.set(d.id, box.value);
-    return h('div', { className: 'decision', role: 'group', ariaLabel: `${d.proj}: ${d.text}` }, h('small', {}, `${d.proj}, ${d.code}${d.meeting ? ', ' + d.meeting : ''}`), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
+    return h('div', { className: 'decision', role: 'group', ariaLabel: `${d.proj}: ${d.text}` }, h('small', {}, titleOf(d.proj)), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
       ...(d.opts?.length ? [] : [box, h('button', { textContent: t('answer'), onclick: act(e, async () => { await call('/api/instruct', { id: d.id, text: box.value }); await done(); }) })])), e); }));
   if (typing) $('decisions').querySelector(`[data-d="${CSS.escape(typing)}"]`)?.focus();
   $('extra').replaceChildren(...(E.pending ? [h('p', {}, h('button', { className: 'soft', textContent: t('discard'), onclick: async () => { if (confirm(t('discard_confirm'))) { await call('/api/discard', {}).catch(x => alert(x.message)); see(); } } }))] : []),
     !E.frontdesk ? '' : E.frontdeskUp ? h('a', { href: `/terminals?session=${encodeURIComponent(E.frontdesk)}`, textContent: t('frontdesk_talk') }) : h('button', { className: 'soft', textContent: t('frontdesk_open'), onclick: act($('sum'), () => session(E.frontdesk)) }));
 }
-function mach() { const m = E.machine; $('mach').className = E.crowded ? 'warn' : ''; $('mach').textContent = (m.free ? t('free_mem', (m.free / 1024).toFixed(1), (m.total / 1024).toFixed(0)) + ', ' : '') + t('load', m.load) + (E.crowded ? ': ' + t('crowded') : '') + (E.demo ? ` (${t('demo')})` : ''); }
+function mach() { const m = E.machine; $('mach').className = E.crowded ? 'warn' : ''; $('mach').textContent = (E.crowded ? t('crowded') : '') + (E.demo ? ` (${t('demo')})` : ''); $('mach').title = (m.free ? t('free_mem', (m.free / 1024).toFixed(1), (m.total / 1024).toFixed(0)) + ', ' : '') + t('load', m.load); }
 async function session(p) { const j = await call('/api/open', { project: p }); location.href = `/terminals?session=${encodeURIComponent(j.name)}`; }
 
 function badges(on, change, states = {}) {
@@ -209,27 +209,28 @@ const list = (k, v) => v?.length ? [h('b', {}, t(k)), h('ul', {}, ...v.map(x => 
 function questionCard(n, j) {
   const f = h('form'), e = h('p', { className: 'err' }); e.setAttribute('role', 'alert');
   f.append(h('h3', {}, t('questions_title')), ...j.questions.map((q, i) => { const own = h('input', { placeholder: t('other_answer') }); own.setAttribute('aria-label', `${t('other_answer')}: ${q.q}`); own.dataset.own = i;
-    return h('fieldset', {}, h('legend', {}, q.q), q.why ? h('small', {}, q.why) : '', ...[...q.options, ''].map((o, k) => h('label', { className: 'line' }, h('input', { type: 'radio', name: 'q' + i, value: o, checked: k === 0 }), o || t('decide_for_me'))), own); }), h('button', { textContent: t('send_answers') }), e);
-  f.onsubmit = ev => { ev.preventDefault(); act(e, async () => { await call('/api/job/answer', { project: n, id: j.id, answers: j.questions.map((_, i) => f.querySelector(`[data-own="${i}"]`).value.trim() || f.querySelector(`[name=q${i}]:checked`)?.value || '') }); await see(); flow(n); })(); };
+    return h('fieldset', {}, h('legend', {}, q.q), q.why ? h('small', {}, q.why) : '', ...[...q.options, ''].map((o, k) => h('label', { className: 'line' }, h('input', { type: 'radio', name: 'q' + i, value: o || ' ' }), o || t('decide_for_me'))), own); }), h('button', { textContent: t('send_answers') }), e);
+  f.onsubmit = ev => { ev.preventDefault(); act(e, async () => { if (j.questions.some((_, i) => !f.querySelector(`[data-own="${i}"]`).value.trim() && !f.querySelector(`[name=q${i}]:checked`))) throw Error(t('answer_all')); await call('/api/job/answer', { project: n, id: j.id, answers: j.questions.map((_, i) => f.querySelector(`[data-own="${i}"]`).value.trim() || f.querySelector(`[name=q${i}]:checked`)?.value || '') }); await see(); flow(n); })(); };
   return f;
 }
 function planCard(n, j) {
   const p = j.plan, e = h('p', { className: 'err' }), fix = h('textarea', { rows: 3, placeholder: t('correction_ph') }); e.setAttribute('role', 'alert'); fix.setAttribute('aria-label', t('correction_ph')); const go = fn => act(e, async () => { await fn(); await see(); flow(n); });
   return h('div', {}, h('h3', {}, t('plan_title')), h('b', {}, p.title), h('p', {}, p.summary), ...['included', 'excluded', 'assumptions', 'costs', 'risks', 'tests', 'manual_checks'].flatMap(k => list('p_' + k, p[k])),
     h('b', {}, t('p_publish')), h('p', {}, [t('pub_' + p.publish.kind), p.publish.what, p.publish.where].filter(Boolean).join('. ')), ...list('p_needs', p.publish.needs), ...(p.publish.undo ? list('p_undo', [p.publish.undo]) : []),
-    h('div', { className: 'row' }, h('button', { textContent: t('approve_plan'), onclick: go(() => call('/api/job/approve', { project: n, id: j.id, sha: j.sha })) })), fix, h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ask_correction'), onclick: go(() => call('/api/job/correct', { project: n, id: j.id, text: fix.value })) })), e);
+    fix, h('p', {}, h('small', {}, t('approve_hint'))), h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ask_correction'), onclick: go(() => call('/api/job/correct', { project: n, id: j.id, text: fix.value })) }), h('button', { textContent: t('approve_plan'), onclick: go(() => call('/api/job/approve', { project: n, id: j.id, sha: j.sha })) })), e);
 }
 let cardSig = '', cur = '', asked = '';
 async function flow(n) {
   if (openRoom.cur !== n || !$('dRoom').open) return; const p = E.projects.find(x => x.name === n), r = await call('/api/job?project=' + encodeURIComponent(n)).catch(() => null); if (!r || openRoom.cur !== n) return;
   const j = r.job, at = j ? TRAIL.indexOf(j.state === 'answering' ? 'asking' : j.state) : -1;
-  $('trail').hidden = !j; $('trail').replaceChildren(...TRAIL.map((s, i) => { const li = h('li', { className: i < at ? 'past' : i === at ? 'cur' : '', textContent: t('st_' + s) }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
+  $('trail').hidden = !j; $('trail').replaceChildren(...TRAIL.map((s, i) => { const li = h('li', { className: i < at ? 'past' : i === at ? 'cur' : '', textContent: (i < at ? '✓ ' : '') + t('st_' + s) }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
   const mine = E.asks.filter(a => a.room === n), as = JSON.stringify(mine); if (as !== asked) { asked = as; $('rAsk').replaceChildren(...mine.map(askBox)); }
   $('rQueue').textContent = r.queue.length ? t('queue_n', r.queue.length) : '';
-  const s = JSON.stringify([n, j?.id, j?.state, j?.sha]); if (s === cardSig) return; cardSig = s;   // do not rebuild what the director is filling in
+  const s = JSON.stringify([n, j?.id, j?.state, j?.sha, j?.batch]); if (s === cardSig) return; const had = cardSig && $('rCard').contains(document.activeElement); cardSig = s; $('rSay').textContent = j ? `${t('st_' + j.state)}. ${t('hint_' + j.state)}` : ''; $('reqQueue').hidden = !j;   // do not rebuild what the director is filling in
   const e = h('p', { className: 'err' }), b = (k, fn) => h('button', { className: 'soft', textContent: t(k), onclick: act(e, async () => { await fn(); await see(); flow(n); }) });
-  $('rCard').className = j ? 'card' : ''; $('rCard').replaceChildren(...(!j ? [] : [j.state === 'answering' ? questionCard(n, j) : j.state === 'plan_review' ? planCard(n, j) : h('p', {}, j.state === 'approved' ? t('approved_hint') : t('st_' + j.state)),
+  $('rCard').className = j ? 'card' : ''; $('rCard').replaceChildren(...(!j ? [] : [j.state === 'answering' ? questionCard(n, j) : j.state === 'plan_review' ? planCard(n, j) : h('p', {}, t('hint_' + j.state)),
     h('div', { className: 'row' }, ...(j.state === 'asking' ? [b('continue_work', () => call('/api/job/continue', { project: n, id: j.id }))] : []), b('cancel_request', async () => { if (confirm(t('cancel_confirm'))) await call('/api/job/cancel', { project: n, id: j.id }); })), e]));
+  const first = $('rCard').querySelector('h3'); if (had && first) { first.tabIndex = -1; first.focus(); }
 }
 async function talk(n) {
   if (openRoom.cur !== n || !$('dRoom').open || talk.on) return; talk.on = true;
@@ -241,13 +242,14 @@ async function talk(n) {
 }
 $('cForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur; try { await call('/api/say', { project: n, text: $('cText').value }); $('cText').value = ''; $('eRoom').textContent = ''; talk(n); } catch (x) { $('eRoom').textContent = x.message; } };
 for (const [id, kind, label] of [['bChange', 'change', 'describe_change'], ['bFix', 'fix', 'describe_fix']]) $(id).onclick = () => { $('reqForm').hidden = false; $('reqForm').dataset.kind = kind; $('reqLabel').textContent = t(label); $('reqText').focus(); };
-$('reqForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur; try { await call('/api/job/new', { project: n, kind: $('reqForm').dataset.kind, text: $('reqText').value }); $('reqForm').reset(); $('reqForm').hidden = true; $('eRoom').textContent = ''; await see(); flow(n); } catch (x) { $('eRoom').textContent = x.message; } };
+$('reqForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur; try { const r = await call('/api/job/new', { project: n, kind: $('reqForm').dataset.kind, text: $('reqText').value }); $('reqForm').reset(); $('reqForm').hidden = true; $('eRoom').textContent = r.warning ? t(r.warning) : ''; await see(); flow(n); } catch (x) { $('eRoom').textContent = x.message; } };
+$('bReopen').onclick = act($('eRoom'), async () => { await call('/api/reopen', { project: openRoom.cur }); await see(); openRoom(openRoom.cur); });
 
 async function openRoom(n) {
   const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = cur = asked = ''; $('cBox').replaceChildren(); $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('reqForm').hidden = true; $('rFlow').hidden = !p.ready;
   $('rName').textContent = p.title; $('rBranch').textContent = p.branch ? t('branch', p.branch) : ''; $('rInfo').textContent = [stat(p.status)[0], p.status && !p.tmux && t('outside_tmux')].filter(Boolean).join('. ');
   $('rOpen').textContent = t(p.tmux ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.status && !p.tmux; $('rOpen').onclick = act(err, () => p.tmux && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(p.tmux)}` : session(n));
-  $('rSetup').hidden = p.ready; $('rWall').hidden = !p.ready; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
+  $('rStale').hidden = !p.stale; $('rSetup').hidden = p.ready; $('rWall').hidden = !p.ready; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
   $('rBase').replaceChildren(h('h3', {}, t('team_next')), ...badges(Object.keys(p.agents), async (a, i) => { i.disabled = true; try { await call('/api/agent', { project: n, agent: a, act: i.checked ? 'install' : 'remove' }); see(); } catch (x) { err.textContent = x.message; i.checked = !i.checked; } finally { i.disabled = a === 'chief' && i.checked; } }, p.agents));
   if (!$('dRoom').open) $('dRoom').showModal();
   if (p.ready) { flow(n); talk(n); }
@@ -271,13 +273,13 @@ function roundBox(r) {
 async function openSettings(first) {
   if ($('dSet').open) return; let s; try { s = await call('/api/settings'); } catch (x) { $('down').textContent = x.message; return; }
   $('tSet').textContent = t(first ? 'welcome' : 'settings'); $('sHello').hidden = $('xSet').hidden = !first; $('xSet').hidden = !!first; $('eSet').textContent = ''; $('sLang').value = s.language || document.documentElement.lang; $('sDir').value = s.projects_dir; $('sDir').disabled = s.locked.includes('projects_dir');
-  $('sGit').checked = s.git_init; $('sAllow').checked = s.allow_office; $('sConsent').checked = s.consent; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
+  $('sGit').checked = s.git_init; $('sConsent').checked = s.consent; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
 }
 $('sLang').onchange = () => { if (E.setup) start($('sLang').value).then(() => { $('tSet').textContent = t('welcome'); }); };
 $('bRound').onclick = () => $('sRounds').append(roundBox({ name: '', text: '', every: 240, from: 8, to: 20, rooms: [], on: false }));
 $('fSet').onsubmit = async e => { e.preventDefault();
   const rounds = [...$('sRounds').children].map(b => { const v = k => b.querySelector(`[data-f=${k}]`); return { id: b.dataset.id, name: v('name').value, text: v('text').value, every: +v('every').value, from: +v('from').value, to: +v('to').value, on: v('on').checked, rooms: [...b.querySelectorAll('.rm:checked')].map(i => i.value) }; });
-  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, allow_office: $('sAllow').checked, consent: $('sConsent').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
+  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, consent: $('sConsent').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
 let lang;
 async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline'); $('scene').style.opacity = .4; return; }
