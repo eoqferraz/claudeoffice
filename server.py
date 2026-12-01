@@ -628,7 +628,7 @@ def office():
 
 def demo_sessions():
     cycle, k = ['busy', 'busy', 'idle', 'busy', 'shell'], int(time.time() // 8)
-    return [{'cwd': os.path.join(root(), n), 'status': cycle[(k + i) % 5], 'pid': 0, 'tmux': n, 'pane': None} for i, n in enumerate(projects()) if n != 'blog']
+    return [{'cwd': os.path.join(root(), n), 'status': cycle[(k + i) % 5], 'pid': 0, 'tmux': n, 'pane': None, 'sid': None} for i, n in enumerate(projects()) if n != 'blog']
 
 
 def demo_data():
@@ -854,7 +854,7 @@ def chat_items(line):
 
 def chat(room, cursor):
     folder(room); memo = os.path.join(DATA, 'work', room + '.session')
-    s = next((x for x in sessions_of(room) if x['tmux'] == room and x['sid']), None)   # the room's own session, never just the newest file
+    s = next((x for x in sessions_of(room) if x['tmux'] == room and x.get('sid')), None)   # the room's own session, never just the newest file
     if s and not DEMO:
         os.makedirs(os.path.dirname(memo), exist_ok=True)
         try: old = read(memo).decode()

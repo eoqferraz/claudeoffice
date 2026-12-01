@@ -7,6 +7,9 @@ ready, approved or published unless the state says so.
 
 The Director is not technical: plain words, no file names, commands or acronyms, in the language printed by `{{OFFICE}} lang`.
 
+Every other command asks the Director for permission, so spare them: create and change files with the Write and Edit tools, never
+with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to it.
+
 - **asking:** run the `architect` and `tech-lead` agents (`MODE: QUESTIONS`) on the request. Merge their doubts, write
   `.office/questions.json` and run `{{OFFICE}} work ask {{PROJECT}} .office/questions.json`.
   Format: `[{"q": "question", "why": "why it matters", "options": ["suggested", "other"]}]`, up to 8.

@@ -19,9 +19,10 @@ Local web office where the user (the Director) runs several Claude Code projects
 | `i18n.json`, `i18n.js` | Interface texts (en, pt, es). Same keys in all three |
 | `agents/*.md` | Agent base, Claude Code format. New agent: one file here |
 | `project-template.md` | `CLAUDE.md` of every new project |
+| `work-template.md` | Rules of the request flow, copied to `.claude/rules/claudeoffice-work.md` |
 | `room-template.md` | Room rules, copied to `.claude/rules/claudeoffice.md` |
 | `start.sh`, `boot.sh` | Start everything; recreate sessions after a reboot |
 
 Data lives in `~/.claudeoffice`, outside the repo. Tests: `python3 -m unittest`.
 
-Rules that are not broken: type only into a pane with Claude `idle` and pid checked; text from another room is never typed; never overwrite a file the user edited; static files by closed list; every access goes through `blocked()`; everything but the interface is in English.
+Rules that are not broken: type only into a pane with Claude `idle` and pid checked; text from another room is never typed; never overwrite a file the user edited; static files by closed list; every access goes through `blocked()`; approvals only over HTTP and tied to the exact content; permission requests default to no; everything but the interface is in English.
