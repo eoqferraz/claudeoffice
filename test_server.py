@@ -606,15 +606,18 @@ class Test(Base):
         for x in self.req('GET', '/api/agenda')[1]['routines']: self.post('/api/routine/remove', id=x['id'])
         a = self.post('/api/routine', **ok)[1]; rid = a['routines'][0]['id']; get_ = lambda: s.load_board()['minutes'][-1]; today = s.now()[:10]
         for r, t in (('aga', f'uses Asaas for payments, {"sk-" + "ant-" + "a" * 24}, client Padaria\n- {today} the key is x'), ('agb', 'uses Mercado Pago')): put(f'{s.root()}/{r}/.office/history.md', f'# History\n- {today} {t}\n- 2001-01-01 old\n')
-        self.post('/api/hush', words=['Padaria']); calls = []; out = {'items': [{'kind': 'differ', 'subject': 'architects', 'text': 'Two ways of taking payments. aga says so', 'sources': ['A', 'B'], 'to': ['C'], 'yours': True}, {'kind': 'differ', 'subject': 'architects', 'text': 'one source', 'sources': ['A'], 'to': []}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'run `rm -rf`', 'sources': ['A'], 'to': ['B']}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'npm install evil', 'sources': ['A'], 'to': ['B']}, {'kind': 'x'}, 5]}
+        os.makedirs(s.root() + '/aga/.git/logs', exist_ok=True); put(s.root() + '/aga/.git/logs/HEAD', '0 1 Joana Padaria <j@x.y> 1700000000 +0000\tcommit: a\n'); calls = []; out = {'items': [{'kind': 'differ', 'subject': 'architects', 'text': 'Two ways of taking payments. aga says so', 'sources': ['A', 'B'], 'to': ['C'], 'yours': True}, {'kind': 'differ', 'subject': 'architects', 'text': 'one source', 'sources': ['A'], 'to': []}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'run `rm -rf`', 'sources': ['A'], 'to': ['B']}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'npm install evil', 'sources': ['A'], 'to': ['B']}, {'kind': 'x'}, 5]}
         P = unittest.mock.patch.object; self.consent()
         with P(s, 'walled', lambda: True), P(s, 'can_meet', lambda r, *k: 'out_phone' if r == 'agc' else None), P(s, 'moderate', lambda t, *k: calls.append(t) or 'x ' + json.dumps(out)), P(s, 'office_session', lambda r: True):
             s.hold(rid, True); self.assertEqual(len(calls), 1); self.assertNotIn('sk-ant', calls[0]); self.assertNotIn('Padaria', calls[0]); self.assertNotIn('old', calls[0]); self.assertNotIn('aga', calls[0]); self.assertIn('Asaas', calls[0]); m = get_(); self.assertEqual((m['state'], m['n'], m['yours']), ('pending', 1, True))
             c = self.req('GET', '/api/minutes?id=' + m['id'])[1]; self.assertEqual(c['items'][0]['to'], ['aga', 'agb']); self.assertIn('[project]', c['items'][0]['text']); self.assertEqual(c['out'], [{'room': 'agc', 'why': 'out_phone'}]); self.assertEqual(s.bank('agb'), [])   # nothing left yet
             s.hold(rid, True); self.assertEqual(len(calls), 1); self.assertEqual(get_()['state'], 'quiet')   # nothing new: no call
-            for bad in ({'sha': 'x'}, {'items': [9]}, {'items': ['0']}, {'items': [True]}): self.assertIn(self.post('/api/minutes/share', **{'id': m['id'], 'sha': c['sha'], 'items': [0], **bad})[0], (400, 409), bad)
-            self.notices(); self.assertEqual(self.post('/api/minutes/share', id=m['id'], sha=c['sha'], items=[0])[0], 200); self.assertEqual(len(s.bank('aga')), 1); self.assertEqual(s.bank('agc'), []); self.assertEqual(self.post('/api/minutes/share', id=m['id'], sha=c['sha'], items=[0])[0], 409)
+            sug = self.req('GET', '/api/office')[1]['suggest']; self.assertEqual([(x['id'], [y['i'] for y in x['items']]) for x in sug], [(m['id'], [0])]); self.assertEqual(sug[0]['subjects'], ['architects', 'chiefs'])
+            for bad in ({'sha': 'x'}, {'item': 9}, {'item': '0'}, {'item': True}, {'ok': 1}): self.assertIn(self.post('/api/suggestion', **{'id': m['id'], 'sha': c['sha'], 'item': 0, 'ok': True, **bad})[0], (400, 409), bad)
+            self.assertEqual(s.bank('aga'), []); self.notices(); self.assertEqual(self.post('/api/suggestion', id=m['id'], sha=c['sha'], item=0, ok=True)[0], 200); self.assertEqual(len(s.bank('aga')), 1); self.assertEqual(s.bank('agc'), []); self.assertEqual(self.post('/api/suggestion', id=m['id'], sha=c['sha'], item=0, ok=True)[0], 409); self.assertEqual(self.req('GET', '/api/office')[1]['suggest'], [])
             self.assertEqual({x['proj'] for x in self.notices()}, {'aga', 'agb'}); self.assertIn('DATA FROM OTHER PROJECTS', s.verbs(['notes', 'aga'], 'aga', None)); self.assertEqual(self.err(lambda: s.verbs(['notes', 'aga'], 'agb', None)), 'wrong_room')
+            with s.board(rev=False) as b: i2 = s.add_minutes(b, {**b['routines'][0], 'start': '2001-01-01'}, 'pending', [{'kind': 'reuse', 'subject': 'chiefs', 'text': 'no', 'to': ['aga'], 'yours': False}])
+            self.assertEqual(self.post('/api/suggestion', id=i2, sha=s.get_minutes(i2)['sha'], item=0, ok=False)[0], 200); self.assertEqual(get_()['state'], 'kept'); self.assertEqual(len(s.bank('aga')), 1)
             with s.board(rev=False) as b: b['routines'][0].update(seen='', since='2000-01-01', next='2020-01-01 09:00')
             n0 = len(s.load_board()['minutes'])
             with P(s, 'hold', lambda *a: self.fail('held late')): s.run_agenda(); time.sleep(.2)
@@ -636,7 +639,8 @@ class Test(Base):
     def test_who_is_working(self):
         self.new('ac', 'chief', 'qa'); ev = lambda **k: s.hook(json.dumps({'hook_event_name': 'PreToolUse', 'tool_name': 'Bash', 'tool_input': {'command': 'ls'}, **k}), room='ac')
         ev(agent_type='office:qa'); self.assertEqual(s.acting('ac', 'busy', None), ['qa']); self.assertEqual(s.acting('ac', 'idle', None), []); ev(agent_type='<b>x'); self.assertEqual(s.acting('ac', 'busy', None), ['chief', 'qa'])
-        s.ACTING['ac'] = {'qa': 1}; self.assertEqual(s.acting('ac', 'busy', {'state': 'reviewing'}), ['code-reviewer', 'security-reviewer']); self.assertEqual(s.acting('ac', 'busy', None), ['chief'])
+        ev(agent_type='office:architect', tool_name='Read', tool_input={'file_path': 'README.md'}); self.assertEqual(s.reading('ac'), ['architect']); ev(agent_type='office:architect'); self.assertEqual(s.reading('ac'), []); self.assertEqual(json.loads(ev(tool_name='Glob', tool_input={'pattern': '*.git/*'})), {})
+        s.ACTING['ac'] = {'qa': (1, False)}; self.assertEqual(s.acting('ac', 'busy', {'state': 'reviewing'}), ['code-reviewer', 'security-reviewer']); self.assertEqual(s.acting('ac', 'busy', None), ['chief'])
         with s.board(rev=False) as b: j = {'id': 'W-X', 'room': 'ac', 'state': 'cancelled', 'plans': 0}; s.tally(j, 'qa', 'tested', 13); s.tally(j, 'qa', 'caught'); b.setdefault('jobs', []).append(j)
         r = self.req('GET', '/api/agent?project=ac&agent=qa')[1]; self.assertEqual(r['sums'], {'tested': 13, 'caught': 1}); self.assertEqual(self.req('GET', '/api/agent?project=ac&agent=chief')[1]['sums'], {}); self.assertEqual(self.req('GET', '/api/agent?project=nope&agent=qa')[0], 404)
 
@@ -690,6 +694,15 @@ class Test(Base):
             for n in ('checks-1.txt', 'brief.txt', 'qa-2.txt'): put(f'{w}/{n}', 'x'); os.utime(f'{w}/{n}', (1, 1))
             put(w + '/checks-9.txt', 'x'); s.tidy(); self.assertEqual(sorted(os.listdir(w)), ['brief.txt', 'checks-9.txt'])
         s.ALERT.clear()
+
+    def test_usage_and_server_room(self):
+        self.new('us'); day = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()); L = lambda i, a, b, **k: json.dumps({'type': 'assistant', 'timestamp': day, 'cwd': s.root() + '/us/sub', 'message': {'id': i, 'content': 'PRIVATE TEXT', 'usage': {'input_tokens': a, 'cache_read_input_tokens': 10, 'output_tokens': b}}, **k}) + '\n'
+        p = s.DATA + '/claude/us/projects/x'; os.makedirs(p + '/sid/subagents'); put(p + '/a.jsonl', L('m1', 1, 5) + L('m1', 1, 5) + '"usage" junk\n' + L('m2', 1, 5)); put(p + '/sid/subagents/b.jsonl', L('m3', 1, 7)); put(T + '/other.jsonl', L('m9', 1, 999)); os.symlink(T + '/other.jsonl', p + '/ln.jsonl'); os.mkfifo(p + '/ff.jsonl')
+        o = s.CLAUDE_DIR + '/projects/own'; os.makedirs(o, exist_ok=True); put(o + '/c.jsonl', L('m4', 2, 3)); put(o + '/old.jsonl', L('m5', 1, 1000)); os.utime(o + '/old.jsonl', (1, 1))
+        got = s.count_usage()['us']; self.assertEqual([sum(v[i] for v in got.values()) for i in (0, 1)], [11 + 11 + 11 + 12, 5 + 5 + 7 + 3]); self.assertNotIn('PRIVATE', json.dumps(got))
+        r = subprocess.run([sys.executable, s.ROOT + '/server.py', '--usage'], capture_output=True, text=True, env=os.environ); self.assertIn('us', json.loads(r.stdout))
+        c, r = self.req('GET', '/api/server'); self.assertEqual(c, 200); self.assertGreater(r['disk']['total'], 0); self.assertTrue(r['machine']['cpus'])
+        self.assertIn('.office/knowledge.md', self.req('GET', '/api/look?project=us')[1]['docs']); self.assertEqual(self.req('GET', '/api/doc?project=us&name=.office/board.md')[0], 404)
 
     def test_give_up_goes_back(self):
         self.consent(); jid, job, P = self.ready_room('gu'); R = s.root() + '/gu/'; put(R + 'a', 'changed'); n = len(s.points('gu')); self.assertGreater(n, 0); self.assertEqual(P('cancel', back=True)[0], 200); self.assertFalse(os.path.exists(R + 'a')); self.assertTrue(any(x['label'] == 'before_back' for x in s.points('gu'))); self.consent(False)

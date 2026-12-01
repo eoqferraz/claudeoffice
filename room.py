@@ -11,6 +11,9 @@ def main(a):
     def stop(why):
         if not hook: sys.exit('error: ' + why)   # a hook that fails would leave the request waiting in the terminal: it is a no
         pre = '"PreToolUse"' in (text or '')[:100000]
+        try:
+            if pre and json.loads(text).get('tool_name') in ('Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'): print('{}'); sys.exit(0)   # reading waits for nobody
+        except (ValueError, AttributeError): pass
         print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why} if pre else {'hookEventName': 'PermissionRequest', 'decision': {'behavior': 'deny', 'message': why}}})); sys.exit(0)
     if hook: text = sys.stdin.buffer.read(1 << 20).decode('utf-8', 'replace')
     elif len(a) == 4 and a[0] == 'work':

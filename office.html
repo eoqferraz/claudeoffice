@@ -22,8 +22,8 @@
   #zoom { position: fixed; right: 356px; bottom: 14px; z-index: 4; display: flex; gap: 6px; align-items: center; background: var(--papel); padding: 6px 10px; border-radius: 6px; box-shadow: 0 2px 8px #0004; } #zoom button { min-width: 44px; min-height: 40px; padding: 4px 10px; font-weight: 700; } #zoom input { width: 150px; padding: 0; border: 0; accent-color: var(--azulejo); } #zoom output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
   .hit { cursor: pointer; outline: none; } .hit:focus-visible { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px var(--mostarda)); }
   .hit:hover > .floor, .hit:focus-visible > .floor { stroke: var(--mostarda); stroke-width: 5; }
-  .walker { transition: transform 2.6s cubic-bezier(.45,.05,.4,1); pointer-events: none; }
-  .rest { pointer-events: auto; } .pose { transition: transform .6s 2.4s; } .pose.back { transition-delay: 0s; } .pose.lie { transform: translate(-14px, -12px) rotate(72deg); } .pose.sit { transform: translate(0, -6px); } .pose .cup, .pose .talk { opacity: 0; transition: opacity .4s 2.6s; } .pose.cup .cup, .pose.talk .talk { opacity: 1; } .pose.cup .cup { animation: sip 3.4s ease-in-out 3s infinite; } @keyframes sip { 0%, 60%, 100% { transform: none; } 75%, 88% { transform: translate(-6px, -12px); } } .steam { animation: steam 2s ease-in-out infinite; } @keyframes steam { 50% { opacity: .2; } } .pose.talk .talk { animation: chat 4.5s ease-in-out infinite 3s; } @keyframes chat { 0%, 45%, 100% { opacity: 1; } 55%, 90% { opacity: 0; } } .arrive { animation: arrive .3s 2.5s both; } @keyframes arrive { from { opacity: 0; } }
+  .walker { pointer-events: none; } .walker.steps .person { animation: d .28s ease-in-out infinite alternate; }
+  .rest { pointer-events: auto; } .pose { transition: transform .6s; } .pose.lie { transform: translate(-14px, -12px) rotate(72deg); } .pose.sit { transform: translate(0, -6px); } .pose .cup, .pose .talk { opacity: 0; transition: opacity .4s; } .pose .book { opacity: 0; } .pose.read .book { opacity: 1; } .pose.cup .cup, .pose.talk .talk { opacity: 1; } .pose.cup .cup { animation: sip 3.4s ease-in-out 3s infinite; } @keyframes sip { 0%, 60%, 100% { transform: none; } 75%, 88% { transform: translate(-6px, -12px); } } .steam { animation: steam 2s ease-in-out infinite; } @keyframes steam { 50% { opacity: .2; } } .pose.talk .talk { animation: chat 4.5s ease-in-out infinite 3s; } @keyframes chat { 0%, 45%, 100% { opacity: 1; } 55%, 90% { opacity: 0; } } .tap { cursor: pointer; } .glow:hover, .glow:focus-visible { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px var(--mostarda)) brightness(1.12); } .led { animation: led 1.6s steps(2) infinite; } @keyframes led { 50% { opacity: .25; } } .scroll { overflow-x: auto; } .scroll table { border-collapse: collapse; width: 100%; } .scroll td, .scroll th { text-align: left; padding: 6px 10px 6px 0; border-top: 1px solid var(--soft); vertical-align: top; }
   .types { animation: d .45s ease-in-out infinite alternate; } @keyframes d { to { transform: translateY(-2px); } }
   aside { background: var(--papel); padding: 18px; overflow-y: auto; }
   aside h2 { margin: 0 0 4px; font-size: 20px; } aside p { margin: 0 0 12px; }
@@ -54,14 +54,14 @@
   .tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 3px solid var(--azulejo); margin: 12px 0; } .tabs button { background: var(--soft); color: var(--ink); border-radius: 6px 6px 0 0; white-space: nowrap; flex: none; } .tabs button[aria-selected=true] { background: var(--azulejo); color: #fff; font-weight: 700; } .tabs button:focus-visible { outline-offset: -4px; outline-color: currentColor; } .tabs button[hidden] { display: none; } .tabs .dot::after { content: ' ●'; color: var(--mostarda); }
   [role=tabpanel] { min-height: 46vh; } [role=tabpanel][hidden] { display: none; } .docs { display: grid; grid-template-columns: minmax(150px, 30%) 1fr; gap: 14px; } .docs .list { display: flex; flex-direction: column; gap: 4px; } .docs .list button { text-align: left; overflow-wrap: anywhere; } .docs .doc { max-height: 52vh; margin: 0; }
   @media (max-width: 800px) { .docs { grid-template-columns: 1fr; } }
-  .agrow { border-top: 1px solid var(--soft); padding: 8px 0; margin: 0; } .minute { align-items: flex-start; border-top: 1px solid var(--soft); padding: 8px 0; } #agForm fieldset { border: 2px solid var(--soft); border-radius: 4px; margin: 0 0 12px; } #agForm legend { font-weight: 700; padding: 0 6px; } #agForm label[hidden] { display: none; }
+  .agrow { border-top: 1px solid var(--soft); padding: 8px 0; margin: 0; } .decision .minute { margin-top: 10px; } .minute { align-items: flex-start; border-top: 1px solid var(--soft); padding: 8px 0; } #agForm fieldset { border: 2px solid var(--soft); border-radius: 4px; margin: 0 0 12px; } #agForm legend { font-weight: 700; padding: 0 6px; } #agForm label[hidden] { display: none; }
   #tip { position: fixed; z-index: 9; pointer-events: none; background: var(--carbono); color: #fff; padding: 6px 10px; border-radius: 4px; font-size: 14px; max-width: 240px; } #tip[hidden] { display: none; } .who { cursor: pointer; } .who:hover .person { filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 2px var(--mostarda)); } .spin { animation: spin 2.4s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
   .nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; } .num { background: var(--tint); padding: 10px 12px; border-radius: 4px; } .num b { display: block; font-size: 28px; line-height: 1.1; } .num span { font-size: 14px; }
   #flList { margin-top: 10px; } #flList label[hidden] { display: none; } #flList label { padding: 7px 0; margin: 0; border-top: 1px solid var(--soft); } .tags { margin-left: auto; text-align: right; }
   @media (max-width: 800px) { #zoom { right: 10px; bottom: 76px; padding: 4px; } #zoom input, #zoom output, #zFit { display: none; } }
   @media (max-width: 800px) { body { padding-bottom: 76px; } dialog { max-height: calc(100dvh - 150px); } }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
-  @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types, .spin, .steam, .pose .cup, .pose .talk, .arrive { animation: none !important; } .pose, .pose * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .types, .spin, .steam, .pose .cup, .pose .talk, .led, .walker.steps .person { animation: none !important; } .pose, .pose * { transition: none !important; } }
 </style>
 <header class="top"></header>
 <div id="stopBar" role="alert" hidden><b id="stopTxt"></b><button id="bStopSee" data-i18n="panic_see"></button></div>
@@ -72,7 +72,7 @@
 <aside><p id="wallBar" class="ask" role="alert" hidden></p><h2 data-i18n="your_desk"></h2><p id="sum" aria-live="polite" tabindex="-1"></p><div id="decisions"></div><div id="extra"></div><p><small data-i18n="legend"></small></p></aside>
 <dialog id="dNew" aria-labelledby="tNew"><form id="fNew"><h2 id="tNew"><label for="pText" data-i18n="what_create"></label></h2><p data-i18n="what_create_hint"></p><textarea id="pText" rows="9" maxlength="20000" required></textarea><label><span data-i18n="project_title"></span><input id="pTitle" maxlength="60" autocomplete="off"></label>
   <div class="foot"><p class="err" id="eNew" role="alert"></p><div class="row"><button id="cNew" data-i18n="start_project"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></form></dialog>
-<dialog id="dRoom" aria-labelledby="rName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="rName"></h2><p id="rInfo"></p><p id="rStale" hidden><span data-i18n="stale_room"></span> <button id="bReopen" data-i18n="reopen_room"></button></p>
+<dialog id="dRoom" aria-labelledby="rName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="rName"></h2><p id="rInfo"></p><div class="row" id="rTools"></div><p id="rStale" hidden><span data-i18n="stale_room"></span> <button id="bReopen" data-i18n="reopen_room"></button></p>
   <p id="rOwn" class="card" hidden></p>
   <div class="tabs" id="rTabs" role="tablist" data-i18n-aria-label="room_tabs"><button type="button" role="tab" id="t-req" aria-controls="p-req" data-i18n="tab_request"></button><button type="button" role="tab" id="t-look" aria-controls="p-look" data-i18n="tab_look"></button><button type="button" role="tab" id="t-chat" aria-controls="p-chat" data-i18n="chat"></button><button type="button" role="tab" id="t-docs" aria-controls="p-docs" data-i18n="look_docs"></button><button type="button" role="tab" id="t-wall" aria-controls="p-wall" data-i18n="board"></button><button type="button" role="tab" id="t-team" aria-controls="p-team" data-i18n="tab_team"></button><button type="button" role="tab" id="t-pts" aria-controls="p-pts" data-i18n="saved_points"></button><button type="button" role="tab" id="t-adv" aria-controls="p-adv" data-i18n="advanced"></button></div>
   <p class="err" id="eRoom" role="alert"></p>
@@ -90,12 +90,17 @@
   <div id="flList"></div><div class="foot"><p class="err" id="eFloor" role="alert"></p><div class="row"><button id="flSave" data-i18n="floor_show"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></dialog>
 <dialog id="dAgent" aria-labelledby="aName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="aName"></h2><p id="aRoom"></p><p id="aDesc" class="says"></p><div id="aStats"></div></dialog>
 <div id="tip" hidden></div>
-<dialog id="dMeet" aria-labelledby="tMeet"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tMeet" data-i18n="meeting_room"></h2><div class="tabs" id="mTabs" role="tablist" data-i18n-aria-label="meeting_room"><button type="button" role="tab" id="t-mday" aria-controls="p-mday" data-i18n="ag_agenda"></button><button type="button" role="tab" id="t-mrou" aria-controls="p-mrou" data-i18n="ag_routines"></button><button type="button" role="tab" id="t-mlook" aria-controls="p-mlook" data-i18n="ag_look"></button><button type="button" role="tab" id="t-mpast" aria-controls="p-mpast" data-i18n="ag_past"></button><button type="button" role="tab" id="t-mform" aria-controls="p-mform" data-i18n="ag_new"></button></div><p class="err" id="eMeet" role="alert"></p>
+<dialog id="dMeet" aria-labelledby="tMeet"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tMeet" data-i18n="meeting_room"></h2><div class="tabs" id="mTabs" role="tablist" data-i18n-aria-label="meeting_room"><button type="button" role="tab" id="t-mday" aria-controls="p-mday" data-i18n="ag_agenda"></button><button type="button" role="tab" id="t-mrou" aria-controls="p-mrou" data-i18n="ag_routines"></button><button type="button" role="tab" id="t-mpast" aria-controls="p-mpast" data-i18n="ag_past"></button></div><p class="err" id="eMeet" role="alert"></p>
   <div role="tabpanel" id="p-mday" aria-labelledby="t-mday" tabindex="0" hidden><div id="agDay"></div></div>
-  <div role="tabpanel" id="p-mrou" aria-labelledby="t-mrou" tabindex="0" hidden><div id="agRou"></div><div class="row"><button id="agNew" data-i18n="ag_new"></button></div><details class="adv"><summary data-i18n="ag_hush"></summary><p><small data-i18n="ag_hush_hint"></small></p><textarea id="agHush" rows="4"></textarea><div class="row"><button class="soft" id="agHushSave" data-i18n="save"></button></div></details></div>
-  <div role="tabpanel" id="p-mlook" aria-labelledby="t-mlook" tabindex="0" hidden><div id="agLook"></div></div>
-  <div role="tabpanel" id="p-mpast" aria-labelledby="t-mpast" tabindex="0" hidden><div id="mList"></div></div>
-  <div role="tabpanel" id="p-mform" aria-labelledby="t-mform" tabindex="0" hidden><form id="agForm"></form></div></dialog>
+  <div role="tabpanel" id="p-mrou" aria-labelledby="t-mrou" tabindex="0" hidden><div id="agRou"></div><div class="row"><button id="agNew" data-i18n="create_routine"></button></div></div>
+  <div role="tabpanel" id="p-mpast" aria-labelledby="t-mpast" tabindex="0" hidden><div id="mList"></div></div></dialog>
+<dialog id="dRoutine" aria-labelledby="tRoutine"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tRoutine" data-i18n="create_routine"></h2><form id="agForm"></form></dialog>
+<dialog id="dInfo" aria-labelledby="tInfo"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tInfo"></h2><div id="infoIn"></div></dialog>
+<dialog id="dArch" aria-labelledby="tArch"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tArch" data-i18n="archive"></h2><p><small data-i18n="archive_hint"></small></p><label><span data-i18n="project"></span><select id="arSel"></select></label><p class="err" id="eArch" role="alert"></p><div id="arDocs"></div></dialog>
+<dialog id="dSrv" aria-labelledby="tSrv"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tSrv" data-i18n="server_room"></h2><div class="tabs" id="sTabs" role="tablist" data-i18n-aria-label="server_room"><button type="button" role="tab" id="t-spc" aria-controls="p-spc" data-i18n="srv_pc"></button><button type="button" role="tab" id="t-sroom" aria-controls="p-sroom" data-i18n="srv_rooms"></button><button type="button" role="tab" id="t-stok" aria-controls="p-stok" data-i18n="srv_tokens"></button></div><p class="err" id="eSrv" role="alert"></p>
+  <div role="tabpanel" id="p-spc" aria-labelledby="t-spc" tabindex="0" hidden><div id="srPc"></div></div>
+  <div role="tabpanel" id="p-sroom" aria-labelledby="t-sroom" tabindex="0" hidden><div id="srRooms"></div></div>
+  <div role="tabpanel" id="p-stok" aria-labelledby="t-stok" tabindex="0" hidden><div id="srTok"></div></div></dialog>
 <dialog id="dSet" aria-labelledby="tSet"><form id="fSet"><h2 id="tSet"></h2><p id="sHello" data-i18n="welcome_text"></p>
   <label><span data-i18n="language"></span><select id="sLang"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label>
   <details class="adv" id="sAdv"><summary data-i18n="advanced"></summary>
@@ -166,6 +171,19 @@ function cafe(X, Y) {
   g.append(puff(X + 5.35, Y + 2.5, '#b8633f', '#d9825b'), puff(X + 7.2, Y + 3.1, '#2a6a96', '#4a8db8'), puff(X + 5.6, Y + 4.9, '#5f7a3a', '#82a052'), puff(X + 7.1, Y + 5.6, '#7a4a86', '#9c6aa8'));
   return g;
 }
+const SW = 5, ASPOTS = [[1.5, 3.4, 'read'], [3.3, 3.2, 'read'], [2.4, 5.2, 'read'], [1.2, 5.6, 'read']];
+function archive(X, Y) {
+  const g = hit(t('archive'), '>archive', openArch); g.append(el('title', {}, t('archive'))); shell(g, X, Y, SW, L, '#d8cbb3', '#cbbd9f', Z, 1.1); const C = ['#b53c32', '#2a6a96', '#e8ab2e', '#2f8f57', '#7a4a86', '#d9825b'];
+  g.append(right(X, Y, 1, 4, 3, 3.75, '#fdfefe'), wr(X, Y, 1.25, 3.2, 12, t('archive'), '#262a52', 1));
+  g.append(box(X + .2, Y + .1, 0, 4.5, .8, 2.7, ['#8a5a33', '#6f4525', '#5a371d'])); for (let s = 0; s < 3; s++) for (let i = 0; i < 11; i++) g.append(poly([[X + .35 + i * .39, Y + .9, .2 + s * .85], [X + .62 + i * .39, Y + .9, .2 + s * .85], [X + .62 + i * .39, Y + .9, .75 + s * .85 + (i * 7 + s) % 3 * .05], [X + .35 + i * .39, Y + .9, .75 + s * .85]], C[(i * 5 + s * 2) % 6]));
+  g.append(box(X + 1.6, Y + 3.6, 0, 1.8, 1, .8, WOOD), box(X + 1.9, Y + 3.8, .8, .5, .4, .1, ['#fff', '#ddd', '#ccc'])); return g;
+}
+function serverRoom(X, Y) {
+  const g = hit(t('server_room'), '>server', openSrv); g.append(el('title', {}, t('server_room'))); shell(g, X, Y, SW, L, '#c6ced6', '#b6c0ca', Z, 1.1);
+  g.append(right(X, Y, 1, 4, 3, 3.75, '#2b2f3a'), wr(X, Y, 1.2, 3.2, 12, t('server_room'), '#8ff0b0', 1));
+  for (let i = 0; i < 3; i++) { g.append(box(X + .4 + i * 1.5, Y + .4, 0, 1.2, 1.1, 2.6, ['#3d4452', '#2b303b', '#20242d'])); for (let k = 0; k < 6; k++) { const [a, b] = P(X + .65 + i * 1.5 + (k % 2) * .5, Y + 1.5, .5 + Math.floor(k / 2) * .8); g.append(el('circle', { class: 'led', cx: a, cy: b, r: 2.2, fill: (i + k) % 4 ? '#8ff0b0' : '#e8ab2e', style: `animation-delay:${-(i * 7 + k * 3) % 10 * .3}s` })); } }
+  g.append(box(X + 1.4, Y + 4.2, 0, 2, .9, .9, WOOD), screen(X + 2.1, Y + 4.4, true)); return g;
+}
 // each agent has a desk: the chief in front of the board, the others in islands of four; the room grows with the team
 const crew = p => p.staff?.length ? p.staff : Object.keys(p.agents);   // a project the office did not set up shows the owner's own agents
 function plan(p) {
@@ -180,41 +198,44 @@ const tip = $('tip'), tipAt = e => { tip.style.left = Math.min(e.clientX + 14, i
 const agName = a => { const k = 'an_' + a, v = t(k); return v === k ? a.replaceAll('-', ' ') : v; }, agDesc = a => { const k = 'ad_' + a, v = t(k); return v === k ? t('ad_other') : v; };
 // hover says who it is; a click opens the card. By keyboard the same card is in the room's Team tab
 let resting = new Map(), wasResting = new Set(); const deskAt = {};
-const bucket = () => Math.floor(Date.now() / 30000), mix = s => [...s].reduce((n, c) => (Math.imul(n ^ c.charCodeAt(0), 16777619)) >>> 0, 2166136261);
+const bucket = () => Math.floor(Date.now() / 60000), mix = s => [...s].reduce((n, c) => (Math.imul(n ^ c.charCodeAt(0), 16777619)) >>> 0, 2166136261);
 // who is free in a room that is on; a few at a time, others next
 function rest() {
+  const read = E.projects.flatMap(p => (p.reading || []).filter(a => crew(p).includes(a)).map(a => [p, a])).slice(0, ASPOTS.length).map(([p, a], i) => [`${p.name}:${a}`, [p, a, ASPOTS[i], 1]]);
   const free = E.projects.filter(p => p.status || p.own).flatMap(p => crew(p).filter(a => !p.acting?.includes(a)).map(a => [p, a])), k = bucket();
-  const next = new Map(free.map(x => [mix(x[0].name + x[1] + k), x]).sort((a, b) => a[0] - b[0]).slice(0, Math.min(SPOTS.length, Math.ceil(free.length * .5))).map(([, [p, a]], i) => [`${p.name}:${a}`, [p, a, SPOTS[i]]]));
+  const next = new Map([...read, ...free.map(x => [mix(x[0].name + x[1] + k), x]).sort((a, b) => a[0] - b[0]).slice(0, Math.min(SPOTS.length, Math.ceil(free.length * .5))).map(([, [p, a]], i) => [`${p.name}:${a}`, [p, a, SPOTS[i]]])]);
   if ([...next.keys()].join() !== [...resting.keys()].join()) { wasResting = new Set(resting.keys()); resting = next; } else for (const [k, v] of next) resting.set(k, v);
 }
 function say(g, p, a) {
   const on = p.acting?.includes(a);
-  g.onpointerenter = e => { tip.replaceChildren(h('b', {}, agName(a)), h('br'), p.title, ...(on || resting.has(`${p.name}:${a}`) ? [h('br'), t(on ? 'working_now' : 'resting_now')] : [])); tip.hidden = false; tipAt(e); }; g.onpointermove = tipAt; g.onpointerleave = () => { tip.hidden = true; };
+  g.onpointerenter = e => { tip.replaceChildren(h('b', {}, agName(a)), h('br'), p.title, ...(on || resting.has(`${p.name}:${a}`) ? [h('br'), t(resting.get(`${p.name}:${a}`)?.[3] ? 'reading_now' : on ? 'working_now' : 'resting_now')] : [])); tip.hidden = false; tipAt(e); }; g.onpointermove = tipAt; g.onpointerleave = () => { tip.hidden = true; };
   g.onclick = e => { e.stopPropagation(); tip.hidden = true; openAgent(p.name, a); };
 }
-function worker(a, p, px, py, i, back) {
-  const id = `${p.name}:${a}`; deskAt[id] = [px, py]; if (resting.has(id)) return el('g');   // the chair is empty
+const coming = new Set();   // walking back to their desk
+function worker(a, p, px, py, i, wx, wy) {
+  const id = `${p.name}:${a}`; deskAt[id] = [px, py, wx, wy]; if (resting.has(id)) return el('g');   // the chair is empty
   const on = p.acting?.includes(a), who = person(color(a), false, a === 'chief'), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
   if (on) { who.setAttribute('class', 'person types'); who.style.animationDelay = `${-i * .13}s`; g.append(gear()); }
-  if (wasResting.has(id)) g.classList.add('arrive'); say(g, p, a);
+  g.dataset.w = id; if (coming.has(id)) g.style.visibility = 'hidden'; say(g, p, a);
   return g;
 }
 function desk(x, y, a, p, i) {   // seen from the front: the person sits behind it
-  const [px, py] = P(x + .7, y - .15); return [worker(a, p, px, py, i), box(x, y + .1, 0, 1.5, .85, .9, a === 'chief' ? DARK : WOOD), screen(x + .42, y + .3, p.acting?.includes(a))];
+  const [px, py] = P(x + .7, y - .15); return [worker(a, p, px, py, i, x + .7, y - .15), box(x, y + .1, 0, 1.5, .85, .9, a === 'chief' ? DARK : WOOD), screen(x + .42, y + .3, p.acting?.includes(a))];
 }
 function deskBack(x, y, a, p, i) {   // the other side of the island: the person has their back to us
-  const [px, py] = P(x + .7, y + 1.15); return [box(x, y, 0, 1.5, .85, .9, WOOD), screen(x + .42, y + .15, false), chair(x + .45, y + 1.0), worker(a, p, px, py, i)];
+  const [px, py] = P(x + .7, y + 1.15); return [box(x, y, 0, 1.5, .85, .9, WOOD), screen(x + .42, y + .15, false), chair(x + .45, y + 1.0), worker(a, p, px, py, i, x + .7, y + 1.15)];
 }
-function phone(x, y, z) {
-  const g = box(x, y, z, .5, .4, .16, ['#c8382c', '#9c261c', '#7d1c14']), [a, b] = P(x + .25, y + .2, z + .2);
-  return el('g', {}, el('title', {}, t('sign_phone')), g, el('path', { transform: `translate(${a} ${b})`, d: 'M-9 -4Q-9 -10 0 -10Q9 -10 9 -4L5 -3L4 -6Q0 -7 -4 -6L-5 -3Z', fill: '#c8382c', stroke: '#fff', 'stroke-width': 1.2 }));
+function phone(x, y, z, p, on) {
+  const c = on ? ['#c8382c', '#9c261c', '#7d1c14'] : ['#9aa4ab', '#7d878e', '#636c72'], g = box(x, y, z, .5, .4, .16, c), [a, b] = P(x + .25, y + .2, z + .2);
+  const o = el('g', { class: 'glow tap' }, el('title', {}, t('phone')), g, el('path', { transform: `translate(${a} ${b})`, d: 'M-9 -4Q-9 -10 0 -10Q9 -10 9 -4L5 -3L4 -6Q0 -7 -4 -6L-5 -3Z', fill: c[0], stroke: '#fff', 'stroke-width': 1.2 }));
+  o.onclick = e => { e.stopPropagation(); openPhone(p); }; return o;
 }
-function wifi(x, y) {   // a sign on two posts over the low wall
-  const g = el('g', {}, el('title', {}, t('sign_running'))), [a, b] = P(x + .75, y, 2.75);
+function wifi(x, y, p) {   // a sign on two posts over the low wall
+  const g = el('g', { class: 'glow tap' }, el('title', {}, t('conn'))), [a, b] = P(x + .75, y, 2.75);
   for (const q of [.3, 1.15]) g.append(poly([[x + q, y, H], [x + q + .06, y, H], [x + q + .06, y, 2.4], [x + q, y, 2.4]], '#555'));
   g.append(poly([[x + .05, y, 2.3], [x + 1.45, y, 2.3], [x + 1.45, y, 3.4], [x + .05, y, 3.4]], '#1f6b3c', { stroke: '#fff', 'stroke-width': 1.5 }),
     el('g', { transform: `matrix(.866 .5 0 1 ${a} ${b})`, fill: 'none', stroke: '#fff', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, el('path', { d: 'M-10 -6Q0 -15 10 -6M-6 -2Q0 -8 6 -2' }), el('circle', { cy: 3, r: 1.6, fill: '#fff' })));
-  return g;
+  g.onclick = e => { e.stopPropagation(); openConn(p); }; return g;
 }
 function room(p, X, Y, D) {
   let { ids, c, w, d } = plan(p = p.own && !p.status ? { ...p, status: null, busy: p.own.status === 'busy' } : { ...p, busy: p.status === 'busy' }), run = p.tmux || p.own?.tmux, tel = p.own?.telegram, own = p.own && !p.status, [s, l] = stat(p.status), txt = own ? t('own_here') : s, light = own ? LIGHT[p.own.status] || '#2a6a96' : l;
@@ -223,10 +244,10 @@ function room(p, X, Y, D) {
   g.append(right(X, Y, .3, w - .3, .25, H - .12, 'var(--lousa)'), wr(X, Y, .55, 1.28, Math.min(14, 170 / Math.min(18, p.title.length)), cut(p.title, 18), '#fff', 1), wr(X, Y, .55, .82, 9.5, p.job ? t('st_' + p.job.state) : txt, '#bfe3d3'));
   p.now.slice(0, 1).forEach(x => g.append(wr(X, Y, .55, .4, 9, '• ' + cut(x, Math.floor(w * 3.4)), '#fff6d8')));
   if (p.ready || p.parkingTotal) { g.append(left(X, Y, .3, d - .3, .25, H - .12, '#fdfefe'), wl(X, Y, d - .55, 1.28, 10.5, `${t('parking')} (${p.parkingTotal})`, '#262a52', 1)); p.parking.slice(0, 2).forEach((x, i) => g.append(wl(X, Y, d - .55, .82 - i * .42, 9, '• ' + cut(x, 26), '#262a52'))); }
-  if (run) g.append(wifi(X + w - 1.8, Y));
+  if (run) g.append(wifi(X + w - 1.8, Y, p));
   const cx0 = X + w / 2 - .75, cy0 = Y + 1.3;   // the chief, facing the team
   if (crew(p).includes('chief')) g.append(...desk(cx0, cy0, 'chief', p, 0)); else if (tel) g.append(box(cx0, cy0 + .1, 0, 1.5, .85, .9, WOOD));
-  if (tel) g.append(phone(cx0 + .95, cy0 + .5, .9));
+  if (crew(p).includes('chief') || tel) g.append(phone(cx0 + .95, cy0 + .5, .9, p, tel));
   for (let n = 0; n * 4 < ids.length; n++) {
     const team = ids.slice(n * 4, n * 4 + 4), x = X + (w - c * 4.4) / 2 + .55 + n % c * 4.4, y = Y + 3.5 + Math.floor(n / c) * 4.3;
     team.slice(0, 2).forEach((a, i) => g.append(...desk(x + i * 1.65, y, a, p, n * 4 + i)));
@@ -243,26 +264,25 @@ function boss(X, Y) {
   ['director', 'doing', 'waiting', 'done'].forEach((c, i) => { const x0 = .65 + i * 2; pins.append(wr(X, Y, x0, 3.4, 7, cut(t('col_' + c), 9), '#3a2410', 1));
     (E.columns[c] || []).slice(0, 8).forEach((p, k) => { const x = x0 + k % 3 * .58, z = 2.6 - Math.floor(k / 3) * .62; pins.append(right(X, Y, x, x + .5, z, z + .52, `hsl(${[...p].reduce((n, q) => (n * 31 + q.charCodeAt(0)) % 360, 7)} 80% 78%)`)); }); });
   g.append(pins, wl(X, Y, L - .6, 2.9, 14, cut(t('director_room'), 18), '#262a52', 1));
-  const cab = hit(t('settings'), '>settings', () => openSettings()); cab.append(box(X + .3, Y + 4.4, 0, 1.2, 1.9, 2.2, ['#8f9bb3', '#6f7b95', '#5b667e']));
+  const cab = hit(t('choose_projects'), '>floor', () => openFloor()); cab.classList.add('glow'); cab.append(el('title', {}, t('choose_projects')), box(X + .3, Y + 4.4, 0, 1.2, 1.9, 2.2, ['#8f9bb3', '#6f7b95', '#5b667e']));
   for (const z of [.35, 1.05, 1.75]) { const [a, b] = P(X + 1.5, Y + 5.35, z); cab.append(el('circle', { cx: a, cy: b, r: 3, fill: '#e8ab2e' })); }
-  const [sx, sy] = P(X + .9, Y + 5.35, 2.55); cab.append(el('text', { x: sx, y: sy, 'text-anchor': 'middle', 'font-size': 22, fill: '#262a52' }, '⚙')); g.append(cab);
-  const fol = hit(t('choose_projects'), '>floor', () => openFloor()), [fx, fy] = P(X + 7.2, Y + 3.6, 1.0);
-  fol.append(el('title', {}, t('choose_projects')), box(X + 6.5, Y + 3, 0, 1.4, 1.2, .9, WOOD), el('path', { transform: `translate(${fx} ${fy})`, d: 'M-20 8V-20Q-20 -23 -17 -23H-6L-2 -18H17Q20 -18 20 -15V8Q20 11 17 11H-17Q-20 11 -20 8Z', fill: '#e8ab2e', stroke: '#7b5310', 'stroke-width': 1.5 }), el('path', { transform: `translate(${fx} ${fy})`, d: 'M-20 8L-16 -11H24L19 8Q18 11 15 11H-17Q-20 11 -20 8Z', fill: '#f6cb62', stroke: '#7b5310', 'stroke-width': 1.5 }));
-  boss.balloon = () => { const lines = [t('balloon1'), t('balloon2')], bw = Math.max(...lines.map(x => x.length)) * 8.4 + 32; return el('g', { 'pointer-events': 'none', transform: `translate(${fx - bw / 2} ${fy - 118})` }, el('path', { d: `M14 0H${bw - 14}Q${bw} 0 ${bw} 14V52Q${bw} 66 ${bw - 14} 66H${bw / 2 + 14}L${bw / 2} 90L${bw / 2 - 10} 66H14Q0 66 0 52V14Q0 0 14 0Z`, fill: '#fff', stroke: '#262a52', 'stroke-width': 2 }), ...lines.map((x, i) => el('text', { x: bw / 2, y: 28 + i * 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 700, fill: '#262a52' }, x))); };
-  const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, needs().length), ['#fff', '#ddd', '#ccc']), fol);
+  g.append(cab); const [fx, fy] = P(X + .9, Y + 5.35, 2.6);
+  const lap = hit(t('settings'), '>settings', () => openSettings()), [lx, ly] = P(X + 4.85, Y + 3.05, 1); lap.classList.add('glow'); lap.append(el('title', {}, t('settings')), poly([[X + 4.4, Y + 2.9, 1.02], [X + 5.3, Y + 2.9, 1.02], [X + 5.3, Y + 3.5, 1.02], [X + 4.4, Y + 3.5, 1.02]], '#c9d1d6', { stroke: '#8a969c' }), poly([[X + 4.4, Y + 2.9, 1.02], [X + 5.3, Y + 2.9, 1.02], [X + 5.3, Y + 2.75, 1.75], [X + 4.4, Y + 2.75, 1.75]], '#2b2f3a', { stroke: '#c9d1d6', 'stroke-width': 2 }), el('circle', { cx: lx, cy: ly - 10, r: 2.4, fill: '#8ff0b0' }));
+  boss.balloon = () => { const lines = [t('balloon1'), t('balloon2')], bw = Math.max(...lines.map(x => x.length)) * 8.4 + 32; return el('g', { 'pointer-events': 'none', transform: `translate(${fx - bw / 2 + 40} ${fy - 104})` }, el('path', { d: `M14 0H${bw - 14}Q${bw} 0 ${bw} 14V52Q${bw} 66 ${bw - 14} 66H${bw / 2 + 14}L${bw / 2 - 40} 96L${bw / 2 - 10} 66H14Q0 66 0 52V14Q0 0 14 0Z`, fill: '#fff', stroke: '#262a52', 'stroke-width': 2 }), ...lines.map((x, i) => el('text', { x: bw / 2, y: 28 + i * 22, 'text-anchor': 'middle', 'font-size': 16, 'font-weight': 700, fill: '#262a52' }, x))); };
+  const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, needs().length), ['#fff', '#ddd', '#ccc']), lap);
   return g;
 }
 function meet(X, Y) {
-  const n = E.meetings.filter(m => m.state !== 'closed').length, pend = E.agenda?.pending || 0, g = hit(`${t('meeting_room')} (${n})${pend ? '. ' + t('ag_pending', pend) : ''}`, '>meet', openMeet); shell(g, X, Y, L, L, '#c9b8d8', '#b5a1c8', Z, 1.1);
+  const n = E.meetings.filter(m => m.state !== 'closed').length, g = hit(`${t('meeting_room')} (${n})`, '>meet', openMeet); shell(g, X, Y, L, L, '#c9b8d8', '#b5a1c8', Z, 1.1);
   g.append(right(X, Y, .5, L - 1.7, 1.4, 3.4, '#fdfefe'), wr(X, Y, .8, 2.4, Math.min(14, 150 / t('meeting_room').length), t('meeting_room'), '#262a52', 1), wr(X, Y, .8, 1.75, 10, n > 3 ? `+${n - 3}` : '', '#262a52', 1));
   const [cx, cy] = P(X + 3.6, Y + 3.6, .9), [bx, by] = P(X + 3.6, Y + 3.6); g.append(el('ellipse', { cx: bx, cy: by, rx: 42, ry: 22, fill: '#0002' }), el('rect', { x: bx - 8, y: cy, width: 16, height: by - cy, fill: '#4a2a13' }), el('ellipse', { cx, cy: cy + 5, rx: 52, ry: 27, fill: '#5c3519' }), el('ellipse', { cx, cy, rx: 52, ry: 27, fill: '#a5692f' }));
-  const [kx, ky] = P(X + L - .9, Y, 2.5); g.append(el('g', { transform: `matrix(.866 .5 0 1 ${kx} ${ky})` }, el('rect', { x: -13, y: -16, width: 26, height: 30, rx: 2, fill: '#fff', stroke: '#262a52' }), el('rect', { x: -13, y: -16, width: 26, height: 8, fill: '#b53c32' }), el('text', { y: 9, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#262a52' }, String(new Date().getDate())), ...(pend ? [el('circle', { cx: 13, cy: -16, r: 6, fill: '#e8ab2e', stroke: '#fff' })] : [])));
+  const [kx, ky] = P(X + L - .9, Y, 2.5); g.append(el('g', { transform: `matrix(.866 .5 0 1 ${kx} ${ky})` }, el('rect', { x: -13, y: -16, width: 26, height: 30, rx: 2, fill: '#fff', stroke: '#262a52' }), el('rect', { x: -13, y: -16, width: 26, height: 8, fill: '#b53c32' }), el('text', { y: 9, 'text-anchor': 'middle', 'font-size': 14, 'font-weight': 700, fill: '#262a52' }, String(new Date().getDate()))));
   return g;
 }
 
 const MINE = ['answering', 'plan_review', 'checks_review', 'ready', 'publish_failed', 'stuck'];
 // everything that waits for the director: permissions, request steps and cards
-const needs = () => [...E.asks.map(a => ({ id: a.id, proj: a.room, text: t('allow') })), ...E.projects.filter(p => MINE.includes(p.job?.state)).map(p => ({ id: p.name + p.job.id + p.job.state, proj: p.name, text: t('st_' + p.job.state) })), ...(E.agenda?.yours || []).map(m => ({ id: m.id, proj: '', text: t('min_yours', m.name) })), ...E.decisions];
+const needs = () => [...E.asks.map(a => ({ id: a.id, proj: a.room, text: t('allow') })), ...E.projects.filter(p => MINE.includes(p.job?.state)).map(p => ({ id: p.name + p.job.id + p.job.state, proj: p.name, text: t('st_' + p.job.state) })), ...(E.suggest || []).map(m => ({ id: m.id, proj: '', text: t('sug_title', m.name) })), ...E.decisions];
 const titleOf = n => E.projects.find(p => p.name === n)?.title || n;
 // ---------- zoom: 100% is the drawing's own size; until the director moves the ruler the floor fits the window, without shrinking the text too much ----------
 let size = [1, 1], zoom = null; try { zoom = +localStorage.zoom || null; } catch {}
@@ -276,25 +296,25 @@ function zoomTo(z, quiet) {
 $('zR').oninput = () => zoomTo($('zR').value / 100); $('zIn').onclick = () => zoomTo($('zR').value / 100 + .1); $('zOut').onclick = () => zoomTo($('zR').value / 100 - .1);
 $('zFit').onclick = () => { zoomTo(fit()); }; addEventListener('resize', () => zoom || zoomTo(null, true));
 $('scene').parentElement.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoomTo($('zR').value / 100 - Math.sign(e.deltaY) * .1); }, { passive: false });
-let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0], kx = [0, 0]; const walking = new Map();
+let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0], kx = [0, 0], ax = [0, 0], LAY = { W: 0, top: 0 }; const walking = new Map();
 function draw() {
   tip.hidden = true; const n = E.projects.length, focus = document.activeElement?.dataset?.k, M = 2, C = 2.3, G = .25;
-  const top = 9 + G + L + G + CW, all = E.projects.map(p => [p, plan(p)]), fitW = Math.max(top, Math.sqrt(all.reduce((s, r) => s + (r[1].w + 1) * (r[1].d + C), 0)) * 1.1), rows = [];   // fills each row before starting another
+  const top = 9 + G + L + G + CW + 2 * (G + SW), all = E.projects.map(p => [p, plan(p)]), fitW = Math.max(top, Math.sqrt(all.reduce((s, r) => s + (r[1].w + 1) * (r[1].d + C), 0)) * 1.1), rows = [];   // fills each row before starting another
   for (const r of all) { let q = rows[rows.length - 1]; if (!q || q.w + r[1].w > fitW) rows.push(q = { l: [], d: 0, w: 0 }); q.l.push(r); q.w += r[1].w + G; q.d = Math.max(q.d, r[1].d); }
   const W = Math.max(top, ...rows.map(r => r.w)) + 2 * M, D = L + C + rows.reduce((s, r) => s + r.d + C, 0);
-  const b = $('rooms'); b.replaceChildren(); place = {}; bx = [M, 0]; mx = [M + 9 + G, 0]; kx = [M + 9 + G + L + G, 0];
+  const b = $('rooms'); b.replaceChildren(); place = {}; bx = [M, 0]; mx = [M + 9 + G, 0]; kx = [M + 9 + G + L + G, 0]; ax = [kx[0] + CW + G, 0]; const vx = [ax[0] + SW + G, 0];
   // one building: slab, corridors, outer walls with windows
   b.append(poly([[0, D, 0], [W, D, 0], [W, D, -.6], [0, D, -.6]], '#6f8288'), poly([[W, 0, 0], [W, D, 0], [W, D, -.6], [W, 0, -.6]], '#5b6c72'), poly([[0, 0], [W, 0], [W, D], [0, D]], 'var(--corr)'));
   for (let y = L + C / 2, i = 0; i <= rows.length; y += (rows[i]?.d || 0) + C, i++) b.append(poly([[.6, y - .5], [W - .6, y - .5], [W - .6, y + .5], [.6, y + .5]], 'var(--rug)'));
   b.append(poly([[.5, L], [1.5, L], [1.5, D - .6], [.5, D - .6]], 'var(--rug)'), left(0, 0, 0, D, 0, Z, '#c3d6ce'), right(0, 0, 0, W, 0, Z, 'var(--reboco)'), left(0, 0, 0, D, 0, .5, '#215a82'), right(0, 0, 0, W, 0, .5, 'var(--azulejo)'));
   for (let y = L + 1; y + 2.4 < D; y += 3.6) b.append(left(0, 0, y, y + 2.4, 1.3, 3.3, '#9fd0e6'), left(0, 0, y + 1.15, y + 1.25, 1.3, 3.3, '#fff'));
-  for (let x = kx[0] + CW + .8; x + 2.2 < W; x += 3.2) b.append(right(0, 0, x, x + 2.2, 1.3, 3.3, '#9fd0e6'), right(0, 0, x + 1.05, x + 1.15, 1.3, 3.3, '#fff'));
+  for (let x = M + top + .8; x + 2.2 < W; x += 3.2) b.append(right(0, 0, x, x + 2.2, 1.3, 3.3, '#9fd0e6'), right(0, 0, x + 1.05, x + 1.15, 1.3, 3.3, '#fff'));
   b.append(poly([[0, 0, Z], [W, 0, Z], [W, -.3, Z], [-.3, -.3, Z], [-.3, D, Z], [0, D, Z]], '#f3f8f6'));
-  b.append(boss(...bx), meet(...mx), cafe(...kx)); if (W - M - top > 1.5) b.append(plant(M + top + .6, .5));
+  LAY = { W, top: L + C / 2 }; b.append(boss(...bx), meet(...mx), cafe(...kx), archive(...ax), serverRoom(...vx)); if (W - M - top > 1.5) b.append(plant(M + top + .6, .5));
   let y = L + C;
   for (const r of rows) {   // back to front, left to right
     let x = M; b.append(plant(.2, y + .4));
-    for (const [p, q] of r.l) { place[p.name] = [x + q.w / 2, y + r.d + C / 2]; b.append(room(p, x, y, r.d)); x += q.w + G; }
+    for (const [p, q] of r.l) { place[p.name] = [x + q.w / 2, y + r.d + C / 2, y + r.d]; b.append(room(p, x, y, r.d)); x += q.w + G; }
     if (W - x > 3) b.append(plant(x + .6, y + .3), plant(W - 1.4, y + r.d - 1)); y += r.d + C;
   }
   if (!n) b.append(plant(.2, L + .6), plant(W - 1.2, L + .8), boss.balloon());
@@ -304,21 +324,34 @@ function draw() {
   if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 // who needs the director walks to their room with a paper; who meets walks to the meeting room
+const still = matchMedia('(prefers-reduced-motion: reduce)'), px_ = ([x, y]) => { const [a, b] = P(x, y); return `translate(${a}px,${b}px)`; };
+// along the corridors: out by the door, down the aisle at the side, in by the front
+function route(from, room, to) {
+  const d = place[room]; if (!d) return [from, to]; const [dx, cy, front] = d, side = Math.abs(dx - 1) + Math.abs(to[0] - 1) <= Math.abs(dx - LAY.W + 1) + Math.abs(to[0] - LAY.W + 1) ? 1 : LAY.W - 1;
+  return [from, [dx, front - .4], [dx, cy], [side, cy], [side, LAY.top], [to[0], LAY.top], to];
+}
+function go(g, pts, then) {
+  const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const all = len.at(-1) || 1;
+  g._run?.cancel(); g._at = pts.at(-1); g.style.transform = px_(g._at); if (still.matches) { then?.(); return; }
+  const r = g._run = g.animate(pts.map((p, i) => ({ transform: px_(p), offset: len[i] / all })), { duration: Math.min(16000, all / 4 * 1000) }); g.classList.add('steps'); r.onfinish = () => { g.classList.remove('steps'); then?.(); };
+}
 function walk() {
-  const at = (x, y) => { const [a, b] = P(x, y); return `translate(${a}px,${b}px)`; }, want = new Map();
-  needs().filter(d => d.proj).slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, at(bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2), true, `${d.proj}: ${d.text}`]));
-  const seats = [[1.5, 3.4], [5.7, 3.6], [3.4, 1.5], [3.7, 5.8], [1.7, 5.6], [5.6, 1.7]];
-  E.meetings.filter(m => m.state !== 'closed').slice(0, 3).forEach((m, i) => [m.from, m.to].forEach((r, k) => want.set(`${m.id}:${r}`, [r, at(mx[0] + seats[i * 2 + k][0], mx[1] + seats[i * 2 + k][1]), false, `${m.id}: ${r}`])));
-  (E.agenda?.running?.rooms || []).slice(0, 6).forEach((r, i) => want.set('ag:' + r, [r, at(mx[0] + seats[i][0], mx[1] + seats[i][1]), false, `${E.agenda.running.name}: ${titleOf(r)}`]));
-  for (const [id, [p, a, [x, y, what]]] of [...resting].sort((q, w) => q[1][2][0] + q[1][2][1] - w[1][2][0] - w[1][2][1])) want.set('rest:' + id, [p.name, at(kx[0] + x, kx[1] + y), false, '', [p, a, what, deskAt[id]]]);
-  for (const [id, g] of walking) if (!want.has(id) && g.dataset.rest) { const q = deskAt[id.slice(5)]; if (q) g.dataset.home = `translate(${q[0]}px,${q[1]}px)`; g.querySelector('.pose').setAttribute('class', 'pose back'); }
-  for (const [id, g] of walking) if (!want.has(id)) { g.style.transform = g.dataset.home; walking.delete(id); setTimeout(() => g.remove(), 2700); }
-  for (const [id, [r, dest, paper, title, idle]] of want) { let g = walking.get(id);
-    if (!g && idle) { const [p, a, what, q] = idle, who = person(color(a), false, a === 'chief'), pose = el('g', { class: 'pose' }, who); if (what === 'cup') pose.append(cup()); if (what === 'talk') pose.append(el('g', { class: 'talk' }, el('path', { d: 'M6 -58h22q5 0 5 5v8q0 5 -5 5h-12l-6 6v-6h-4q-5 0 -5 -5v-8q0 -5 5 -5z', fill: '#fff', stroke: '#262a52' }), ...[10, 17, 24].map(x => el('circle', { cx: x, cy: -49, r: 2, fill: '#262a52' }))));
-      g = el('g', { class: 'walker who rest' }, pose); g.dataset.rest = 1; g.dataset.home = g.style.transform = q ? `translate(${q[0]}px,${q[1]}px)` : dest; say(g, p, a); $('walkers').append(g); walking.set(id, g); g.getBoundingClientRect(); pose.setAttribute('class', 'pose ' + what); }
-    if (g && idle) { g.style.transform = dest; continue; }
-    if (!g) { g = el('g', { class: 'walker' }, el('title', {}, title), person(color(r), paper, true)); g.dataset.home = g.style.transform = at(...(place[r] || [bx[0] + 8, bx[1]])); $('walkers').append(g); walking.set(id, g); g.getBoundingClientRect(); }
-    g.style.transform = dest; }
+  const want = new Map(), seats = [[1.5, 3.4], [5.7, 3.6], [3.4, 1.5], [3.7, 5.8], [1.7, 5.6], [5.6, 1.7]];
+  needs().filter(d => d.proj).slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, [bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2], true, `${d.proj}: ${d.text}`]));
+  E.meetings.filter(m => m.state !== 'closed').slice(0, 3).forEach((m, i) => [m.from, m.to].forEach((r, k) => want.set(`${m.id}:${r}`, [r, [mx[0] + seats[i * 2 + k][0], mx[1] + seats[i * 2 + k][1]], false, `${m.id}: ${r}`])));
+  (E.agenda?.running?.rooms || []).slice(0, 6).forEach((r, i) => want.set('ag:' + r, [r, [mx[0] + seats[i][0], mx[1] + seats[i][1]], false, `${E.agenda.running.name}: ${titleOf(r)}`]));
+  for (const [id, [p, a, [x, y, what], lib]] of [...resting].sort((q, w) => q[1][2][0] + q[1][2][1] - w[1][2][0] - w[1][2][1])) want.set(`rest:${lib ? 'a' : 'k'}:${id}`, [p.name, [(lib ? ax : kx)[0] + x, y], false, '', [p, a, what, deskAt[id]]]);
+  for (const [id, g] of walking) if (!want.has(id)) {   // back home, by the same way
+    walking.delete(id); const w = g._who, q = w && deskAt[w], home = q ? [q[2], q[3]] : place[g._room]?.slice(0, 2) || g._at; g.querySelector('.pose')?.setAttribute('class', 'pose');
+    if (w && !resting.has(w)) { coming.add(w); const s = document.querySelector(`[data-w="${CSS.escape(w)}"]`); if (s) s.style.visibility = 'hidden'; }
+    go(g, route(home, g._room, g._at).reverse(), () => { g.remove(); if (w) { coming.delete(w); const s = document.querySelector(`[data-w="${CSS.escape(w)}"]`); if (s) s.style.visibility = ''; } });
+  }
+  for (const [id, [r, to, paper, title, idle]] of want) { let g = walking.get(id);
+    if (g) { if (g._at[0] !== to[0] || g._at[1] !== to[1]) go(g, [g._at, to]); continue; }
+    if (idle) { const [p, a, what, q] = idle, pose = el('g', { class: 'pose' }, person(color(a), false, a === 'chief')); if (what === 'cup') pose.append(cup()); if (what === 'read') pose.append(el('g', { class: 'book' }, el('path', { d: 'M-9 -20L0 -17L9 -20V-9L0 -6L-9 -9Z', fill: '#fff', stroke: '#2a6a96', 'stroke-width': 1.4 }), el('path', { d: 'M0 -17V-6', stroke: '#2a6a96' })));
+      if (what === 'talk') pose.append(el('g', { class: 'talk' }, el('path', { d: 'M6 -58h22q5 0 5 5v8q0 5 -5 5h-12l-6 6v-6h-4q-5 0 -5 -5v-8q0 -5 5 -5z', fill: '#fff', stroke: '#262a52' }), ...[10, 17, 24].map(x => el('circle', { cx: x, cy: -49, r: 2, fill: '#262a52' }))));
+      g = el('g', { class: 'walker who rest' }, pose); g._who = `${p.name}:${a}`; g._room = r; say(g, p, a); $('walkers').append(g); walking.set(id, g); go(g, q ? route([q[2], q[3]], r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
+    g = el('g', { class: 'walker' }, el('title', {}, title), person(color(r), paper, true)); g._room = r; $('walkers').append(g); walking.set(id, g); go(g, place[r] ? route(place[r].slice(0, 2), r, to) : [to, to]); }
 }
 const act = (err, fn) => async ev => { const b = ev?.currentTarget; if (b?.tagName === 'BUTTON') b.disabled = true; try { err.textContent = ''; await fn(); } catch (x) { err.textContent = x.message; } finally { if (b) b.disabled = false; } };
 function askBox(a) {
@@ -331,8 +364,9 @@ function panel() {
   const typing = document.activeElement?.dataset?.d;
   const n = needs().length; $('sum').textContent = (n ? n > 1 ? t('n_decisions', n) : t('one_decision') : t('nobody')) + (E.pending ? ' ' + t('queued', E.pending) : '');
   const flow = E.projects.filter(p => MINE.includes(p.job?.state)).map(p => h('div', { className: 'decision' }, h('b', {}, `${p.title}: ${t('st_' + p.job.state)}`), h('div', { className: 'opts' }, h('button', { textContent: t('open_room'), onclick: () => openRoom(p.name) }))));
-  const yours = (E.agenda?.yours || []).map(m => h('div', { className: 'decision' }, h('b', {}, t('min_yours', m.name)), h('div', { className: 'opts' }, h('button', { textContent: t('ag_look'), onclick: async () => { await openMeet(); meetTabs.show('mlook', true); } }))));
-  $('decisions').replaceChildren(...E.asks.map(askBox), ...flow, ...yours, ...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', `${t('answer')}: ${d.text}`); box.dataset.d = d.id; box.value = draft.get(d.id) || ''; box.oninput = () => draft.set(d.id, box.value);
+  const sug = (E.suggest || []).map(m => h('div', { className: 'decision', role: 'group', ariaLabel: t('sug_title', m.subjects.length ? subj(m.subjects) : m.name) }, h('b', {}, t('sug_title', m.subjects.length ? subj(m.subjects) : m.name)), ...m.items.map(x => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const go = ok => act(e, async () => { await call('/api/suggestion', { id: m.id, sha: m.sha, item: x.i, ok }); await see(); $('sum').focus(); });
+    return h('div', { className: 'minute' }, h('b', {}, t('kind_' + x.kind)), h('p', {}, x.text), h('small', {}, t('min_to', andList(x.to.map(titleOf)))), h('div', { className: 'row' }, h('button', { textContent: t('approve'), onclick: go(true) }), h('button', { className: 'soft', textContent: t('refuse'), onclick: go(false) })), e); }), h('p', {}, h('small', {}, t('min_check')))));
+  $('decisions').replaceChildren(...E.asks.map(askBox), ...flow, ...sug, ...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', `${t('answer')}: ${d.text}`); box.dataset.d = d.id; box.value = draft.get(d.id) || ''; box.oninput = () => draft.set(d.id, box.value);
     return h('div', { className: 'decision', role: 'group', ariaLabel: `${d.proj}: ${d.text}` }, h('small', {}, titleOf(d.proj)), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
       ...(d.opts?.length ? [] : [box, h('button', { textContent: t('answer'), onclick: act(e, async () => { await call('/api/instruct', { id: d.id, text: box.value }); await done(); }) })])), e); }));
   if (typing) $('decisions').querySelector(`[data-d="${CSS.escape(typing)}"]`)?.focus();
@@ -423,6 +457,24 @@ $('bReopen').onclick = act($('eRoom'), async () => { await call('/api/reopen', {
 
 // ---------- an agent's card
 // ---------- tabs of a room ----------
+function info(title, ...kids) { $('tInfo').textContent = title; $('infoIn').replaceChildren(...kids); if (!$('dInfo').open) $('dInfo').showModal(); }
+const openPhone = p => info(`${t('phone')}: ${p.title}`, h('p', {}, t(p.own?.telegram ? 'phone_on' : 'phone_off')), ...(p.own?.telegram ? [] : [h('p', {}, t('phone_room')), h('ol', {}, ...[1, 2, 3, 4, 5, 6].map(i => h('li', {}, t('phone_' + i))))]));
+const openConn = p => { const x = p.tmux || p.own?.tmux; info(`${t('conn')}: ${p.title}`, h('p', {}, x ? t(p.tmux ? 'conn_room' : 'conn_own', x) : t('conn_off')), ...(x ? [h('p', {}, t(p.status || p.own?.status || 'closed'))] : []), ...(x && E.advanced && !E.demo ? [h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('see_terminal'), onclick: () => location.href = `/terminals?session=${encodeURIComponent(x)}` }))] : [])); };
+// ---------- archive ----------
+async function openArch() { $('arSel').replaceChildren(...E.projects.map(p => new Option(p.title, p.name))); $('dArch').showModal(); archIn(); }
+async function archIn() { const n = $('arSel').value; $('eArch').textContent = ''; $('arDocs').replaceChildren(); if (!n) { $('arDocs').textContent = t('look_nothing'); return; } try { const r = await call('/api/look?project=' + encodeURIComponent(n)); if ($('arSel').value === n) docsIn(n, r.docs, $('arDocs'), $('eArch')); } catch (x) { $('eArch').textContent = x.message; } }
+$('arSel').onchange = archIn;
+// ---------- server room ----------
+const big = n => new Intl.NumberFormat(document.documentElement.lang, { notation: 'compact', maximumFractionDigits: 1 }).format(n), num_ = (n, k) => h('div', { className: 'num' }, h('b', {}, n), h('span', {}, k));
+async function openSrv() { if (!$('dSrv').open) { $('dSrv').showModal(); srvTabs.show('spc'); } srvIn(); }
+async function srvIn() {
+  let r; try { r = await call('/api/server'); } catch (x) { $('eSrv').textContent = x.message; return; } $('eSrv').textContent = ''; const m = r.machine, u = r.usage.data || {};
+  $('srPc').replaceChildren(h('div', { className: 'nums' }, num_(m.free ? (m.free / 1024).toFixed(1) + ' GB' : '-', t('srv_mem', (m.total / 1024).toFixed(0))), num_(Math.min(100, Math.round(m.load / m.cpus * 100)) + '%', t('srv_cpu')), num_((r.disk.free / 1024).toFixed(0) + ' GB', t('srv_disk', (r.disk.total / 1024).toFixed(0))), num_(String(r.working), t('srv_working'))), h('p', {}, t('srv_limits')));
+  $('srRooms').replaceChildren(...(r.rooms.length ? r.rooms.map(x => h('div', { className: 'row agrow' }, h('b', {}, x.title), h('span', {}, t('srv_room_mem', x.mem) + (x.own ? ` (${t('own_here')})` : '')))) : [h('p', {}, t('srv_noroom'))]));
+  const days = [...new Set(Object.values(u).flatMap(Object.keys))].sort(), today = days.at(-1), sum = (x, i, d) => Object.entries(x).filter(([k]) => !d || k === d).reduce((s, [, v]) => s + v[i], 0), rows = Object.entries(u).sort((a, b) => sum(b[1], 1) - sum(a[1], 1)), cell = (x, d) => `${big(sum(x, 0, d))} ${t('tok_read')}, ${big(sum(x, 1, d))} ${t('tok_written')}`, all = Object.fromEntries(days.map(d => [d, [0, 1].map(i => rows.reduce((s, [, x]) => s + (x[d]?.[i] || 0), 0))]));
+  const lab = new Date().toISOString().slice(0, 10) === today ? t('today') : today, tr_ = (n, x, b) => h('tr', {}, h(b ? 'th' : 'td', {}, n), h('td', {}, cell(x, today)), h('td', {}, cell(x)));
+  $('srTok').replaceChildren(h('p', {}, h('small', {}, t('tok_hint'))), ...(rows.length ? [h('div', { className: 'scroll' }, h('table', {}, h('tr', {}, h('th', {}, t('project')), h('th', {}, lab), h('th', {}, '7 d')), tr_(t('tok_total'), all, 1), ...rows.map(([n, x]) => tr_(n ? titleOf(n) : t('tok_other'), x))))] : []), h('p', {}, h('small', {}, r.usage.running || !r.usage.data ? t('tok_counting') : t('tok_at', r.usage.at))));
+}
 async function openAgent(room, a) {
   const p = E.projects.find(x => x.name === room); if (!p) return; const d = $('dAgent'); $('aName').textContent = agName(a); $('aRoom').textContent = p.title + (p.acting?.includes(a) ? '. ' + t('working_now') : ''); $('aDesc').textContent = agDesc(a); $('aStats').replaceChildren(); if (!d.open) d.showModal();
   let r; try { r = await call(`/api/agent?project=${encodeURIComponent(room)}&agent=${encodeURIComponent(a)}`); } catch (x) { $('aStats').textContent = x.message; return; }
@@ -448,9 +500,9 @@ async function boxesIn(n, got) {
 $('bxForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur, name = $('bxName').value; $('eBox').textContent = ''; $('bxOk').replaceChildren();
   try { const m = await call('/api/image?name=' + encodeURIComponent($('bxImage').value)); $('bxOk').replaceChildren(h('button', { type: 'button', textContent: t('box_approve', m.id.slice(0, 12), Math.round(m.size / 1e6)), title: m.origin, onclick: act($('eBox'), async () => { $('eBox').textContent = t('box_making'); const r = await call('/api/box', { project: n, name, image: m.image, id: m.id }); $('bxForm').reset(); boxesIn(n, r); }) })); } catch (x) { $('eBox').textContent = x.message; } };
 for (const i of ['bxName', 'bxImage']) $(i).oninput = () => $('bxOk').replaceChildren();
-function docsIn(n, docs) {
-  const view = h('pre', { className: 'doc', tabIndex: 0, textContent: t('doc_pick') }), list = h('div', { className: 'list' }, ...docs.map(d => h('button', { type: 'button', className: 'soft', textContent: d, onclick: act($('eRoom'), async e => { for (const b of list.children) b.setAttribute('aria-pressed', b.textContent === d); view.textContent = '…'; try { view.textContent = (await call(`/api/doc?project=${encodeURIComponent(n)}&name=${encodeURIComponent(d)}`)).text; } catch (x) { view.textContent = x.message; } }) })));
-  $('rDocs').replaceChildren(docs.length ? h('div', { className: 'docs' }, list, view) : h('p', {}, t('look_nothing')));
+function docsIn(n, docs, into = $('rDocs'), err = $('eRoom')) {
+  const view = h('pre', { className: 'doc', tabIndex: 0, textContent: t('doc_pick') }), list = h('div', { className: 'list' }, ...docs.map(d => h('button', { type: 'button', className: 'soft', textContent: d, onclick: act(err, async e => { for (const b of list.children) b.setAttribute('aria-pressed', b.textContent === d); view.textContent = '…'; try { view.textContent = (await call(`/api/doc?project=${encodeURIComponent(n)}&name=${encodeURIComponent(d)}`)).text; } catch (x) { view.textContent = x.message; } }) })));
+  into.replaceChildren(docs.length ? h('div', { className: 'docs' }, list, view) : h('p', {}, t('look_nothing')));
 }
 async function lookIn(n) {
   $('rLookIn').replaceChildren(h('p', {}, '…')); $('rDocs').replaceChildren(); let r; try { r = await call('/api/look?project=' + encodeURIComponent(n)); } catch (x) { $('rLookIn').textContent = x.message; return; } if (openRoom.cur !== n) return;
@@ -462,7 +514,7 @@ async function lookIn(n) {
 async function openRoom(n) {
   const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = cur = asked = pts = ''; $('cBox').replaceChildren(); $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('reqForm').hidden = true; 
   $('rName').textContent = p.title; $('rBranch').textContent = p.branch ? t('branch', p.branch) : ''; $('rInfo').textContent = p.own && !p.status ? t('own_here') : stat(p.status)[0]; $('rOwn').hidden = !p.own; $('rOwn').textContent = p.own ? t('own_text') + (p.own.telegram ? ` ☎ ${t('sign_phone')}.` : '') : ''; for (const b of [$('bChange'), $('bFix'), $('cText'), $('cForm').querySelector('button')]) b.disabled = !!p.own && !E.demo;
-  const term = p.tmux || p.own?.tmux; $('rOpen').textContent = t(term ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.own && !term; $('rOpen').onclick = act(err, () => term && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(term)}` : session(n));
+  $('rTools').replaceChildren(...[['conn', openConn], ['phone', openPhone]].map(([k, f]) => h('button', { type: 'button', className: 'soft', textContent: t(k), onclick: () => f(p) }))); const term = p.tmux || p.own?.tmux; $('rOpen').textContent = t(term ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.own && !term; $('rOpen').onclick = act(err, () => term && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(term)}` : session(n));
   $('rStale').hidden = !p.stale || !E.advanced; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
   $('rBoxes').hidden = !p.ready || E.demo; tabsFor(p); if (p.ready && !E.demo) boxesIn(n);
   $('rStaff').replaceChildren(...crewButtons(p)); if (!p.ready) lookIn(n);
@@ -481,7 +533,7 @@ async function openFloor() {
 const flBoxes = () => [...$('flList').querySelectorAll('input')], flSee = () => { const q = $('flQ').value.trim().toLowerCase(); let n = 0; for (const i of flBoxes()) { const on = i.dataset.q.includes(q); i.parentElement.hidden = !on; n += on; } if ($('flNo')) $('flNo').hidden = n > 0; };
 $('flQ').oninput = flSee; $('flRun').onclick = () => flBoxes().forEach(i => { if (i.dataset.run) i.checked = true; }); $('flNone').onclick = () => flBoxes().forEach(i => { if (!i.disabled) i.checked = false; });
 $('flSave').onclick = act($('eFloor'), async () => { await call('/api/floor', { rooms: flBoxes().filter(i => i.disabled ? i.dataset.was : i.checked).map(i => i.value) }); await see(); $('dFloor').close(); });
-const meetTabs = tabset($('mTabs')); let A = null, editing = null;
+const meetTabs = tabset($('mTabs')), srvTabs = tabset($('sTabs')); let A = null, editing = null;
 const pad = n => String(n).padStart(2, '0'), wk = i => new Date(2024, 0, 1 + i).toLocaleDateString(document.documentElement.lang, { weekday: 'long' });
 const whenText = w => t('when_' + w.every, `${pad(w.hour)}:${pad(w.min)}`, w.every === 'week' ? wk(w.wday) : w.every === 'month' ? w.day : w.every === 'once' ? new Date(w.date + 'T12:00').toLocaleDateString(document.documentElement.lang) : '');
 const andList = l => new Intl.ListFormat(document.documentElement.lang, { type: 'conjunction' }).format(l), subj = l => andList(l.map(x => t('sub_' + x)));
@@ -494,27 +546,17 @@ async function agendaIn(got) {
   const on = A.routines.filter(r => r.on && r.next).sort((a, b) => a.next < b.next ? -1 : 1), row = r => h('div', { className: 'row agrow' }, h('b', {}, day(r.next).toDateString() === today ? r.next.slice(11) : day(r.next).toLocaleDateString(document.documentElement.lang, { weekday: 'long', day: 'numeric', month: 'short' }) + ', ' + r.next.slice(11)), h('span', {}, `${r.name} (${andList(r.rooms.map(titleOf))})`));
   const now = [...(A.running ? [li(t('ag_running', A.running.name, andList(A.running.rooms.map(titleOf))))] : []), ...E.meetings.filter(m => m.state !== 'closed').map(m => li(`${m.id}: ${titleOf(m.from)} / ${titleOf(m.to)}. ${m.state === 'open' ? t('m_open', titleOf(m.turn)) : t('m_' + m.state)}`))];
   const sec = (k, l) => l.length ? [h('h3', {}, t(k)), ...l] : [], tod = on.filter(r => day(r.next).toDateString() === today), week = on.filter(r => day(r.next).toDateString() !== today && day(r.next) < end), later = on.filter(r => day(r.next) >= end && day(r.next).toDateString() !== today);
-  const why = !A.wall ? t('ag_nowall') : can < 2 ? t('ag_few') : '', add = h('button', { textContent: t('ag_new'), onclick: () => newRoutine() });
-  $('agDay').replaceChildren(...sec('ag_now', now), ...sec('ag_today', tod.map(row)), ...sec('ag_week', week.map(row)), ...sec('ag_later', later.map(row)), ...(now.length + on.length ? [] : [h('p', {}, t('ag_empty')), why ? h('p', {}, why) : add]));
-  $('agNew').hidden = !!why || A.routines.length >= 5; $('t-mform').hidden = (!!why || A.routines.length >= 5) && !editing;
+  const why = !A.wall ? t('ag_nowall') : can < 2 ? t('ag_few') : '', add = h('button', { textContent: t('create_routine'), onclick: () => newRoutine() });
+  $('agDay').replaceChildren(...sec('ag_now', now), ...sec('ag_today', tod.map(row)), ...sec('ag_week', week.map(row)), ...sec('ag_later', later.map(row)), ...(now.length + on.length ? [] : [h('h3', {}, t('no_routines')), h('p', {}, t('ag_empty')), why ? h('p', {}, why) : add]));
+  $('agNew').hidden = !!why || A.routines.length >= 5;
   $('agRou').replaceChildren(...(A.routines.length ? A.routines.map(r => { const sw = h('input', { type: 'checkbox', checked: r.on }); sw.ariaLabel = `${t('round_on')}: ${r.name}`; sw.onchange = act($('eMeet'), async () => agendaIn(await call('/api/routine', { ...r, on: sw.checked })));
-    return h('div', { className: 'card' }, h('label', { className: 'line' }, sw, h('b', {}, r.name)), h('p', {}, `${whenText(r.when)}: ${subj(r.subjects)}. ${andList(r.rooms.map(titleOf))}.`), h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ag_change'), ariaLabel: `${t('ag_change')}: ${r.name}`, onclick: () => newRoutine(r) }), h('button', { className: 'soft', textContent: t('ag_meet_now'), ariaLabel: `${t('ag_meet_now')}: ${r.name}`, onclick: act($('eMeet'), async () => { await call('/api/routine/now', { id: r.id }); $('eMeet').textContent = t('ag_started'); setTimeout(agendaIn, 1500); }) }), h('button', { className: 'soft', textContent: t('ag_remove'), ariaLabel: `${t('ag_remove')}: ${r.name}`, onclick: act($('eMeet'), async () => { if (confirm(t('ag_remove_confirm'))) agendaIn(await call('/api/routine/remove', { id: r.id })); }) }))); }) : [h('p', {}, why || t('ag_empty'))]), ...A.rooms.filter(r => r.why === 'out_phone' && r.marked).map(r => h('div', { className: 'row' }, h('span', {}, `${r.title}: ${t('out_phone')}`), h('button', { className: 'soft', textContent: t('ag_only_me'), onclick: act($('eMeet'), async () => { if (confirm(t('ag_only_me_confirm', r.title))) agendaIn(await call('/api/outside', { room: r.name })); }) }))), ...A.rounds.filter(r => r.on).map(r => h('p', {}, h('small', {}, t('ag_round', r.name)))));
-  if (document.activeElement !== $('agHush')) $('agHush').value = A.hush.join('\n');
-  const wait = A.minutes.filter(m => m.state === 'pending'); $('t-mlook').classList.toggle('dot', wait.length > 0);
-  const key = wait.map(m => m.id).join(); if ($('agLook').dataset.k !== key) { $('agLook').dataset.k = key; $('agLook').replaceChildren(...(wait.length ? await Promise.all(wait.map(minutesCard)) : [h('p', {}, t('ag_nothing'))])); }
+    return h('div', { className: 'card' }, h('label', { className: 'line' }, sw, h('b', {}, r.name)), h('p', {}, `${whenText(r.when)}: ${subj(r.subjects)}. ${andList(r.rooms.map(titleOf))}.`), h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('ag_change'), ariaLabel: `${t('ag_change')}: ${r.name}`, onclick: () => newRoutine(r) }), h('button', { className: 'soft', textContent: t('ag_meet_now'), ariaLabel: `${t('ag_meet_now')}: ${r.name}`, onclick: act($('eMeet'), async () => { await call('/api/routine/now', { id: r.id }); $('eMeet').textContent = t('ag_started'); setTimeout(agendaIn, 1500); }) }), h('button', { className: 'soft', textContent: t('ag_remove'), ariaLabel: `${t('ag_remove')}: ${r.name}`, onclick: act($('eMeet'), async () => { if (confirm(t('ag_remove_confirm'))) agendaIn(await call('/api/routine/remove', { id: r.id })); }) }))); }) : [h('p', {}, t('no_routines')), ...(why ? [h('p', {}, why)] : [])]), ...A.rooms.filter(r => r.why === 'out_phone' && r.marked).map(r => h('div', { className: 'row' }, h('span', {}, `${r.title}: ${t('out_phone')}`), h('button', { className: 'soft', textContent: t('ag_only_me'), onclick: act($('eMeet'), async () => { if (confirm(t('ag_only_me_confirm', r.title))) agendaIn(await call('/api/outside', { room: r.name })); }) }))), ...A.rounds.filter(r => r.on).map(r => h('p', {}, h('small', {}, t('ag_round', r.name)))));
   const ms = [...E.meetings].reverse(), past = A.minutes.filter(m => m.state !== 'pending').map(m => h('p', {}, `${new Date(m.at.replace(' ', 'T')).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' })}: ${m.name}. ${t('min_' + m.state)}`));
   $('mList').replaceChildren(...past, ...(ms.length ? ms.map(m => { const out = h('div'), d = h('details', {}, h('summary', {}, `${m.id}: ${m.from} / ${m.to}, ${m.day}. ${m.state === 'open' ? t('m_open', m.turn) : t('m_' + m.state)}`), out);
     d.ontoggle = async () => { if (!d.open) return; $('eMeet').textContent = ''; try { const r = await call('/api/meeting?id=' + m.id); out.replaceChildren(...r.lines.map(l => { const s = h('div', { className: 'says' }, h('b', {}, l.by === 'director' ? t('director') : l.by), ' ', h('small', {}, l.at), '\n' + l.text); s.style.setProperty('--c', color(l.by)); return s; }),
       ...(m.state === 'closed' ? [] : [h('button', { className: 'soft', textContent: t('end_meeting'), onclick: act($('eMeet'), async () => { if (!confirm(t('end_confirm'))) return; await call('/api/meeting/close', { id: m.id }); await see(); agendaIn(); }) })])); } catch (x) { $('eMeet').textContent = x.message; } }; return d; }) : past.length ? [] : [h('p', {}, t('no_meetings'))]));
 }
-async function minutesCard(m) {
-  let c; try { c = await call('/api/minutes?id=' + m.id); } catch (x) { return h('p', {}, x.message); }
-  const boxes = c.items.map(() => h('input', { type: 'checkbox', checked: true })), e = h('p', { className: 'err' }); e.setAttribute('role', 'alert');
-  return h('div', { className: 'card' }, h('h3', {}, t('min_title', m.name)), ...c.items.map((x, i) => h('label', { className: 'line minute' }, boxes[i], h('span', {}, h('b', {}, t('kind_' + x.kind) + '. '), x.text, h('br'), h('small', {}, t('min_to', andList(x.to.map(titleOf))))))), ...c.out.map(o => h('p', {}, h('small', {}, `${titleOf(o.room)}: ${t(o.why)}`))),
-    h('p', {}, t('min_check')), h('div', { className: 'row' }, h('button', { textContent: t('min_send'), onclick: act(e, async () => agendaIn(await call('/api/minutes/share', { id: m.id, sha: c.sha, items: boxes.map((b, i) => b.checked ? i : -1).filter(i => i >= 0) }))) }), h('button', { className: 'soft', textContent: t('min_keep'), onclick: act(e, async () => agendaIn(await call('/api/minutes/keep', { id: m.id }))) })), e);
-}
 $('agNew').onclick = () => newRoutine();
-$('agHushSave').onclick = act($('eMeet'), async () => { agendaIn(await call('/api/hush', { words: $('agHush').value.split('\n') })); $('eMeet').textContent = t('saved'); });
 function newRoutine(r) {
   editing = r || null; $('eMeet').textContent = ''; const w = r?.when || { every: 'day', hour: 9, min: 0, wday: 0, day: 1 }, e = h('p', { className: 'err' }); e.setAttribute('role', 'alert');
   const box = (v, on, txt, off) => h('label', { className: 'line' }, h('input', { type: 'checkbox', value: v, checked: on, disabled: !!off }), h('span', {}, txt)), field = (k, ...c) => h('fieldset', {}, h('legend', {}, t(k)), ...c);
@@ -525,11 +567,11 @@ function newRoutine(r) {
   const lab = (k, i) => h('label', {}, h('span', {}, t(k)), i), L1 = lab('ag_wday', wday), L2 = lab('ag_mday', mday), L3 = lab('ag_date', date), name = h('input', { maxLength: 60, value: r?.name || '' }), tell = h('p', { className: 'says' }); tell.setAttribute('role', 'status'); name.oninput = () => { name.dataset.mine = 1; };
   const vals = f => [...f.querySelectorAll('input:checked')].map(i => i.value), get = () => { const [hour, min] = time.value.split(':').map(Number); return { every: every.value, hour, min, ...(every.value === 'week' ? { wday: +wday.value } : every.value === 'month' ? { day: +mday.value } : every.value === 'once' ? { date: date.value } : {}) }; };
   const say = () => { L1.hidden = every.value !== 'week'; L2.hidden = every.value !== 'month'; L3.hidden = every.value !== 'once'; const s = vals(who), p = vals(rooms); if (!r && !name.dataset.mine) name.value = s.length ? subj(s).slice(0, 60) : ''; tell.textContent = s.length && p.length > 1 && (every.value !== 'once' || date.value) && time.value ? t('ag_say', whenText(get()), subj(s), andList(p.map(titleOf))) : t('ag_pick'); };
-  $('agForm').replaceChildren(who, rooms, field('ag_when', every, L1, L2, L3, lab('ag_time', time)), lab('ag_name', name), tell, e, h('div', { className: 'row foot' }, h('button', { textContent: t('save') }), h('button', { type: 'button', className: 'soft', textContent: t('cancel'), onclick: () => { editing = null; meetTabs.show('mrou'); } })));
-  $('agForm').oninput = say; $('agForm').onsubmit = once(async ev => { e.textContent = ''; try { await agendaIn(await call('/api/routine', { id: r?.id, name: name.value.trim() || subj(vals(who)), subjects: vals(who), rooms: vals(rooms), when: get(), on: r ? r.on : true })); editing = null; meetTabs.show('mrou', true); } catch (x) { e.textContent = x.message; } });
-  say(); $('t-mform').hidden = false; meetTabs.show('mform'); who.querySelector('input').focus();
+  $('agForm').replaceChildren(who, rooms, field('ag_when', every, L1, L2, L3, lab('ag_time', time)), lab('ag_name', name), tell, e, h('div', { className: 'row foot' }, h('button', { textContent: t('save') }), h('button', { type: 'button', className: 'soft', textContent: t('cancel'), onclick: () => $('dRoutine').close() })));
+  $('agForm').oninput = say; $('agForm').onsubmit = once(async ev => { e.textContent = ''; try { await agendaIn(await call('/api/routine', { id: r?.id, name: name.value.trim() || subj(vals(who)), subjects: vals(who), rooms: vals(rooms), when: get(), on: r ? r.on : true })); editing = null; $('dRoutine').close(); meetTabs.show('mrou', true); } catch (x) { e.textContent = x.message; } });
+  say(); $('tRoutine').textContent = t(r ? 'ag_change' : 'create_routine'); if (!$('dRoutine').open) $('dRoutine').showModal(); who.querySelector('input').focus();
 }
-$('t-mform').addEventListener('click', () => { if (!$('agForm').children.length) newRoutine(); });
+
 function roundBox(r) {
   const f = (k, type, a = {}) => { const i = h(type === 'area' ? 'textarea' : 'input', { ...(type === 'area' ? { rows: 2 } : { type }), value: r[k], ...a }); i.dataset.f = k; return h('label', {}, h('span', {}, t('round_' + k)), i); };
   const on = h('input', { type: 'checkbox', checked: r.on }); on.dataset.f = 'on'; on.ariaLabel = `${t('round_on')}: ${r.name}`; const b = h('div', { className: 'round' }, h('label', { className: 'line' }, on, h('span', {}, t('round_on'))), f('name', 'text', { required: true, maxLength: 60 }), f('text', 'area', { required: true, maxLength: 1000 }),
@@ -580,9 +622,9 @@ async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline') + ' ' + t('panic_down'); $('scene').style.opacity = .4; return; }
   if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
   panicSee(); const al = E.alert?.[0], wb = { off: 'wall_off', no_key: 'no_key', no_wall: 'no_wall' }[E.wall] || (al && 'alert_' + al) || ''; $('wallBar').hidden = !wb; if ($('wallBar').textContent !== (wb && t(wb))) $('wallBar').textContent = wb && t(wb); $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach();
-  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, (rest(), [...resting.keys()])]); if (s !== sig) { sig = s; draw(); walk(); }
-  const p = JSON.stringify([E.decisions, E.asks, E.agenda, E.projects.map(p => [p.title, p.job]), E.pending, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
-  if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); } else if ($('dMeet').open && !document.hidden && meetTabs.cur !== 'mform') agendaIn();
+  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [...resting.keys()])]); if (s !== sig) { sig = s; draw(); walk(); }
+  const p = JSON.stringify([E.decisions, E.asks, E.suggest, E.projects.map(p => [p.title, p.job]), E.pending, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
+  if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); } else if ($('dMeet').open && !document.hidden && !$('dRoutine').open) agendaIn(); else if ($('dSrv').open) srvIn();
 }
 $('bSet').disabled = $('bNew').disabled = true;
 await start(); await see();

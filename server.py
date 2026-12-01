@@ -803,7 +803,8 @@ def docs(room, parts):
     for sub in ([], ['docs']):
         try: d = inside(room, *parts, *sub); out += ['/'.join([*sub, n]) for n in sorted(os.listdir(d)) if DOCS.fullmatch(n) and not HUSH.search(n) and os.path.isfile(os.path.join(d, n)) and not os.path.islink(os.path.join(d, n))]
         except (Err, OSError): continue
-    return out[:24]
+    if not parts and room_ready(room): out += ['.office/' + n for n in ('knowledge.md', 'history.md')]
+    return out[:26]
 
 
 def todo(room, parts):
@@ -948,6 +949,71 @@ def kill(d):
     return 200, {}
 
 
+def rss(pid):
+    try: return int(read(f'/proc/{pid}/statm').split()[1]) * os.sysconf('SC_PAGE_SIZE') >> 20
+    except (OSError, ValueError, IndexError): return 0
+
+
+def server_room():
+    b, ss, ob, d = load_board(), sessions(), alive(), shutil.disk_usage(DATA); rooms = {}
+    for p, r in ob.items(): x = rooms.setdefault(r, {'mem': 0, 'own': False}); x['mem'] += rss(p)
+    for n in projects():
+        for s in own_sessions(n, ss, ob): x = rooms.setdefault(n, {'mem': 0, 'own': True}); x['mem'] += rss(s['pid'])
+    return {'machine': machine(), 'disk': {'free': d.free >> 20, 'total': d.total >> 20}, 'rooms': [{'name': n, 'title': b.get('titles', {}).get(n) or n, **x} for n, x in sorted(rooms.items(), key=lambda i: -i[1]['mem']) if NAME.fullmatch(n)],
+            'working': sum(j['state'] in ('testing', 'qa_run', 'publishing') for j in b.get('jobs', [])), 'usage': usage()}
+
+
+USAGE = {'at': 0, 'data': None, 'run': False}
+
+
+def usage():
+    """Tokens of the last 7 days, counted apart in the background; old numbers are shown until then."""
+    if not DEMO and not USAGE['run'] and time.time() - USAGE['at'] > 600:
+        USAGE['run'] = True
+        def go():
+            try:
+                r = subprocess.run(['nice', '-n', '15', sys.executable, os.path.join(ROOT, 'server.py'), '--usage'], capture_output=True, timeout=300, stdin=subprocess.DEVNULL, env={**os.environ, 'CLAUDEOFFICE_DATA': DATA})
+                USAGE['data'] = json.loads(r.stdout)
+            except (OSError, ValueError, subprocess.SubprocessError) as e: print('usage:', type(e).__name__, file=sys.stderr, flush=True)
+            finally: USAGE.update(run=False, at=time.time())
+        threading.Thread(target=go, daemon=True).start()
+    return {'data': USAGE['data'], 'running': USAGE['run'], 'at': USAGE['at'] and datetime.fromtimestamp(USAGE['at']).strftime('%H:%M')}
+
+
+def count_usage(days=7, most=48 << 20):
+    """{project: {day: [read, written]}}. Only numbers are taken from the transcripts; the rooms' ones are opened without following links."""
+    since, got = time.time() - days * 86400, {}
+    def one(fd, room):
+        with os.fdopen(fd, 'rb') as f:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_mtime < since: return
+            if st.st_size > most: f.seek(st.st_size - most); f.readline()
+            seen, r = {}, room
+            for l in f:
+                if b'"usage"' not in l or len(l) > 4 << 20: continue
+                try: d = json.loads(l); m = d['message']; u = m['usage']; t = datetime.fromisoformat(d['timestamp'].replace('Z', '+00:00')).astimezone()
+                except (ValueError, KeyError, TypeError, RecursionError, AttributeError): continue
+                if t.timestamp() < since or not isinstance(u, dict): continue
+                if r is None: r = cwd_room(d['cwd']) if isinstance(d.get('cwd'), str) else None
+                n = lambda k: u.get(k) if type(u.get(k)) is int and u.get(k) >= 0 else 0
+                seen[str(m.get('id'))] = (t.strftime('%Y-%m-%d'), n('input_tokens') + n('cache_creation_input_tokens') + n('cache_read_input_tokens'), n('output_tokens'))   # the same answer is written more than once
+            for day, a, b in seen.values(): x = got.setdefault(r or '', {}).setdefault(day, [0, 0]); x[0] += a; x[1] += b
+    def walk_(fd, room, depth=0):
+        try:
+            for e in os.listdir(fd):
+                try:
+                    if e.endswith('.jsonl'): one(os.open(e, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), room)
+                    elif depth < 3 and not e.startswith('.'): walk_(os.open(e, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd), room, depth + 1)
+                except OSError: continue
+        finally: os.close(fd)
+    for room in projects():
+        try: walk_(open_home(room, 'projects', flags=1), room)
+        except OSError: pass
+    try: walk_(os.open(os.path.join(CLAUDE_DIR, 'projects'), os.O_RDONLY | os.O_DIRECTORY), None)
+    except OSError: pass
+    return got
+
+
 def machine():
     try:
         with open('/proc/meminfo') as f: m = {l.split(':')[0]: int(l.split()[1]) // 1024 for l in f}
@@ -997,12 +1063,12 @@ def office():
             w = {'now': [c['text'] for c in commits(n, at, 3)], 'parking': todo(n, at)} if raw else get_wall(n)
         except (Err, OSError): w = {'now': [], 'parking': []}
         out.append({'name': n, 'agents': {k: v for k, v in est.items() if v != 'absent'}, 'status': s['status'] if s else 'opening' if n in op else None,
-                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'acting': acting(n, s['status'], active(b, n)) if s else ['chief'] if own and own[0]['status'] == 'busy' else [], 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
+                    'tmux': n if s or n in op else None, 'stale': bool(s and not DEMO and not ours(s, n)), 'own': {'tmux': next((x['tmux'] for x in own if x['tmux']), None), 'telegram': any(x['pid'] in bt for x in own), 'status': own[0]['status']} if own else {'tmux': None, 'telegram': True, 'status': 'idle'} if DEMO and n == 'shop' else None, 'acting': acting(n, s['status'], active(b, n)) if s else ['chief'] if own and own[0]['status'] == 'busy' else [], 'reading': reading(n) if s and s['status'] == 'busy' else [], 'ready': not raw, 'staff': staff(n) if raw else [], 'branch': branch(n), 'title': b.get('titles', {}).get(n) or n, 'job': job_brief(b, n),
                     'now': w['now'][:5], 'parking': w['parking'][:5], 'parkingTotal': len(w['parking'])})
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running'], 'pending': sum(m['state'] == 'pending' for m in b.get('minutes', [])), 'yours': [{'id': m['id'], 'name': m['name']} for m in b.get('minutes', []) if m['state'] == 'pending' and m['yours']]}, 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'suggest': suggestions(b), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -1899,10 +1965,13 @@ WRITES, GUARDED = ('Edit', 'Write', 'MultiEdit', 'NotebookEdit'), {'.git', '.cla
 ACTING = {}   # {room: {agent: last time it used a tool}}
 
 
-def acts(room, kind):
+READS = ('Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch')
+
+
+def acts(room, kind, tool=''):
     a = str(kind or '').split(':')[-1]; a = a if re.fullmatch(r'[a-z0-9-]{1,40}', a) else 'chief'
-    r = ACTING.setdefault(room, {}); r[a] = time.time()
-    for k in [k for k, v in list(r.items()) if v < time.time() - 600]: r.pop(k, None)
+    r = ACTING.setdefault(room, {}); r[a] = (time.time(), tool in READS)
+    for k in [k for k, v in list(r.items()) if v[0] < time.time() - 600]: r.pop(k, None)
 
 
 STAGE = {'asking': ['architect', 'tech-lead'], 'refining': ['architect', 'tech-lead'], 'building': ['tdd-guide'], 'fixing': ['tdd-guide'], 'qa': ['qa'], 'reviewing': ['code-reviewer', 'security-reviewer']}
@@ -1911,7 +1980,10 @@ STAGE = {'asking': ['architect', 'tech-lead'], 'refining': ['architect', 'tech-l
 def acting(room, status, j):
     """Who is working right now: who used a tool in the last minute and a half; until then, who the stage belongs to."""
     if status != 'busy': return []
-    return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v > time.time() - 90) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
+    return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v[0] > time.time() - 90) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
+
+
+def reading(room): return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v[1] and v[0] > time.time() - 30)
 
 
 def tally(j, agent, key, n=1): t = j.setdefault('tally', {}).setdefault(agent, {}); t[key] = t.get(key, 0) + n
@@ -1970,8 +2042,8 @@ def hook(raw, wait=3600, room=None, gone=lambda: False):
     try: d = json.loads(raw)
     except (ValueError, RecursionError): d = None
     if isinstance(d, dict) and d.get('hook_event_name') == 'PreToolUse':   # rooms behind the wall: refuses, never asks
-        who, i, tool = room or cwd_room(), d.get('tool_input'), d.get('tool_name'); acts(who, d.get('agent_type')); what = target_of(tool, i) if isinstance(i, dict) else ''
-        bad = not what or len(what) > 60000 or (never(what) if tool == 'Bash' else guarded(who, what))
+        who, i, tool = room or cwd_room(), d.get('tool_input'), d.get('tool_name'); acts(who, d.get('agent_type'), tool); what = target_of(tool, i) if isinstance(i, dict) else ''
+        bad = tool not in READS and (not what or len(what) > 60000 or (never(what) if tool == 'Bash' else guarded(who, what)))
         why = 'The Director stopped everything. End your turn.' if stopped(who) else 'The office never allows this. Find another way inside the project.' if bad else ''
         return json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': why}} if why else {})
     def decide_():
@@ -2030,7 +2102,7 @@ def walled_json():
     """Behind the wall the room works without asking: the person is not technical, and nothing it does leaves its own project. What is never allowed is refused by the hook;
     what matters to the person (plan, result, money, publishing) only exists in the office, out of the room's reach."""
     return json.dumps({'permissions': {'deny': ['AskUserQuestion', 'EnterPlanMode', 'Bash(/office/office hook:*)']}, 'skipDangerousModePermissionPrompt': True,
-                       'hooks': {'PreToolUse': [{'matcher': 'Bash|Edit|Write|MultiEdit|NotebookEdit', 'hooks': [{'type': 'command', 'command': '/office/office hook', 'timeout': 60}]}]}}, indent=1)
+                       'hooks': {'PreToolUse': [{'matcher': 'Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|WebFetch|WebSearch', 'hooks': [{'type': 'command', 'command': '/office/office hook', 'timeout': 60}]}]}}, indent=1)
 
 
 def room_json(cmd, hook_cmd):
@@ -2371,6 +2443,17 @@ def scrub(text, names, words):
     return out
 
 
+def people(rooms):
+    """Names the office can know by itself: who wrote in the projects' git. They never appear in a meeting."""
+    out = set(filter(None, (settings().get('git_name'),)))
+    for n in rooms:
+        try:
+            with os.fdopen(os.open(os.path.join(inside(n, '.git', 'logs'), 'HEAD'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+                if stat.S_ISREG(os.fstat(f.fileno()).st_mode): out |= {m.decode('utf-8', 'replace') for m in re.findall(rb'^[0-9a-f]+ [0-9a-f]+ ([^<\n]{2,60}) <', f.read(1 << 20), re.M)}
+        except (Err, OSError): continue
+    return sorted({w for x in out if x != 'claudeoffice' for w in (x.strip(), *[p for p in x.split() if len(p) >= 4])})[:200]
+
+
 def meeting_room():
     """Where the moderator sits: an empty project, no office command, no tools."""
     d, n = os.path.join(DATA, 'rooms', '_meeting'), '_meeting'
@@ -2462,7 +2545,7 @@ def hold(rid, manual=False):
                 if not n: x['on'] = False
             if state: add_minutes(b2, r, state); return
         ss, ob, bt = sessions(), alive(), bots(); why = {n: can_meet(n, b, ob, ss, bt) for n in r['rooms']}; able = [n for n in r['rooms'] if not why[n]]; out = [{'room': n, 'why': w} for n, w in why.items() if w]
-        got = {n: news(n, r['since']) for n in able}; names = [x for n in projects() for x in (n, b.get('titles', {}).get(n, ''))]; words = b.get('hush', [])
+        got = {n: news(n, r['since']) for n in able}; names = [x for n in projects() for x in (n, b.get('titles', {}).get(n, ''))]; words = people(able)
         letters = {chr(65 + i): n for i, n in enumerate(able)}
         text = '\n\n'.join(f'PROJECT {k}\nWhat happened lately:\n{scrub(got[n][0], names, words) or "-"}\nWhat it knows:\n{scrub(got[n][1], names, words) or "-"}' for k, n in letters.items()); seen = hashlib.sha256(text.encode()).hexdigest()
         if len(able) < 2 or not any(g[0] for g in got.values()) or seen == r.get('seen'):
@@ -2506,25 +2589,35 @@ def get_minutes(i):
     return {**m, **c, 'sha': minutes_sha(c['items'])}
 
 
-def share(d):
-    """The Director sends exactly what was on the screen, to at most the rooms that were on the screen."""
+def suggestion(d):
+    """The Director approves or refuses one suggestion, exactly as it was on the screen; approved, it goes to at most the rooms that were on the screen."""
     if panic_state(): raise Err(409, 'stopped')
-    m = get_minutes(d.get('id')); pick = d.get('items')
+    m, k, ok = get_minutes(d.get('id')), d.get('item'), d.get('ok')
     if d.get('sha') != m['sha']: raise Err(409, 'minutes_changed')
-    if not isinstance(pick, list) or not all(type(x) is int and 0 <= x < len(m['items']) for x in pick): raise Err(400, 'bad_request')
-    b = load_board(); ss, ob, bt = sessions(), alive(), bots(); sent = {}
-    for k in sorted(set(pick)):
-        it = m['items'][k]
-        for n in it['to']:
-            if n in projects() and not can_meet(n, b, ob, ss, bt): sent.setdefault(n, []).append({'at': now()[:10], 'kind': it['kind'], 'subject': it['subject'], 'text': it['text']})
+    if type(k) is not int or not 0 <= k < len(m['items']) or not isinstance(ok, bool): raise Err(400, 'bad_request')
+    b = load_board(); ss, ob, bt = sessions(), alive(), bots(); it = m['items'][k]
+    to = [n for n in it['to'] if n in projects() and not can_meet(n, b, ob, ss, bt)] if ok else []
     with board(rev=False) as b:
         x = next((y for y in b.get('minutes', []) if y['id'] == m['id']), None)
-        if not x or x['state'] != 'pending': raise Err(409, 'minutes_changed')
-        x['state'] = 'shared' if sent else 'kept'; settle(b, x, m)
-        for n, l in sent.items():
-            f = os.path.join(DATA, 'bank', n); os.makedirs(f, mode=0o700, exist_ok=True); write_atomic(os.path.join(f, 'notes.json'), json.dumps((bank(n) + l)[-40:], ensure_ascii=False))
+        if not x or x['state'] != 'pending' or str(k) in x.get('did', {}): raise Err(409, 'minutes_changed')
+        x.setdefault('did', {})[str(k)] = bool(to)
+        for n in to:
+            f = os.path.join(DATA, 'bank', n); os.makedirs(f, mode=0o700, exist_ok=True); write_atomic(os.path.join(f, 'notes.json'), json.dumps((bank(n) + [{'at': now()[:10], 'kind': it['kind'], 'subject': it['subject'], 'text': it['text']}])[-40:], ensure_ascii=False))
             if office_session(n) and not active(b, n): notice(b, n, f'MEETING NOTES: the Director approved notes for this room. Run: {office_cmd()} notes {n}', meeting=True, keep=True)
-    return 200, agenda()
+        if len(x['did']) == len(m['items']): x['state'] = 'shared' if any(x['did'].values()) else 'kept'; settle(b, x, m)
+    return 200, {}
+
+
+def suggestions(b):
+    """What the last meetings left for the Director's desk."""
+    out = []
+    for x in b.get('minutes', []):
+        if x['state'] != 'pending': continue
+        try: c = get_minutes(x['id'])
+        except (Err, OSError, ValueError, KeyError): continue
+        r = next((y for y in b.get('routines', []) if y['id'] == x['routine']), {})
+        out.append({'id': x['id'], 'at': x['at'], 'subjects': r.get('subjects', []), 'name': x['name'], 'sha': c['sha'], 'items': [{'i': k, 'kind': it['kind'], 'text': it['text'], 'to': it['to'], 'yours': it['yours']} for k, it in enumerate(c['items']) if str(k) not in x.get('did', {})]})
+    return out
 
 
 def settle(b, x, m):
@@ -2532,25 +2625,9 @@ def settle(b, x, m):
     if r and m.get('start'): r['since'] = max(r['since'], m['start'])   # what was decided is not read again
 
 
-def keep_minutes(d):
-    m = get_minutes(d.get('id'))
-    with board(rev=False) as b:
-        x = next((y for y in b.get('minutes', []) if y['id'] == m['id'] and y['state'] == 'pending'), None)
-        if not x: raise Err(409, 'minutes_changed')
-        x['state'] = 'kept'; settle(b, x, m)
-    return 200, agenda()
-
-
 def bank(room):
     try: return json.loads(read(os.path.join(DATA, 'bank', room, 'notes.json')))
     except (OSError, ValueError): return []
-
-
-def save_hush(d):
-    w = d.get('words')
-    if not isinstance(w, list) or len(w) > 50 or not all(isinstance(x, str) and len(x) <= 60 for x in w): raise Err(400, 'bad_request')
-    with board(rev=False) as b: b['hush'] = [x.strip() for x in w if x.strip()]
-    return 200, agenda()
 
 
 def clear_outside(d):
@@ -2563,7 +2640,7 @@ def clear_outside(d):
 def agenda():
     b, ss, ob, bt = load_board(), sessions(), alive(), bots()
     title = lambda n: b.get('titles', {}).get(n) or n
-    return {'routines': b.get('routines', []), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'hush': b.get('hush', []), 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
+    return {'routines': b.get('routines', []), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
             'rooms': [{'name': n, 'title': title(n), 'why': can_meet(n, b, ob, ss, bt), 'marked': n in b.get('outside', []) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b)], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
 
 
@@ -2689,7 +2766,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': lambda d: (200, save_routine(d)[1] or agenda()), '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/minutes/share': share, '/api/minutes/keep': keep_minutes, '/api/hush': save_hush, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': lambda d: (200, save_routine(d)[1] or agenda()), '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/suggestion': suggestion, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -2769,7 +2846,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
@@ -2833,6 +2910,7 @@ def main():
         v = panic({'cli': True})[1]
         if not v['kept']: print(tr('panic_memory'))
         print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
+    if args == ['--usage']: return print(json.dumps(count_usage()))
     if args[:1] == ['--bring'] and len(args) >= 3:
         prepare(); r = bring(args[1], args[2], '--go' in args, '--looked' in args)
         for k in ('stop', 'look', 'ignored', 'made'): print(f'{k}:', *([r[k]] if isinstance(r.get(k), str) else r.get(k, [])), sep='\n  ')
