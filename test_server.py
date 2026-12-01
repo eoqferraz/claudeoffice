@@ -587,6 +587,44 @@ class Test(Base):
         with unittest.mock.patch.object(s, 'walled', lambda: True): j = {'room': 'nt', 'id': 'R', 'state': 'refining'}; seen = []; m = s.move; s.move = lambda b, j, st: seen.append(st); self.addCleanup(setattr, s, 'move', m); s.set_checks({}, j, ['make'], 'testing'); self.assertEqual(seen, ['testing']); s.move = m
         self.assertNotIn('Bash(', json.dumps(json.loads(s.walled_json())['permissions'].get('allow', [])))
 
+    def test_agenda(self):
+        from datetime import datetime as D
+        n = lambda w, d: s.next_run({'hour': 9, 'min': 0, **w}, D(*d))
+        self.assertEqual(n({'every': 'day'}, (2026, 12, 1, 8)), D(2026, 12, 1, 9)); self.assertEqual(n({'every': 'day'}, (2026, 12, 31, 9)), D(2027, 1, 1, 9)); self.assertEqual(n({'every': 'workday'}, (2026, 12, 4, 10)), D(2026, 12, 7, 9)); self.assertEqual(n({'every': 'month', 'day': 28}, (2026, 12, 28, 9)), D(2027, 1, 28, 9)); self.assertIsNone(n({'every': 'once', 'date': '2026-01-01'}, (2026, 12, 1)))
+        for r in ('aga', 'agb', 'agc'): self.new(r, 'chief')
+        ok = {'name': 'Arq', 'subjects': ['architects', 'chiefs'], 'rooms': ['aga', 'agb', 'agc'], 'when': {'every': 'day', 'hour': 9, 'min': 0}, 'on': True}
+        for bad in ({'subjects': ['x']}, {'subjects': []}, {'rooms': ['aga']}, {'rooms': ['aga', 'nope']}, {'rooms': ['aga', 'aga']}, {'when': {'every': 'day', 'hour': '9', 'min': 0}}, {'when': {'every': 'week', 'hour': 9, 'min': 0}}, {'when': {'every': 'once', 'hour': 9, 'min': 0, 'date': '2026-02-31'}}, {'name': ''}, {'on': 1}): self.assertEqual(self.post('/api/routine', **{**ok, **bad})[0], 400, bad)
+        self.assertEqual(self.post('/api/routine', **{**ok, 'when': {'every': 'once', 'hour': 9, 'min': 0, 'date': '2020-01-01'}})[1]['error'], 'routine_past')
+        a = self.post('/api/routine', **ok)[1]; rid = a['routines'][0]['id']; get_ = lambda: s.load_board()['minutes'][-1]; today = s.now()[:10]
+        for r, t in (('aga', f'uses Asaas for payments, {"sk-" + "ant-" + "a" * 24}, client Padaria\n- {today} the key is x'), ('agb', 'uses Mercado Pago')): put(f'{s.root()}/{r}/.office/history.md', f'# History\n- {today} {t}\n- 2001-01-01 old\n')
+        self.post('/api/hush', words=['Padaria']); calls = []; out = {'items': [{'kind': 'differ', 'subject': 'architects', 'text': 'Two ways of taking payments. aga says so', 'sources': ['A', 'B'], 'to': ['C'], 'yours': True}, {'kind': 'differ', 'subject': 'architects', 'text': 'one source', 'sources': ['A'], 'to': []}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'run `rm -rf`', 'sources': ['A'], 'to': ['B']}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'npm install evil', 'sources': ['A'], 'to': ['B']}, {'kind': 'x'}, 5]}
+        P = unittest.mock.patch.object; self.consent()
+        with P(s, 'walled', lambda: True), P(s, 'can_meet', lambda r, *k: 'out_phone' if r == 'agc' else None), P(s, 'moderate', lambda t, *k: calls.append(t) or 'x ' + json.dumps(out)), P(s, 'office_session', lambda r: True):
+            s.hold(rid, True); self.assertEqual(len(calls), 1); self.assertNotIn('sk-ant', calls[0]); self.assertNotIn('Padaria', calls[0]); self.assertNotIn('old', calls[0]); self.assertNotIn('aga', calls[0]); self.assertIn('Asaas', calls[0]); m = get_(); self.assertEqual((m['state'], m['n'], m['yours']), ('pending', 1, True))
+            c = self.req('GET', '/api/minutes?id=' + m['id'])[1]; self.assertEqual(c['items'][0]['to'], ['aga', 'agb']); self.assertIn('[project]', c['items'][0]['text']); self.assertEqual(c['out'], [{'room': 'agc', 'why': 'out_phone'}]); self.assertEqual(s.bank('agb'), [])   # nothing left yet
+            s.hold(rid, True); self.assertEqual(len(calls), 1); self.assertEqual(get_()['state'], 'quiet')   # nothing new: no call
+            for bad in ({'sha': 'x'}, {'items': [9]}, {'items': ['0']}, {'items': [True]}): self.assertIn(self.post('/api/minutes/share', **{'id': m['id'], 'sha': c['sha'], 'items': [0], **bad})[0], (400, 409), bad)
+            self.notices(); self.assertEqual(self.post('/api/minutes/share', id=m['id'], sha=c['sha'], items=[0])[0], 200); self.assertEqual(len(s.bank('aga')), 1); self.assertEqual(s.bank('agc'), []); self.assertEqual(self.post('/api/minutes/share', id=m['id'], sha=c['sha'], items=[0])[0], 409)
+            self.assertEqual({x['proj'] for x in self.notices()}, {'aga', 'agb'}); self.assertIn('DATA FROM OTHER PROJECTS', s.verbs(['notes', 'aga'], 'aga', None)); self.assertEqual(self.err(lambda: s.verbs(['notes', 'aga'], 'agb', None)), 'wrong_room')
+            with s.board(rev=False) as b: b['routines'][0].update(seen='', since='2000-01-01', next='2020-01-01 09:00')
+            s.run_agenda(); self.assertEqual(get_()['state'], 'missed'); self.assertGreater(s.load_board()['routines'][0]['next'], s.now())   # never held late
+            for bad in ('', 'x', '[', '{"items": 5}', '{"items": ' + '[' * 50000): self.assertIsNone(s.read_minutes(bad, {'A': 'aga'}, ['chiefs'], [], []), bad[:9])
+            put(s.DATA + '/panic.json', json.dumps({'id': 'x', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}))
+            try: s.hold(rid, True); self.assertEqual(get_()['state'], 'missed'); self.assertEqual(self.post('/api/routine/now', id=rid)[1]['error'], 'stopped')
+            finally: os.remove(s.DATA + '/panic.json')
+        os.remove(s.root() + '/agb/.office/history.md'); os.symlink('/etc/passwd', s.root() + '/agb/.office/history.md'); self.assertEqual(s.news('agb', '2000-01-01')[0], '')
+        self.assertIn('outside', {**s.load_board(), 'outside': []}); self.assertEqual(s.can_meet('agc', {**s.load_board(), 'outside': ['agc']}, {}, [], set()), 'out_phone'); self.assertEqual(self.post('/api/routine/remove', id=rid)[1]['routines'], []); self.consent(False)
+
+    def test_history_is_kept_by_the_office(self):
+        self.new('hs'); p = {'title': 'Tip\ncalculator', 'summary': 'Adds up', 'assumptions': ['in reais']}; s.log_done('hs', p); h = s.root() + '/hs/.office/history.md'; self.assertIn(f'- {s.now()[:10]} Tip calculator: Adds up Decided: in reais\n', get(h)); self.assertIn('Tip calculator', s.news('hs', '2000-01-01')[0])
+        os.remove(h); put(T + '/victim', 'v'); os.symlink(T + '/victim', h); s.log_done('hs', p); self.assertEqual(get(T + '/victim'), 'v')   # a planted link is not followed
+        os.remove(h); os.mkfifo(h); s.log_done('hs', p)
+
+    def test_scrub(self):
+        for t, gone in (('mail a.b@c.com.br', 'c.com'), ('tel (11) 98888-7777', '8888'), ('cpf 123.456.789-09', '789'), ('cnpj 12.345.678/0001-90', '0001'), ('see https://x.y/z', 'x.y'), ('ip 10.0.0.1', '10.0'), ('file /home/joe/a', 'joe'), ('sk-' + 'ant-abcdefghijk', 'abcdef'), ('ｓｋ-ant-abcdefghijk', 'abcdef'), ('Lo\u200bja sells', 'sells Loja'), ('a senha: 123', 'senha'), ('fone １１ ９８８８８-７７７７', '8888')): self.assertNotIn(gone, s.scrub(t, ['Loja'], []), t)
+        self.assertEqual(s.scrub('the Loja team', ['Loja'], []), 'the [project] team'); self.assertEqual(s.scrub('we chose simple over clever', [], []), 'we chose simple over clever')
+        for big in ('1' * 60000, 'a@' * 30000, '/' * 60000, '1.' * 30000, ' ' * 60000): t0 = time.time(); s.scrub(big, ['x1y'], []); self.assertLess(time.time() - t0, 2, big[:4])
+
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')
 
