@@ -58,6 +58,7 @@
   <label><span data-i18n="language"></span><select id="sLang"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label>
   <label><span data-i18n="projects_dir"></span><input id="sDir" required></label>
   <h3>Git</h3><label class="line"><input type="checkbox" id="sGit"><span data-i18n="git_init"></span></label><label><span data-i18n="git_name"></span><input id="sName" autocomplete="off"></label><label><span data-i18n="git_email"></span><input id="sMail" autocomplete="off"></label>
+  <h3 data-i18n="permissions"></h3><label class="line"><input type="checkbox" id="sAllow"><span data-i18n="allow_office"></span></label>
   <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button>
   <div class="foot"><p class="err" id="eSet" role="alert"></p><div class="row"><button data-i18n="save"></button><button type="button" class="soft" id="xSet" data-close data-i18n="cancel"></button></div></div></form></dialog>
 <script type="module">
@@ -203,13 +204,13 @@ function roundBox(r) {
 async function openSettings(first) {
   if ($('dSet').open) return; let s; try { s = await call('/api/settings'); } catch (x) { $('down').textContent = x.message; return; }
   $('tSet').textContent = t(first ? 'welcome' : 'settings'); $('sHello').hidden = $('xSet').hidden = !first; $('xSet').hidden = !!first; $('eSet').textContent = ''; $('sLang').value = s.language || document.documentElement.lang; $('sDir').value = s.projects_dir; $('sDir').disabled = s.locked.includes('projects_dir');
-  $('sGit').checked = s.git_init; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
+  $('sGit').checked = s.git_init; $('sAllow').checked = s.allow_office; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
 }
 $('sLang').onchange = () => { if (E.setup) start($('sLang').value).then(() => { $('tSet').textContent = t('welcome'); }); };
 $('bRound').onclick = () => $('sRounds').append(roundBox({ name: '', text: '', every: 240, from: 8, to: 20, rooms: [], on: false }));
 $('fSet').onsubmit = async e => { e.preventDefault();
   const rounds = [...$('sRounds').children].map(b => { const v = k => b.querySelector(`[data-f=${k}]`); return { id: b.dataset.id, name: v('name').value, text: v('text').value, every: +v('every').value, from: +v('from').value, to: +v('to').value, on: v('on').checked, rooms: [...b.querySelectorAll('.rm:checked')].map(i => i.value) }; });
-  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
+  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, allow_office: $('sAllow').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
 let lang;
 async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline'); return; }

@@ -84,7 +84,7 @@ def root():
 
 def get_settings():
     s = settings()
-    return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'git_name': s.get('git_name', ''),
+    return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'allow_office': s.get('allow_office', False), 'git_name': s.get('git_name', ''),
             'git_email': s.get('git_email', ''), 'rounds': s.get('rounds', default_rounds()), 'locked': ['projects_dir'] if s or os.environ.get('CLAUDEOFFICE_PROJECTS') else []}
 
 
@@ -122,7 +122,7 @@ def save_settings(d):
         if inside(data, p) or inside(p, data) or inside(p, ROOT): raise Err(400, 'root_bad')
         if not os.path.isdir(p) and not os.access(os.path.dirname(p), os.W_OK): raise Err(400, 'root_bad')
     os.makedirs(p, exist_ok=True)
-    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'git_name': name, 'git_email': email}
+    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'allow_office': bool(d.get('allow_office')), 'git_name': name, 'git_email': email}
     if rounds is not None: new['rounds'] = rounds
     write_atomic(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p)
@@ -498,6 +498,9 @@ def set_up_room(name, private):
     for f, t in (('board.md', BOARD), ('knowledge.md', '# Knowledge\n'), ('history.md', '# History\n')): create(os.path.join(d, f), t)
     if private: create(os.path.join(d, '.gitignore'), '*\n')   # existing repository: `git add -A` must not publish the room's memory
     create(r, template('room-template.md', name))
+    if settings().get('allow_office'):   # the director's choice: only the office command, never over an existing file
+        rules = [f'Bash({c}:*)' for c in dict.fromkeys((office_cmd(), os.path.join(DATA, 'office')))]
+        create(os.path.join(inside(name, '.claude'), 'settings.local.json'), json.dumps({'permissions': {'allow': rules}}, indent=1) + '\n')
     try: change_agent(name, 'chief', 'install')
     except Err as e:
         if e.args[1] != 'agent_edited': raise
@@ -517,6 +520,7 @@ def create_project(name, ags):
     except FileExistsError: raise Err(409, 'project_exists')
     for a in ags: change_agent(name, a, 'install')
     set_up_room(name, False)
+    create(os.path.join(p, '.gitignore'), '.claude/settings.local.json\n')
     create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
     return 201, {'name': name, 'warning': None if git_init(p) else 'git_failed'}
 

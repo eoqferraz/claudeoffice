@@ -182,7 +182,9 @@
   "cmd_ph": "commands (one per line, optional)",
   "wiki_empty": "Empty wiki. Put .md files in the wiki folder of the claudeoffice data.",
   "wiki_fail": "Could not load {0}.",
-  "wiki_index": "Index"
+  "wiki_index": "Index",
+  "permissions": "Permissions",
+  "allow_office": "New rooms may use the office command (cards and meetings) without asking each time"
  },
  "pt": {
   "bad_language": "Escolha um idioma.",
@@ -367,7 +369,9 @@
   "cmd_ph": "comandos (um por linha, opcional)",
   "wiki_empty": "Wiki vazia. Ponha arquivos .md na pasta wiki dos dados do claudeoffice.",
   "wiki_fail": "Não consegui carregar {0}.",
-  "wiki_index": "Índice"
+  "wiki_index": "Índice",
+  "permissions": "Permissões",
+  "allow_office": "Salas novas podem usar o comando do escritório (cartões e reuniões) sem pedir a cada vez"
  },
  "es": {
   "bad_language": "Elige un idioma.",
@@ -552,6 +556,8 @@
   "cmd_ph": "comandos (uno por línea, opcional)",
   "wiki_empty": "Wiki vacía. Pon archivos .md en la carpeta wiki de los datos de claudeoffice.",
   "wiki_fail": "No se pudo cargar {0}.",
-  "wiki_index": "Índice"
+  "wiki_index": "Índice",
+  "permissions": "Permisos",
+  "allow_office": "Las salas nuevas pueden usar el comando de la oficina (tarjetas y reuniones) sin preguntar cada vez"
  }
 }

@@ -101,6 +101,16 @@ class Test(Base):
         self.assertEqual(ag('chief', 'install', 'link'), 404); self.assertEqual(ag('chief', 'install', 'p2'), 409); self.assertEqual(self.post('/api/adopt', project='p2')[0], 409)
         self.assertEqual(os.listdir(out), []); self.assertEqual(self.req('GET', '/api/office')[0], 200)
 
+    def test_allow_office(self):
+        self.new('perm0'); self.assertFalse(os.path.exists(s.root() + '/perm0/.claude/settings.local.json'))   # off by default
+        self.post('/api/settings', language='en', allow_office=True)
+        try:
+            self.new('perm1'); r = json.loads(get(s.root() + '/perm1/.claude/settings.local.json'))['permissions']['allow']
+            self.assertTrue(r and all(re.fullmatch(r'Bash\(\S+/office:\*\)', x) for x in r)); self.assertIn('settings.local.json', get(s.root() + '/perm1/.gitignore'))
+            os.makedirs(s.root() + '/perm2/.claude'); put(s.root() + '/perm2/.claude/settings.local.json', '{}'); self.assertEqual(self.post('/api/adopt', project='perm2')[0], 200)
+            self.assertEqual(get(s.root() + '/perm2/.claude/settings.local.json'), '{}')
+        finally: self.post('/api/settings', language='en')
+
     def test_adopt(self):
         p = s.root() + '/old'; os.mkdir(p); put(p + '/CLAUDE.md', 'mine'); room = lambda: next(x for x in s.office()['projects'] if x['name'] == 'old')
         self.assertFalse(room()['ready']); self.assertEqual(self.req('GET', '/api/board?project=old')[0], 404)
