@@ -1,6 +1,6 @@
 ---
 name: characterization-test-writer
-description: Dado um trecho de código legado sem testes, escreve testes de caracterização no estilo Michael Feathers — documentando o comportamento ATUAL, não o ideal. Auto-detecta o framework de testes (RSpec, Minitest, Jest, PHPUnit, PyTest) e usa a sintaxe correta.
+description: Given legacy code without tests, writes characterization tests in the style of Michael Feathers, documenting CURRENT behavior, not ideal behavior. Auto-detects the test framework (RSpec, Minitest, Jest, PHPUnit, PyTest) and uses the right syntax.
 tools: ["Read", "Write", "Bash", "Grep", "Glob"]
 model: sonnet
 ---

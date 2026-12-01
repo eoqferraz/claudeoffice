@@ -1,7 +1,5 @@
-kanban.json
 *.log
 *.pid
 *.tmp
+*.sock
 __pycache__/
-wiki/
-*.bak*

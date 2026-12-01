@@ -1,6 +1,6 @@
 ---
 name: legacy-mapper
-description: Agente de primeiro contato para codebases desconhecidas. Produz relatório estruturado com: stack detectado, visão arquitetural, mapa de dependências, candidatos a código morto, e situação de testes (framework, cobertura estimada, arquivos sem teste). Execute antes de qualquer trabalho num repositório novo.
+description: First-contact agent for unknown codebases. Produces a structured report with the detected stack, architectural overview, dependency map, dead code candidates and test situation (framework, estimated coverage, untested files). Run it before any work in a new repository.
 tools: ["Read", "Bash", "Grep", "Glob"]
 model: sonnet
 ---

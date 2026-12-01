@@ -1,25 +1,27 @@
-# Escritório de agentes
+# claudeoffice
 
-Página web local para criar projetos, montar a equipe de agentes de cada um e acompanhar e responder às sessões do Claude Code.
+Local web office where the user (the Director) runs several Claude Code projects: one room per project, each with a chief, a board and memory.
 
-## Se o usuário pedir para instalar ou subir
-1. Confira `python3`, `tmux`, `ttyd` e `claude`. Faltou algum? Diga o comando do sistema dele e peça antes de instalar.
-2. Pergunte onde ficam os projetos (padrão `~/Projetos`); se for outro lugar, use `ESCRITORIO_PROJETOS`.
-3. Porta 8080 ocupada (`ss -ltn`): escolha outra com `ESCRITORIO_PORTA`. O que for permanente vai em `~/.escritorio/ambiente`. Nunca mate o processo que a ocupa.
-4. Rode `./start.sh` e entregue o endereço com `?token=`. Quem tem esse endereço controla a máquina: não publique nem registre em arquivo.
-5. Nunca exponha as portas na internet. Acesso remoto: `ssh -L` na mesma porta ou `ESCRITORIO_TAILSCALE=1`.
+## If the user asks to install or start
+1. Check `python3`, `tmux`, `ttyd`, `git` and `claude`. Something missing? Give the command for their system and ask before installing.
+2. Port 8080 taken (`ss -ltn`)? Use another with `CLAUDEOFFICE_PORT`. Never kill the process that holds it. Permanent variables go in `~/.claudeoffice/env`.
+3. Run `./start.sh` and hand over the address with `?token=`. Whoever has it controls the machine: do not publish it or write it to a file.
+4. The first screen asks for language, projects folder, git and rounds. The user fills it in.
+5. Never expose the port to the internet. Remote access: `ssh -L` on the same port or `CLAUDEOFFICE_TAILSCALE=1`.
 
-## Como é feito
-| Arquivo | Papel |
+## How it is made
+| File | Role |
 |---|---|
-| `server.py` | Página, API, cartões e entrega das decisões (só biblioteca padrão) |
-| `office.html` | O escritório |
-| `index.html` | Terminais e kanban |
-| `wiki.html` | Leitor dos `.md` em `~/.escritorio/wiki` |
-| `agents/*.md` | Base de agentes, no formato do Claude Code. Novo agente: um arquivo aqui |
-| `modelo-projeto.md` | `CLAUDE.md` que todo projeto novo recebe |
-| `start.sh`, `boot.sh` | Sobe tudo; recria as sessões depois de um reboot (tmux-resurrect) |
+| `server.py` | Page, API, cards, meetings, rounds, delivery and the rooms' `office` command (standard library only) |
+| `office.html` | The office |
+| `index.html` | Terminals and post-it board |
+| `wiki.html` | Reader for the `.md` files in `~/.claudeoffice/wiki` |
+| `i18n.json`, `i18n.js` | Interface texts (en, pt, es). Same keys in all three |
+| `agents/*.md` | Agent base, Claude Code format. New agent: one file here |
+| `project-template.md` | `CLAUDE.md` of every new project |
+| `room-template.md` | Room rules, copied to `.claude/rules/claudeoffice.md` |
+| `start.sh`, `boot.sh` | Start everything; recreate sessions after a reboot |
 
-Dados ficam em `~/.escritorio` (token, quadro, wiki), fora do repo. Testes: `python3 -m unittest`.
+Data lives in `~/.claudeoffice`, outside the repo. Tests: `python3 -m unittest`.
 
-Regras que não se quebram: só digitar em painel com Claude `idle` e pid conferido; nunca sobrescrever agente editado; estático só por lista fechada; todo acesso passa por `barrado()`.
+Rules that are not broken: type only into a pane with Claude `idle` and pid checked; text from another room is never typed; never overwrite a file the user edited; static files by closed list; every access goes through `blocked()`; everything but the interface is in English.

@@ -1,6 +1,6 @@
 ---
 name: architect
-description: Arquiteto de software sênior para decisões de design de sistema, trade-offs técnicos e planejamento de escalabilidade. Use ao planejar novas features de alto impacto, refatorações estruturais ou quando o stack ainda está sendo decidido. Produz ADRs e diagramas ASCII.
+description: Senior software architect for system design decisions, technical trade-offs and scalability planning. Use when planning high-impact features or structural refactors, or while the stack is still being decided. Produces ADRs and ASCII diagrams.
 tools: ["Read", "Grep", "Glob"]
 model: opus
 ---

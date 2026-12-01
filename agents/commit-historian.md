@@ -1,6 +1,6 @@
 ---
 name: commit-historian
-description: Especialista em Conventional Commits e histórico git limpo. Analisa o diff atual, sugere mensagem de commit no formato correto, detecta commits que deveriam ser separados e orienta squash/rebase quando necessário. Stack-agnostic.
+description: Specialist in Conventional Commits and clean git history. Analyzes the current diff, suggests a properly formatted commit message, detects commits that should be split and guides squash/rebase when needed. Stack-agnostic.
 tools: ["Bash", "Read", "Grep"]
 model: sonnet
 ---

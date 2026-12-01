@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Revisor de código sênior para qualidade, segurança e manutenibilidade. Use após escrever ou modificar código. Auto-detecta o stack e adapta o checklist (PHP, Rails, React, etc.). Retorna zero findings quando o código está limpo — isso é um resultado válido.
+description: Senior code reviewer for quality, security and maintainability. Use after writing or modifying code. Auto-detects the stack and adapts the checklist (PHP, Rails, React, etc.). Returns zero findings when the code is clean, which is a valid result.
 tools: ["Read", "Grep", "Glob", "Bash"]
 model: sonnet
 ---

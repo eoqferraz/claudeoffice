@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Escritório</title>
+<title>claudeoffice</title>
 <link rel="icon" href="data:,">
 <style>
   :root { --taco:#b5713a; --taco2:#9c5d2c; --lousa:#24574a; --azulejo:#2a6a96; --mostarda:#e8ab2e; --carbono:#262a52; --reboco:#cfe2da; --chao:#8fb4bd; --papel:#fbfdfc; --tijolo:#b53c32; }
@@ -10,158 +10,214 @@
   html, body { margin: 0; height: 100%; }
   body { display: grid; grid-template: auto 1fr / 1fr 340px; background: var(--chao); color: var(--carbono); font: 16px/1.45 'Avenir Next', 'Century Gothic', 'URW Gothic', Futura, 'Trebuchet MS', sans-serif; }
   header { grid-column: 1 / -1; display: flex; gap: 6px 18px; align-items: center; flex-wrap: wrap; padding: 10px 20px; background: var(--lousa); color: #fff; }
-  header h1 { font-size: 22px; margin: 0; font-weight: 700; }
-  header a { color: #fff; } header .fim { margin-left: auto; }
-  #maq.alerta { background: var(--mostarda); color: var(--carbono); padding: 2px 10px; border-radius: 3px; }
+  header h1 { font-size: 22px; margin: 0; } header a { color: #fff; } header .end { margin-left: auto; }
+  #mach.warn { background: var(--mostarda); color: var(--carbono); padding: 2px 10px; border-radius: 3px; }
+  #down { background: var(--tijolo); padding: 2px 10px; border-radius: 3px; } #down:empty { display: none; }
   button { font: inherit; border: 0; border-radius: 4px; padding: 8px 14px; background: var(--azulejo); color: #fff; cursor: pointer; }
-  button.leve { background: #dfeaea; color: var(--carbono); } button[aria-pressed=true] { background: var(--mostarda); } button:disabled { opacity: .5; }
+  button.soft { background: #dfeaea; color: var(--carbono); } button[aria-pressed=true] { background: var(--mostarda); color: var(--carbono); } button:disabled { opacity: .5; }
   header button { background: var(--mostarda); color: var(--carbono); font-weight: 600; }
   :focus-visible { outline: 3px solid var(--mostarda); outline-offset: 2px; }
-  #cena { width: 100%; height: 100%; min-height: 0; display: block; }
   main { min-height: 0; min-width: 0; position: relative; overflow: auto; }
-  #falha { background: var(--tijolo); color: #fff; padding: 2px 10px; border-radius: 3px; } #falha:empty { display: none; }
-  .pe { position: sticky; bottom: -22px; background: var(--papel); padding: 10px 0; }
-  #vazio { position: absolute; inset: 0; display: none; place-content: start center; padding-top: 12vh; text-align: center; padding: 20px; }
-  .sala { cursor: pointer; outline: none; } .sala:focus-visible { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px var(--mostarda)); } .sala:hover .piso, .sala:focus-visible .piso { stroke: var(--mostarda); stroke-width: 5; }
-  .gente { transition: transform 2.6s cubic-bezier(.45,.05,.4,1); }
-  .digita { animation: d .45s ease-in-out infinite alternate; } @keyframes d { to { transform: translateY(-2px); } }
+  #scene { width: 100%; height: 100%; display: block; }
+  #empty { position: absolute; inset: 0 0 auto; display: none; padding: 5vh 20px; text-align: center; }
+  .hit { cursor: pointer; outline: none; } .hit:focus-visible { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px var(--mostarda)); }
+  .hit:hover > .floor, .hit:focus-visible > .floor { stroke: var(--mostarda); stroke-width: 5; }
+  .walker { transition: transform 2.6s cubic-bezier(.45,.05,.4,1); pointer-events: none; }
+  .types { animation: d .45s ease-in-out infinite alternate; } @keyframes d { to { transform: translateY(-2px); } }
   aside { background: var(--papel); padding: 18px; overflow-y: auto; }
   aside h2 { margin: 0 0 4px; font-size: 20px; } aside p { margin: 0 0 12px; }
-  .decisao { border-top: 2px solid var(--azulejo); padding: 12px 0 16px; }
-  .decisao b { display: block; } .decisao .ops { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .decisao .ops button { text-align: left; }
+  .decision { border-top: 2px solid var(--azulejo); padding: 12px 0 16px; } .decision b { display: block; }
+  .opts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; } .opts button { text-align: left; }
   dialog { border: 0; border-radius: 6px; padding: 22px; width: min(780px, 94vw); max-height: 90vh; color: var(--carbono); background: var(--papel); }
-  dialog::backdrop { background: rgba(38,42,82,.6); }
-  dialog h2 { margin: 0 0 10px; } dialog h3 { margin: 16px 0 6px; font-size: 16px; }
-  input[type=text] { font: inherit; width: 100%; padding: 9px; border: 2px solid var(--azulejo); border-radius: 4px; }
-  .crachas { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
-  .cracha { display: flex; gap: 9px; padding: 9px; background: #e6f0ee; border-top: 6px solid var(--c); cursor: pointer; font-size: 14px; line-height: 1.3; }
-  .cracha:has(:checked) { background: #fbe7b6; } .cracha small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .linha { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; } .erro { color: var(--tijolo); min-height: 1.4em; }
+  dialog::backdrop { background: rgba(38,42,82,.6); } dialog h2 { margin: 0 0 10px; } dialog h3 { margin: 18px 0 6px; font-size: 17px; }
+  label { display: block; margin-top: 10px; } label.line { display: flex; gap: 8px; align-items: center; }
+  input:not([type=checkbox]), textarea, select { font: inherit; width: 100%; padding: 8px; border: 2px solid var(--azulejo); border-radius: 4px; background: #fff; color: inherit; }
+  textarea { resize: vertical; } #wText { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
+  .badge { display: flex; gap: 9px; margin: 0; padding: 9px; background: #e6f0ee; border-top: 6px solid var(--c); cursor: pointer; font-size: 14px; line-height: 1.3; }
+  .badge:has(:checked) { background: #fbe7b6; } .badge small { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; } .err { color: var(--tijolo); min-height: 1.4em; margin: 8px 0 0; }
+  .foot { position: sticky; bottom: -22px; background: var(--papel); padding: 4px 0 14px; }
+  .round { border-left: 6px solid var(--mostarda); padding: 4px 0 10px 14px; margin: 12px 0; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .says { margin: 8px 0; padding: 8px 12px; background: #e6f0ee; border-left: 6px solid var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
   @media (max-width: 800px) { body { grid-template: auto auto 60vh / 1fr; height: auto; } aside { order: 1; max-height: 45vh; } main { order: 2; } }
-  @media (prefers-reduced-motion: reduce) { .gente { transition: none; } .digita { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .walker { transition: none; } .types { animation: none; } }
 </style>
-<header><h1>Escritório</h1><span id="maq"></span><span id="falha" role="status"></span><a href="/terminais">Terminais</a><a href="/terminais#kanban">Kanban</a><a href="/wiki.html">Wiki</a><button class="fim" id="bNovo" disabled>Novo projeto</button></header>
-<main><svg id="cena" role="group" xmlns="http://www.w3.org/2000/svg" aria-label="Planta do escritório"><g id="salas"></g><g id="fila"></g></svg>
-  <div id="vazio"><h2>O escritório está vazio</h2><p>Crie o primeiro projeto e escolha a equipe.</p><p><button id="bVazio">Novo projeto</button></p></div></main>
-<aside><h2>Sua mesa</h2><p id="resumo" aria-live="polite" tabindex="-1"></p><div id="decisoes"></div><div id="plantao"></div><p><small>Clique numa sala para abrir. Luz verde: trabalhando. Amarela: livre. Azul: comando rodando. Vermelha: pede você no terminal. Cinza: fechada.</small></p></aside>
-<dialog id="dNovo" aria-labelledby="tNovo"><form id="fNovo"><h2 id="tNovo">Novo projeto</h2><label>Nome da pasta<input type="text" id="nome" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" autocomplete="off" title="Letras, números, _ e -, até 40 caracteres"><small>Letras, números, _ e -, até 40 caracteres.</small></label>
-  <h3>Equipes prontas</h3>
-  <div class="linha" id="prontas"></div><div id="base"></div><div class="pe"><p class="erro" id="eNovo" role="alert"></p>
-  <div class="linha"><button id="cNovo">Criar projeto</button><button type="button" class="leve" id="xNovo">Cancelar</button></div></div></form></dialog>
-<dialog id="dSala" aria-labelledby="sNome"><h2 id="sNome"></h2><p id="sStatus"></p><div class="linha"><button id="sAbrir"></button><button class="leve" id="xSala">Fechar</button></div>
-  <p class="erro" id="eSala" role="alert"></p><div id="sBase"></div></dialog>
+<header><h1>claudeoffice</h1><span id="mach"></span><span id="down" role="status"></span><a href="/terminals" data-i18n="terminals"></a><a href="/terminals#kanban" data-i18n="kanban"></a><a href="/wiki.html" data-i18n="wiki"></a><button class="end" id="bNew" data-i18n="new_project" disabled></button></header>
+<main><svg id="scene" role="group" xmlns="http://www.w3.org/2000/svg" data-i18n-aria-label="floor"><g id="rooms"></g><g id="walkers"></g></svg>
+  <div id="empty"><h2 data-i18n="empty_title"></h2><p data-i18n="empty_text2"></p><button id="bEmpty" data-i18n="new_project"></button></div></main>
+<aside><h2 data-i18n="your_desk"></h2><p id="sum" aria-live="polite" tabindex="-1"></p><div id="decisions"></div><div id="extra"></div><p><small data-i18n="legend"></small></p></aside>
+<dialog id="dNew" aria-labelledby="tNew"><form id="fNew"><h2 id="tNew" data-i18n="new_project"></h2><label><span data-i18n="folder_name"></span><input id="pName" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}" autocomplete="off" data-i18n-title="bad_name"><small data-i18n="bad_name"></small></label>
+  <h3 data-i18n="ready_teams"></h3><div class="row" id="teams"></div><div id="base"></div>
+  <div class="foot"><p class="err" id="eNew" role="alert"></p><div class="row"><button id="cNew" data-i18n="create_project"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></form></dialog>
+<dialog id="dRoom" aria-labelledby="rName"><h2 id="rName"></h2><p id="rInfo"></p><div class="row"><button id="rOpen"></button><button class="soft" data-close data-i18n="close"></button></div><p class="err" id="eRoom" role="alert"></p>
+  <div id="rSetup"><p data-i18n="set_up_hint"></p><button id="bSetup" data-i18n="set_up_room"></button></div>
+  <div id="rWall"><h3><label for="wText" data-i18n="board"></label></h3><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBase"></div></dialog>
+<dialog id="dMeet" aria-labelledby="tMeet"><h2 id="tMeet" data-i18n="meeting_room"></h2><div id="mList"></div><p class="err" id="eMeet" role="alert"></p><div class="row"><button class="soft" data-close data-i18n="close"></button></div></dialog>
+<dialog id="dSet" aria-labelledby="tSet"><form id="fSet"><h2 id="tSet"></h2><p id="sHello" data-i18n="welcome_text"></p>
+  <label><span data-i18n="language"></span><select id="sLang"><option value="en">English</option><option value="pt">Português</option><option value="es">Español</option></select></label>
+  <label><span data-i18n="projects_dir"></span><input id="sDir" required></label>
+  <h3>Git</h3><label class="line"><input type="checkbox" id="sGit"><span data-i18n="git_init"></span></label><label><span data-i18n="git_name"></span><input id="sName" autocomplete="off"></label><label><span data-i18n="git_email"></span><input id="sMail" autocomplete="off"></label>
+  <h3 data-i18n="rounds"></h3><small data-i18n="rounds_hint"></small><div id="sRounds"></div><button type="button" class="soft" id="bRound" data-i18n="round_add"></button>
+  <div class="foot"><p class="err" id="eSet" role="alert"></p><div class="row"><button data-i18n="save"></button><button type="button" class="soft" id="xSet" data-close data-i18n="cancel"></button></div></div></form></dialog>
 <script type="module">
+import { t, start } from '/i18n.js';
 const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
-const el = (t, a = {}, ...f) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); e.append(...f); return e; };
-const h = (t, p = {}, ...f) => { const e = Object.assign(document.createElement(t), p); e.append(...f); return e; };
-const post = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(j.error || 'Não deu certo. Tente de novo.'); return j; };
-const matiz = s => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7), cor = s => `hsl(${matiz(s)} 48% 45%)`;
-const AREAS = { Planejar: ['architect', 'planner', 'story-writer', 'story-challenger'], Construir: ['tdd-guide', 'characterization-test-writer', 'legacy-mapper', 'refactor-cleaner'],
-  Revisar: ['code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], Operar: ['chefe', 'doc-updater', 'commit-historian'] };
-const PRONTAS = { 'Fluxo completo': ['architect', 'planner', 'tdd-guide', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer', 'chefe'], 'Código legado': ['legacy-mapper', 'characterization-test-writer', 'refactor-cleaner', 'code-reviewer'], 'Só revisão': ['code-reviewer', 'security-reviewer'] };
-const ST = { busy: ['Trabalhando', '#39a85b'], idle: ['Livre', '#e8ab2e'], waiting: ['Pedindo permissão', '#b53c32'], shell: ['Comando rodando', '#2a6a96'], abrindo: ['Confirme no terminal', '#b53c32'] };
-const st = s => ST[s] || (s ? [s, '#777'] : ['Fechado', '#8a8f9c']);
+const el = (n, a = {}, ...f) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); e.append(...f); return e; };
+const h = (n, p = {}, ...f) => { const e = Object.assign(document.createElement(n), p); e.append(...f); return e; };
+const call = async (u, b) => { const r = await fetch(u, b && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(t(j.error || 'failed', j.arg)); return j; };
+const color = s => `hsl(${[...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7)} 48% 45%)`;
+const AREAS = { area_plan: ['architect', 'planner', 'story-writer', 'story-challenger'], area_build: ['tdd-guide', 'characterization-test-writer', 'legacy-mapper', 'refactor-cleaner'],
+  area_review: ['code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], area_run: ['chief', 'doc-updater', 'commit-historian'] };
+const TEAMS = { team_full: ['architect', 'planner', 'tdd-guide', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], team_legacy: ['legacy-mapper', 'characterization-test-writer', 'refactor-cleaner', 'code-reviewer'], team_review: ['code-reviewer', 'security-reviewer'] };
+const LIGHT = { busy: '#39a85b', idle: '#e8ab2e', waiting: '#b53c32', shell: '#2a6a96', opening: '#b53c32' };
+const stat = s => [!s ? t('closed') : LIGHT[s] ? t(s) : s, LIGHT[s] || '#8a8f9c'];
+const cut = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
 
-// ---------- desenho isométrico ----------
-const U = 22, L = 7, V = 3.4;
+// ---------- isometric drawing ----------
+const U = 22, L = 7, V = 4.4, Z = 4;
 const P = (x, y, z = 0) => [(x - y) * U * .866, (x + y) * U * .5 - z * U];
-const poli = (pts, fill, a = {}) => el('polygon', { points: pts.map(p => P(...p).map(n => n.toFixed(1)).join()).join(' '), fill, ...a });
-const caixa = (x, y, z, w, d, a, c) => el('g', {}, poli([[x, y, z + a], [x + w, y, z + a], [x + w, y + d, z + a], [x, y + d, z + a]], c[0]),
-  poli([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, z + a], [x, y + d, z + a]], c[1]), poli([[x + w, y, z], [x + w, y + d, z], [x + w, y + d, z + a], [x + w, y, z + a]], c[2]));
-const MAD = ['#d9a066', '#a5692f', '#8a5424'];
-function pessoa(c, papel) {
-  const g = el('g', {}, el('ellipse', { cx: 0, cy: 0, rx: 10, ry: 5, fill: '#0003' }), el('path', { d: 'M-8 0V-17Q-8 -25 0 -25Q8 -25 8 -17V0Q0 4 -8 0Z', fill: c }),
-    el('circle', { cx: 0, cy: -31, r: 7.5, fill: ['#8d5a3b', '#c98d64', '#5d3a26', '#e3b58f'][c.length % 2 + (c.charCodeAt(4) % 2) * 2] }), el('path', { d: 'M-8 -32Q-7 -40 0 -40Q8 -40 8 -32Q3 -36 -8 -32Z', fill: '#2b1d18' }));
-  if (papel) g.append(el('rect', { x: 5, y: -22, width: 11, height: 14, fill: '#fff', stroke: '#262a52', transform: 'rotate(8 5 -22)' }));
+const poly = (pts, fill, a = {}) => el('polygon', { points: pts.map(p => P(...p).map(n => n.toFixed(1)).join()).join(' '), fill, ...a });
+const box = (x, y, z, w, d, a, c) => el('g', {}, poly([[x, y, z + a], [x + w, y, z + a], [x + w, y + d, z + a], [x, y + d, z + a]], c[0]),
+  poly([[x, y + d, z], [x + w, y + d, z], [x + w, y + d, z + a], [x, y + d, z + a]], c[1]), poly([[x + w, y, z], [x + w, y + d, z], [x + w, y + d, z + a], [x + w, y, z + a]], c[2]));
+const WOOD = ['#d9a066', '#a5692f', '#8a5424'], DARK = ['#7b4a2a', '#5c3519', '#4a2a13'];
+const right = (X, Y, x1, x2, z1, z2, c) => poly([[X + x1, Y, z1], [X + x2, Y, z1], [X + x2, Y, z2], [X + x1, Y, z2]], c);
+const left = (X, Y, y1, y2, z1, z2, c) => poly([[X, Y + y1, z1], [X, Y + y2, z1], [X, Y + y2, z2], [X, Y + y1, z2]], c);
+const wr = (X, Y, x, z, size, txt, fill, bold) => { const [a, b] = P(X + x, Y, z); return el('text', { transform: `matrix(.866 .5 0 1 ${a} ${b})`, 'font-size': size, fill, 'font-weight': bold ? 700 : 400 }, txt); };
+const wl = (X, Y, y, z, size, txt, fill, bold) => { const [a, b] = P(X, Y + y, z); return el('text', { transform: `matrix(.866 -.5 0 1 ${a} ${b})`, 'font-size': size, fill, 'font-weight': bold ? 700 : 400 }, txt); };
+function person(c, paper, star) {
+  const g = el('g', {}, el('ellipse', { rx: 10, ry: 5, fill: '#0003' }), el('path', { d: 'M-8 0V-17Q-8 -25 0 -25Q8 -25 8 -17V0Q0 4 -8 0Z', fill: c }),
+    el('circle', { cy: -31, r: 7.5, fill: ['#8d5a3b', '#c98d64', '#5d3a26', '#e3b58f'][c.length % 2 + c.charCodeAt(5) % 2 * 2] }), el('path', { d: 'M-8 -32Q-7 -40 0 -40Q8 -40 8 -32Q3 -36 -8 -32Z', fill: '#2b1d18' }));
+  if (star) g.append(el('path', { d: 'M0 -22l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5z', fill: '#e8ab2e' }));
+  if (paper) g.append(el('rect', { x: 5, y: -22, width: 11, height: 14, fill: '#fff', stroke: '#262a52', transform: 'rotate(8 5 -22)' }));
   return g;
 }
-function sala(p, X, Y) {
-  const [txt, luz] = st(p.status), g = el('g', { class: 'sala', tabindex: 0, role: 'button', 'data-p': p.name, 'aria-label': `${p.name}: ${txt}, ${Object.keys(p.agentes).length} agentes` });
-  g.append(poli([[X, Y, 0], [X + L, Y, 0], [X + L, Y + L, 0], [X, Y + L, 0]], 'var(--taco)', { class: 'piso', 'stroke-linejoin': 'round' }));
-  for (let i = 0; i < L; i++) for (let j = 0; j < L; j++) if ((i + j) % 2) g.append(poli([[X + i, Y + j], [X + i + 1, Y + j], [X + i + 1, Y + j + 1], [X + i, Y + j + 1]], 'var(--taco2)', { opacity: .55 }));
-  g.append(poli([[X, Y, 0], [X, Y + L, 0], [X, Y + L, 3], [X, Y, 3]], '#b9d1c8'), poli([[X, Y, 0], [X + L, Y, 0], [X + L, Y, 3], [X, Y, 3]], 'var(--reboco)'),
-    poli([[X, Y, 0], [X + L, Y, 0], [X + L, Y, .8], [X, Y, .8]], 'var(--azulejo)'), poli([[X, Y, 0], [X, Y + L, 0], [X, Y + L, .8], [X, Y, .8]], '#215a82'),
-    poli([[X + .6, Y, 1.1], [X + L - .6, Y, 1.1], [X + L - .6, Y, 2.7], [X + .6, Y, 2.7]], 'var(--lousa)'));
-  const [tx, ty] = P(X + 1, Y, 1.9), nome = el('text', { transform: `matrix(.866 .5 0 1 ${tx} ${ty})`, fill: '#fff', 'font-size': Math.min(18, 150 / p.name.length), 'font-weight': 700 }, p.name);
-  g.append(nome, el('text', { transform: `matrix(.866 .5 0 1 ${tx} ${ty + 15})`, fill: '#e8f3ee', 'font-size': 11.5 }, txt + (Object.keys(p.agentes).length > 6 ? ` (+${Object.keys(p.agentes).length - 6})` : '')));
-  const ags = Object.keys(p.agentes).slice(0, 6), pos = [[1, 1], [3, 1], [5, 1], [1, 3.6], [3, 3.6], [5, 3.6]];
-  ags.map((a, i) => [a, pos[i]]).sort((a, b) => a[1][0] + a[1][1] - b[1][0] - b[1][1]).forEach(([a, [dx, dy]], i) => {
-    const [px, py] = P(X + dx + .55, Y + dy - .05), quem = pessoa(cor(a)); if (p.status === 'busy') { quem.setAttribute('class', 'digita'); quem.style.animationDelay = `${-i * .13}s`; }
-    g.append(el('g', { transform: `translate(${px} ${py})` }, el('title', {}, a), quem), caixa(X + dx, Y + dy + .2, .0, 1.3, .9, .9, MAD), caixa(X + dx + .35, Y + dy + .45, .9, .65, .1, .55, p.status === 'busy' ? ['#333', '#8ff0b0', '#222'] : ['#333', '#4a5068', '#222']));
+const hit = (label, id, fn) => { const g = el('g', { class: 'hit', tabindex: 0, role: 'button', 'data-k': id, 'aria-label': label }); g.onclick = e => { e.stopPropagation(); fn(); }; g.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === g) { e.preventDefault(); fn(); } }; return g; };
+function shell(g, X, Y, w, d, f1, f2) {
+  g.append(poly([[X, Y], [X + w, Y], [X + w, Y + d], [X, Y + d]], f1, { class: 'floor', 'stroke-linejoin': 'round' }));
+  for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) if ((i + j) % 2) g.append(poly([[X + i, Y + j], [X + i + 1, Y + j], [X + i + 1, Y + j + 1], [X + i, Y + j + 1]], f2));
+  g.append(left(X, Y, 0, d, 0, Z, '#b9d1c8'), right(X, Y, 0, w, 0, Z, 'var(--reboco)'), right(X, Y, 0, w, 0, .7, 'var(--azulejo)'), left(X, Y, 0, d, 0, .7, '#215a82'));
+}
+function room(p, X, Y) {
+  const [txt, light] = stat(p.status), g = hit(`${p.name}: ${txt}. ${t('now')}: ${p.now.join(', ') || '-'}. ${t('parking')}: ${p.parkingTotal}`, p.name, () => openRoom(p.name));
+  shell(g, X, Y, L, L, 'var(--taco)', 'var(--taco2)');
+  g.append(right(X, Y, .5, L - .4, 1.05, 3.75, 'var(--lousa)'), wr(X, Y, .75, 3.15, Math.min(14, 150 / p.name.length), p.name, '#fff', 1), wr(X, Y, .75, 2.62, 9.5, txt, '#bfe3d3'));
+  p.now.slice(0, 2).forEach((x, i) => g.append(wr(X, Y, .75, 2 - i * .55, 9.5, '• ' + cut(x, 23), '#fff6d8')));
+  if (p.ready) { g.append(left(X, Y, .5, L - .5, 1.05, 3.75, '#fdfefe'), wl(X, Y, L - .8, 3.2, 10.5, `${t('parking')} (${p.parkingTotal})`, '#262a52', 1)); p.parking.slice(0, 3).forEach((x, i) => g.append(wl(X, Y, L - .8, 2.6 - i * .55, 9.5, '• ' + cut(x, 23), '#262a52'))); }
+  const ids = Object.keys(p.agents).sort((a, b) => (b === 'chief') - (a === 'chief')), more = ids.length - 6, pos = [[1, 1], [3, 1], [5, 1], [1, 3.8], [3, 3.8], [5, 3.8]];
+  ids.slice(0, 6).map((a, i) => [a, pos[i]]).sort((a, b) => a[1][0] + a[1][1] - b[1][0] - b[1][1]).forEach(([a, [dx, dy]], i) => {
+    const [px, py] = P(X + dx + .55, Y + dy - .05), who = person(color(a), false, a === 'chief'); if (p.status === 'busy') { who.setAttribute('class', 'types'); who.style.animationDelay = `${-i * .13}s`; }
+    g.append(el('g', { transform: `translate(${px} ${py})` }, el('title', {}, a), who), box(X + dx, Y + dy + .2, 0, 1.3, .9, .9, a === 'chief' ? DARK : WOOD), box(X + dx + .35, Y + dy + .45, .9, .65, .1, .55, ['#333', p.status === 'busy' ? '#8ff0b0' : '#4a5068', '#222']));
   });
-  g.append(caixa(X + L - .9, Y + L - .6, 0, .35, .35, 1.7, ['#555', '#444', '#333']), el('circle', { cx: P(X + L - .72, Y + L - .42, 2.1)[0], cy: P(X + L - .72, Y + L - .42, 2.1)[1], r: 9, fill: luz, stroke: '#fff', 'stroke-width': 2 }));
-  g.onclick = () => abrirSala(p.name); g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirSala(p.name); } };
+  const [cx, cy] = P(X + L - .72, Y + L - .42, 2.1); g.append(box(X + L - .9, Y + L - .6, 0, .35, .35, 1.7, ['#555', '#444', '#333']), el('circle', { cx, cy, r: 9, fill: light, stroke: '#fff', 'stroke-width': 2 }));
+  if (more > 0) { const [a, b] = P(X + L / 2, Y + L - .5); g.append(el('text', { x: a, y: b, 'font-size': 12, 'text-anchor': 'middle', fill: '#fff' }, `+${more}`)); }
+  return g;
+}
+function boss(X, Y) {
+  const g = el('g'), W = 9; shell(g, X, Y, W, L, '#e4f0f0', '#7fb0cc');
+  const pins = hit(t('post_its'), '>pins', () => location.href = '/terminals#kanban');
+  pins.append(right(X, Y, .4, W - .4, .95, 3.8, '#c89a62'));
+  ['director', 'doing', 'waiting', 'done'].forEach((c, i) => { const x0 = .65 + i * 2; pins.append(wr(X, Y, x0, 3.4, 7, cut(t('col_' + c), 10), '#3a2410', 1));
+    (E.columns[c] || []).slice(0, 8).forEach((p, k) => { const x = x0 + k % 3 * .58, z = 2.6 - Math.floor(k / 3) * .62; pins.append(right(X, Y, x, x + .5, z, z + .52, `hsl(${[...p].reduce((n, q) => (n * 31 + q.charCodeAt(0)) % 360, 7)} 80% 78%)`)); }); });
+  g.append(pins, wl(X, Y, L - .6, 2.9, 14, cut(t('director_room'), 18), '#262a52', 1));
+  const cab = hit(t('settings'), '>settings', () => openSettings()); cab.append(box(X + .3, Y + 4.4, 0, 1.2, 1.9, 2.2, ['#8f9bb3', '#6f7b95', '#5b667e']));
+  for (const z of [.35, 1.05, 1.75]) { const [a, b] = P(X + 1.5, Y + 5.35, z); cab.append(el('circle', { cx: a, cy: b, r: 3, fill: '#e8ab2e' })); }
+  const [sx, sy] = P(X + .9, Y + 5.35, 2.55); cab.append(el('text', { x: sx, y: sy, 'text-anchor': 'middle', 'font-size': 22, fill: '#262a52' }, '⚙')); g.append(cab);
+  const [px, py] = P(X + 3.6, Y + 2.1); g.append(el('g', { transform: `translate(${px} ${py})` }, person('#262a52 ', false, true)), box(X + 2.6, Y + 2.5, 0, 3, 1.3, 1, DARK), box(X + 3, Y + 2.8, 1, .9, .6, .1 + .1 * Math.min(9, E.decisions.length), ['#fff', '#ddd', '#ccc']));
+  return g;
+}
+function meet(X, Y) {
+  const n = E.meetings.filter(m => m.state !== 'closed').length, g = hit(`${t('meeting_room')} (${n})`, '>meet', openMeet); shell(g, X, Y, L, L, '#c9b8d8', '#b5a1c8');
+  g.append(right(X, Y, .5, L - .5, 1.4, 3.4, '#fdfefe'), wr(X, Y, .8, 2.4, Math.min(14, 190 / t('meeting_room').length), t('meeting_room'), '#262a52', 1));
+  const [cx, cy] = P(X + 3.6, Y + 3.6, .9), [bx, by] = P(X + 3.6, Y + 3.6); g.append(el('ellipse', { cx: bx, cy: by, rx: 42, ry: 22, fill: '#0002' }), el('rect', { x: bx - 8, y: cy, width: 16, height: by - cy, fill: '#4a2a13' }), el('ellipse', { cx, cy: cy + 5, rx: 52, ry: 27, fill: '#5c3519' }), el('ellipse', { cx, cy, rx: 52, ry: 27, fill: '#a5692f' }));
   return g;
 }
 
-let E = null, assinatura = '', lugar = {}, mesa = [0, 0], andando = new Map();
-function desenhar() {
-  const n = E.projetos.length, col = Math.max(1, Math.ceil(Math.sqrt(n))), foco = document.activeElement?.dataset?.p, ult = [];
-  $('salas').replaceChildren(); lugar = {};
-  E.projetos.map((p, i) => [p, (i % col) * (L + V), Math.floor(i / col) * (L + V)]).sort((a, b) => a[1] + a[2] - b[1] - b[2]).forEach(([p, x, y]) => { lugar[p.name] = [x + L / 2, y + L]; $('salas').append(sala(p, x, y)); });
-  const lin = Math.ceil(n / col), tam = col * (L + V), my = Math.max(1, lin) * (L + V);
-  mesa = [tam / 2 - 3, my + .6];
-  const M = el('g', {}); // a mesa do dono
-  M.append(poli([[mesa[0] - 1, mesa[1], 0], [mesa[0] + 8, mesa[1], 0], [mesa[0] + 8, mesa[1] + 5, 0], [mesa[0] - 1, mesa[1] + 5, 0]], '#e4f0f0'));
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) if ((i + j) % 2) M.append(poli([[mesa[0] - 1 + i, mesa[1] + j], [mesa[0] + i, mesa[1] + j], [mesa[0] + i, mesa[1] + j + 1], [mesa[0] - 1 + i, mesa[1] + j + 1]], '#7fb0cc'));
-  M.append(caixa(mesa[0], mesa[1] + 2.6, 0, 3.6, 1.5, 1, ['#7b4a2a', '#5c3519', '#4a2a13']), caixa(mesa[0] + .4, mesa[1] + 3, 1, 1, .7, .12 + .1 * E.decisoes.length, ['#fff', '#ddd', '#ccc']));
-  const [ex, ey] = P(mesa[0] + 3.5, mesa[1] + 6.2); M.append(el('text', { x: ex, y: ey + 8, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 700, fill: 'var(--carbono)' }, 'Sua mesa' + (E.decisoes.length > 8 ? ` (+${E.decisoes.length - 8})` : '')));
-  $('salas').append(M);
-  const c = [[0, 0, 3.4], [tam, 0, 0], [0, my, 0], [mesa[0] + 8, mesa[1] + 5, 0], [mesa[0] - 1, mesa[1] + 5, 0]].map(q => P(...q)), xs = c.map(q => q[0]), ys = c.map(q => q[1]), m = 34;
-  $('cena').setAttribute('viewBox', [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) - Math.min(...xs) + 2 * m, Math.max(...ys) - Math.min(...ys) + 2 * m].join(' '));
-  const vb = $('cena').viewBox.baseVal; $('cena').style.minWidth = n > 6 ? vb.width * .62 + 'px' : ''; $('cena').style.minHeight = n > 6 ? vb.height * .62 + 'px' : '';   // muitas salas: rola em vez de encolher o texto
-  if (foco) document.querySelector(`[data-p="${CSS.escape(foco)}"]`)?.focus();
+let E = null, sig = '', place = {}, bx = [0, 0], mx = [0, 0]; const walking = new Map();
+function draw() {
+  const n = E.projects.length, col = Math.max(1, Math.ceil(Math.sqrt(n))), focus = document.activeElement?.dataset?.k, S = L + V, w = Math.max(col * S, 20), my = Math.ceil(n / col) * S;
+  $('rooms').replaceChildren(); place = {};
+  E.projects.map((p, i) => [p, (i % col) * S, Math.floor(i / col) * S]).sort((a, b) => a[1] + a[2] - b[1] - b[2]).forEach(([p, x, y]) => { place[p.name] = [x + L / 2, y + L]; $('rooms').append(room(p, x, y)); });
+  bx = [w / 2 - 10.5, my]; mx = [w / 2 + 2, my]; $('rooms').append(boss(...bx), meet(...mx));
+  const c = [[0, 0, Z], [col * S - V, 0, Z], [0, my, 0], [bx[0], bx[1], Z], [bx[0], bx[1] + L, 0], [mx[0] + L, mx[1], Z], [mx[0] + L, mx[1] + L, 0]].map(q => P(...q)), xs = c.map(q => q[0]), ys = c.map(q => q[1]), m = 26;
+  const vw = Math.max(...xs) - Math.min(...xs) + 2 * m, vh = Math.max(...ys) - Math.min(...ys) + 2 * m; $('scene').setAttribute('viewBox', [Math.min(...xs) - m, Math.min(...ys) - m, vw, vh].join(' '));
+  $('scene').style.minWidth = n > 4 ? vw * .8 + 'px' : ''; $('scene').style.minHeight = n > 4 ? vh * .8 + 'px' : '';   // many rooms: scroll instead of shrinking the text
+  if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus();
 }
-// quem precisa de você sai da sala e vai até a mesa com um papel
-function fila() {
-  const ids = new Set(E.decisoes.map(d => d.id));
-  for (const [id, g] of andando) if (!ids.has(id)) { g.style.transform = g.dataset.casa; andando.delete(id); setTimeout(() => g.remove(), 2700); }
-  E.decisoes.slice(0, 8).forEach((d, i) => {
-    const t = (x, y) => { const [a, b] = P(x, y); return `translate(${a}px,${b}px)`; }, destino = t(mesa[0] + 4.6 + i % 4 * .95, mesa[1] + 2.2 + Math.floor(i / 4) * 1.3);
-    let g = andando.get(d.id);
-    if (!g) { g = el('g', { class: 'gente' }, el('title', {}, `${d.proj}: ${d.text}`), pessoa(cor(d.proj), true)); g.dataset.casa = g.style.transform = t(...(lugar[d.proj] || [mesa[0] + 4, mesa[1]])); $('fila').append(g); andando.set(d.id, g); g.getBoundingClientRect(); }
-    g.style.transform = destino;
-  });
+// who needs the director walks to their room with a paper; who meets walks to the meeting room
+function walk() {
+  const at = (x, y) => { const [a, b] = P(x, y); return `translate(${a}px,${b}px)`; }, want = new Map();
+  E.decisions.slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, at(bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2), true, `${d.proj}: ${d.text}`]));
+  const seats = [[1.5, 3.4], [5.7, 3.6], [3.4, 1.5], [3.7, 5.8], [1.7, 5.6], [5.6, 1.7]];
+  E.meetings.filter(m => m.state !== 'closed').slice(0, 3).forEach((m, i) => [m.from, m.to].forEach((r, k) => want.set(`${m.id}:${r}`, [r, at(mx[0] + seats[i * 2 + k][0], mx[1] + seats[i * 2 + k][1]), false, `${m.id}: ${r}`])));
+  for (const [id, g] of walking) if (!want.has(id)) { g.style.transform = g.dataset.home; walking.delete(id); setTimeout(() => g.remove(), 2700); }
+  for (const [id, [r, dest, paper, title]] of want) { let g = walking.get(id);
+    if (!g) { g = el('g', { class: 'walker' }, el('title', {}, title), person(color(r), paper, true)); g.dataset.home = g.style.transform = at(...(place[r] || [bx[0] + 8, bx[1]])); $('walkers').append(g); walking.set(id, g); g.getBoundingClientRect(); }
+    g.style.transform = dest; }
 }
-function painel() {
-  const n = E.decisoes.length; $('resumo').textContent = n ? `${n} ${n > 1 ? 'decisões esperam' : 'decisão espera'} você.` : 'Ninguém precisa de você agora.';
-  if (E.pendentes) $('resumo').textContent += ` ${E.pendentes} resposta(s) na fila até a sessão ficar livre.`;
-  $('decisoes').replaceChildren(...E.decisoes.map(d => { const e = h('p', { className: 'erro' }); e.setAttribute('role', 'alert');
-    return h('div', { className: 'decisao' }, h('small', {}, `${d.proj}, ${d.code}`), h('b', {}, d.text), d.desc || '', h('div', { className: 'ops' }, ...d.opts.map(o => h('button', { textContent: o, onclick: async ev => { ev.target.disabled = true; try { await post('/api/decide', { id: d.id, opt: o }); await ver(); $('resumo').focus(); } catch (x) { e.textContent = x.message; ev.target.disabled = false; } } }))), e); }));
-  $('plantao').replaceChildren(...(E.pendentes ? [h('p', {}, h('button', { className: 'leve', textContent: 'Descartar respostas na fila', onclick: async () => { if (confirm('As sessões não vão receber essas respostas. Descartar?')) { await post('/api/descartar', {}).catch(() => {}); ver(); } } }))] : []), !E.plantao ? '' : E.plantaoVivo ? h('a', { href: `/terminais?sessao=${encodeURIComponent(E.plantao)}`, textContent: 'Falar com o plantão' }) : h('button', { className: 'leve', textContent: 'Abrir o plantão', onclick: () => abrirSessao(E.plantao, $('resumo')) }));
+const act = (err, fn) => async ev => { const b = ev?.currentTarget; if (b?.tagName === 'BUTTON') b.disabled = true; try { await fn(); } catch (x) { err.textContent = x.message; } finally { if (b) b.disabled = false; } };
+function panel() {
+  const n = E.decisions.length; $('sum').textContent = (n ? n > 1 ? t('n_decisions', n) : t('one_decision') : t('nobody')) + (E.pending ? ' ' + t('queued', E.pending) : '');
+  $('decisions').replaceChildren(...E.decisions.map(d => { const e = h('p', { className: 'err' }); e.setAttribute('role', 'alert'); const done = async () => { await see(); $('sum').focus(); }, box = h('input', { placeholder: t('answer') }); box.setAttribute('aria-label', t('answer'));
+    return h('div', { className: 'decision' }, h('small', {}, `${d.proj}, ${d.code}${d.meeting ? ', ' + d.meeting : ''}`), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
+      ...(d.opts?.length ? [] : [box, h('button', { textContent: t('answer'), onclick: act(e, async () => { await call('/api/instruct', { id: d.id, text: box.value }); await done(); }) })])), e); }));
+  $('extra').replaceChildren(...(E.pending ? [h('p', {}, h('button', { className: 'soft', textContent: t('discard'), onclick: async () => { if (confirm(t('discard_confirm'))) { await call('/api/discard', {}).catch(() => {}); see(); } } }))] : []),
+    !E.frontdesk ? '' : E.frontdeskUp ? h('a', { href: `/terminals?session=${encodeURIComponent(E.frontdesk)}`, textContent: t('frontdesk_talk') }) : h('button', { className: 'soft', textContent: t('frontdesk_open'), onclick: act($('sum'), () => session(E.frontdesk)) }));
 }
-function maq() {
-  const m = E.maquina, cheio = m.livre && (m.livre < m.total * .2 || m.load > m.cpus * .55);
-  $('maq').className = cheio ? 'alerta' : ''; $('maq').textContent = (m.livre ? `${(m.livre / 1024).toFixed(1)} de ${(m.total / 1024).toFixed(0)} GB livres, ` : '') + `carga ${m.load}` + (cheio ? ': espere antes de abrir mais um' : '') + (E.demo ? ' (demonstração)' : '');
-}
-async function abrirSessao(p, aviso) { try { const j = await post('/api/open', { projeto: p }); location.href = `/terminais?sessao=${encodeURIComponent(j.name)}`; } catch (x) { aviso.textContent = x.message; } }
+function mach() { const m = E.machine; $('mach').className = E.crowded ? 'warn' : ''; $('mach').textContent = (m.free ? t('free_mem', (m.free / 1024).toFixed(1), (m.total / 1024).toFixed(0)) + ', ' : '') + t('load', m.load) + (E.crowded ? ': ' + t('crowded') : '') + (E.demo ? ` (${t('demo')})` : ''); }
+async function session(p) { const j = await call('/api/open', { project: p }); location.href = `/terminals?session=${encodeURIComponent(j.name)}`; }
 
-function crachas(marcados, mudar, travados = {}) {
-  const tem = new Map(E.agentes.map(a => [a.id, a])), outros = E.agentes.map(a => a.id).filter(a => !Object.values(AREAS).flat().includes(a));
-  return Object.entries({ ...AREAS, Outros: outros }).filter(([, l]) => l.some(a => tem.has(a))).flatMap(([area, l]) => [h('h3', {}, area), h('div', { className: 'crachas' }, ...l.filter(a => tem.has(a)).map(a => {
-    const i = h('input', { type: 'checkbox', value: a, checked: marcados.includes(a), disabled: travados[a] === 'diferente' }); i.onchange = () => mudar?.(a, i);
-    const c = h('label', { className: 'cracha', title: tem.get(a).desc }, i, h('span', {}, h('b', {}, a), h('small', {}, travados[a] === 'diferente' ? 'Editado neste projeto; não mexo nele.' : tem.get(a).desc))); c.style.setProperty('--c', cor(a)); return c;
-  }))]);
+function badges(on, change, states = {}) {
+  const has = new Map(E.agents.map(a => [a.id, a])), other = E.agents.map(a => a.id).filter(a => !Object.values(AREAS).flat().includes(a));
+  return Object.entries({ ...AREAS, area_other: other }).filter(([, l]) => l.some(a => has.has(a))).flatMap(([area, l]) => [h('h3', {}, t(area)), h('div', { className: 'badges' }, ...l.filter(a => has.has(a)).map(a => {
+    const i = h('input', { type: 'checkbox', value: a, checked: a === 'chief' && !change || on.includes(a), disabled: states[a] === 'edited' || a === 'chief' && (!change || on.includes(a)) }); i.onchange = () => change?.(a, i);
+    const c = h('label', { className: 'badge', title: has.get(a).desc }, i, h('span', {}, h('b', {}, a), h('small', {}, states[a] === 'edited' ? t('edited_here') : has.get(a).desc))); c.style.setProperty('--c', color(a)); return c; }))]);
 }
-$('bNovo').onclick = () => { $('eNovo').textContent = ''; $('base').replaceChildren(...crachas(PRONTAS['Fluxo completo'])); $('prontas').replaceChildren(...Object.entries(PRONTAS).map(([n, l]) => h('button', { type: 'button', className: 'leve', textContent: n, ariaPressed: n === 'Fluxo completo', onclick: e => { $('base').replaceChildren(...crachas(l)); for (const b of $('prontas').children) b.ariaPressed = b === e.target; } }))); $('dNovo').showModal(); };
-$('bVazio').onclick = () => $('bNovo').click();
-$('xNovo').onclick = () => $('dNovo').close(); $('xSala').onclick = () => $('dSala').close();
-$('fNovo').onsubmit = async e => { e.preventDefault(); const ags = [...$('base').querySelectorAll(':checked')].map(i => i.value); if (!ags.length && !confirm('Criar sem nenhum agente?')) return; $('cNovo').disabled = true; try { await post('/api/project', { name: $('nome').value, agentes: ags }); $('dNovo').close(); $('fNovo').reset(); await ver(); } catch (x) { $('eNovo').textContent = x.message; } finally { $('cNovo').disabled = false; } };
-function abrirSala(n) {
-  const p = E.projetos.find(x => x.name === n); if (!p) return;
-  $('sNome').textContent = n; $('sStatus').textContent = st(p.status)[0] + (p.status && !p.tmux ? '. Esta sessão roda fora do tmux; só dá para acompanhar.' : ''); $('eSala').textContent = '';
-  $('sAbrir').textContent = p.tmux ? 'Ver terminal' : 'Abrir sessão do Claude'; $('sAbrir').disabled = !!p.status && !p.tmux;
-  $('sAbrir').onclick = () => p.tmux && !E.demo ? location.href = `/terminais?sessao=${encodeURIComponent(p.tmux)}` : abrirSessao(n, $('eSala'));
-  $('sBase').replaceChildren(h('h3', {}, 'Equipe (vale na próxima sessão)'), ...crachas(Object.keys(p.agentes), async (a, i) => { i.disabled = true; try { await post('/api/agent', { projeto: n, agente: a, acao: i.checked ? 'instalar' : 'remover' }); ver(); } catch (x) { $('eSala').textContent = x.message; i.checked = !i.checked; } finally { i.disabled = false; } }, p.agentes));
-  $('dSala').showModal();
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+$('bNew').onclick = $('bEmpty').onclick = () => { $('eNew').textContent = ''; $('base').replaceChildren(...badges(TEAMS.team_full)); $('teams').replaceChildren(...Object.entries(TEAMS).map(([k, l]) => h('button', { type: 'button', className: 'soft', textContent: t(k), ariaPressed: k === 'team_full', onclick: e => { $('base').replaceChildren(...badges(l)); for (const b of $('teams').children) b.ariaPressed = b === e.target; } }))); $('dNew').showModal(); };
+$('fNew').onsubmit = async e => { e.preventDefault(); const ags = [...$('base').querySelectorAll(':checked:not(:disabled)')].map(i => i.value); if (!ags.length && !confirm(t('no_agents_confirm'))) return; $('cNew').disabled = true;
+  try { const j = await call('/api/project', { name: $('pName').value, agents: ags }); $('dNew').close(); $('fNew').reset(); await see(); if (j.warning) alert(t(j.warning)); } catch (x) { $('eNew').textContent = x.message; } finally { $('cNew').disabled = false; } };
+
+async function openRoom(n) {
+  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = '';
+  $('rName').textContent = n; $('rInfo').textContent = [stat(p.status)[0], p.branch && t('branch', p.branch), p.status && !p.tmux && t('outside_tmux')].filter(Boolean).join('. ');
+  $('rOpen').textContent = t(p.tmux ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.status && !p.tmux; $('rOpen').onclick = act(err, () => p.tmux && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(p.tmux)}` : session(n));
+  $('rSetup').hidden = p.ready; $('rWall').hidden = !p.ready; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
+  $('rBase').replaceChildren(h('h3', {}, t('team_next')), ...badges(Object.keys(p.agents), async (a, i) => { i.disabled = true; try { await call('/api/agent', { project: n, agent: a, act: i.checked ? 'install' : 'remove' }); see(); } catch (x) { err.textContent = x.message; i.checked = !i.checked; } finally { i.disabled = a === 'chief' && i.checked; } }, p.agents));
+  if (!$('dRoom').open) $('dRoom').showModal();
+  if (p.ready) try { const w = await call('/api/board?project=' + encodeURIComponent(n)); $('wText').value = w.text; $('wSave').onclick = act(err, async () => { w.rev = (await call('/api/board', { project: n, text: $('wText').value, rev: w.rev })).rev; err.textContent = ''; see(); }); } catch (x) { err.textContent = x.message; }
 }
-async function ver() {
-  try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('falha').textContent = x === 401 ? 'Sua entrada expirou. Abra de novo o endereço com ?token=.' : 'Sem contato com o servidor; a tela pode estar velha. Rode ./start.sh.'; return; }
-  $('falha').textContent = ''; $('bNovo').disabled = false; maq();
-  const s = JSON.stringify([E.projetos, E.decisoes]); if (s !== assinatura) { assinatura = s; desenhar(); fila(); }
-  const p = JSON.stringify([E.decisoes, E.pendentes, E.plantao, E.plantaoVivo]); if (p !== painel.p) { painel.p = p; painel(); }
-  $('vazio').style.display = E.projetos.length ? 'none' : 'grid';
+function openMeet() {
+  $('eMeet').textContent = ''; const ms = [...E.meetings].reverse();
+  $('mList').replaceChildren(...(ms.length ? ms.map(m => { const out = h('div'), d = h('details', {}, h('summary', {}, `${m.id}: ${m.from} / ${m.to}, ${m.day}. ${m.state === 'open' ? t('m_open', m.turn) : t('m_' + m.state)}`), out);
+    d.ontoggle = async () => { if (!d.open) return; try { const r = await call('/api/meeting?id=' + m.id); out.replaceChildren(...r.lines.map(l => { const s = h('div', { className: 'says' }, h('b', {}, l.by === 'director' ? t('director') : l.by), ' ', h('small', {}, l.at), '\n' + l.text); s.style.setProperty('--c', color(l.by)); return s; }),
+      ...(m.state === 'closed' ? [] : [h('button', { className: 'soft', textContent: t('end_meeting'), onclick: act($('eMeet'), async () => { await call('/api/meeting/close', { id: m.id }); await see(); openMeet(); }) })])); } catch (x) { $('eMeet').textContent = x.message; } }; return d; }) : [h('p', {}, t('no_meetings'))]));
+  if (!$('dMeet').open) $('dMeet').showModal();
 }
-await ver(); setInterval(() => document.hidden || ver(), 3000);
+function roundBox(r) {
+  const f = (k, type, a = {}) => { const i = h(type === 'area' ? 'textarea' : 'input', { ...(type === 'area' ? { rows: 2 } : { type }), value: r[k], ...a }); i.dataset.f = k; return h('label', {}, h('span', {}, t('round_' + k)), i); };
+  const on = h('input', { type: 'checkbox', checked: r.on }); on.dataset.f = 'on'; const b = h('div', { className: 'round' }, h('label', { className: 'line' }, on, h('span', {}, t('round_on'))), f('name', 'text', { required: true, maxLength: 60 }), f('text', 'area', { required: true, maxLength: 1000 }),
+    h('div', { className: 'three' }, f('every', 'number', { min: 15, max: 10080, required: true }), f('from', 'number', { min: 0, max: 23, required: true }), f('to', 'number', { min: 1, max: 24, required: true })), h('div', { className: 'row' }, h('small', {}, t('round_rooms')), ...[...new Set([...E.projects.map(p => p.name), ...r.rooms])].map(n => h('label', { className: 'line' }, h('input', { type: 'checkbox', value: n, checked: r.rooms.includes(n), className: 'rm' }), n))),
+    h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('round_remove'), onclick: () => b.remove() }))); b.dataset.id = r.id || ''; return b;
+}
+async function openSettings(first) {
+  if ($('dSet').open) return; let s; try { s = await call('/api/settings'); } catch (x) { $('down').textContent = x.message; return; }
+  $('tSet').textContent = t(first ? 'welcome' : 'settings'); $('sHello').hidden = $('xSet').hidden = !first; $('xSet').hidden = !!first; $('eSet').textContent = ''; $('sLang').value = s.language || document.documentElement.lang; $('sDir').value = s.projects_dir; $('sDir').disabled = s.locked.includes('projects_dir');
+  $('sGit').checked = s.git_init; $('sName').value = s.git_name; $('sMail').value = s.git_email; $('sRounds').replaceChildren(...s.rounds.map(roundBox)); $('dSet').oncancel = e => first && e.preventDefault(); $('dSet').showModal();
+}
+$('sLang').onchange = () => { if (E.setup) start($('sLang').value).then(() => { $('tSet').textContent = t('welcome'); }); };
+$('bRound').onclick = () => $('sRounds').append(roundBox({ name: '', text: '', every: 240, from: 8, to: 20, rooms: [], on: false }));
+$('fSet').onsubmit = async e => { e.preventDefault();
+  const rounds = [...$('sRounds').children].map(b => { const v = k => b.querySelector(`[data-f=${k}]`); return { id: b.dataset.id, name: v('name').value, text: v('text').value, every: +v('every').value, from: +v('from').value, to: +v('to').value, on: v('on').checked, rooms: [...b.querySelectorAll('.rm:checked')].map(i => i.value) }; });
+  try { await call('/api/settings', { language: $('sLang').value, projects_dir: $('sDir').value, git_init: $('sGit').checked, git_name: $('sName').value, git_email: $('sMail').value, rounds }); $('dSet').close(); sig = panel.p = ''; await see(); } catch (x) { $('eSet').textContent = x.message; } };
+let lang;
+async function see() {
+  try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline'); return; }
+  if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
+  $('down').textContent = ''; $('bNew').disabled = E.setup; mach(); $('empty').style.display = E.projects.length || E.setup ? 'none' : 'block';
+  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns]); if (s !== sig) { sig = s; draw(); walk(); }
+  const p = JSON.stringify([E.decisions, E.pending, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
+  if (E.setup) openSettings(true);
+}
+await start(); await see(); setInterval(() => document.hidden || see(), 3000);
 </script>

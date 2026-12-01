@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wiki dos projetos</title>
+<title>Wiki</title>
 <style>
   :root { --bg:#0f1115; --panel:#171a21; --line:#272b35; --fg:#e6e8ee; --mut:#9aa3b2; --acc:#6ea8fe; }
   * { box-sizing:border-box; }
@@ -29,16 +29,18 @@
 </head>
 <body>
 <header>
-  <b>📚 Wiki dos projetos</b>
-  <a href="/">← Kanban / terminais</a>
+  <b data-i18n="wiki"></b>
+  <a href="/" data-i18n="office"></a>
   <span class="mut" id="status" style="font-size:12px"></span>
 </header>
 <div class="wrap">
   <nav id="nav"></nav>
-  <main id="doc"><p class="mut">Carregando…</p></main>
+  <main id="doc"></main>
 </div>
-<script>
-// ponytail: renderizador markdown minúsculo (headings, code, bold, links, listas, tabela simples). Sem dependência.
+<script type="module">
+import { t, start } from '/i18n.js';
+await start((await fetch('/api/config').then(r=>r.json())).language);
+// ponytail: tiny markdown renderer (headings, code, bold, links, lists, simple table). No dependency.
 function esc(s){ return s.replace(/[&<>"']/g, c => '&#'+c.charCodeAt(0)+';'); }
 function md(src){
   const lines = src.replace(/\r/g,'').split('\n');
@@ -78,16 +80,16 @@ function load(f){
     document.getElementById('doc').innerHTML = md(t);
     document.querySelectorAll('[data-wiki]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault(); load(a.dataset.wiki);}));
     document.getElementById('doc').scrollTop=0;
-  }).catch(()=>{ document.getElementById('doc').innerHTML='<p class="mut">Não consegui carregar '+esc(f)+'.</p>'; });
+  }).catch(()=>{ document.getElementById('doc').innerHTML='<p class="mut">'+esc(t('wiki_fail',f))+'</p>'; });
 }
 fetch('/api/wiki').then(r=>r.json()).then(fs=>{
   files = fs.sort((a,b)=> order(a)-order(b) || a.localeCompare(b));
   navEl.innerHTML='';
-  for(const f of files){ const a=document.createElement('a'); a.textContent = f==='INDEX.md'?'🏠 Índice':label(f); a.href='#'+f; a.dataset.f=f; a.addEventListener('click',e=>{e.preventDefault(); load(f);}); navEl.appendChild(a); }
-  if(!files.length){ document.getElementById('doc').innerHTML='<p class="mut">Wiki vazia. Ponha arquivos .md em ~/.escritorio/wiki.</p>'; return; }
+  for(const f of files){ const a=document.createElement('a'); a.textContent = f==='INDEX.md'?t('wiki_index'):label(f); a.href='#'+f; a.dataset.f=f; a.addEventListener('click',e=>{e.preventDefault(); load(f);}); navEl.appendChild(a); }
+  if(!files.length){ document.getElementById('doc').innerHTML='<p class="mut">'+esc(t('wiki_empty'))+'</p>'; return; }
   const start = (location.hash||'').replace('#','');
   load(files.includes(start)?start : (files.includes('INDEX.md')?'INDEX.md':files[0]));
-}).catch(()=>{ document.getElementById('doc').innerHTML='<p class="mut">Wiki indisponível (server.py sem /api/wiki?).</p>'; });
+}).catch(()=>{ document.getElementById('doc').innerHTML='<p class="mut">'+esc(t('offline'))+'</p>'; });
 </script>
 </body>
 </html>

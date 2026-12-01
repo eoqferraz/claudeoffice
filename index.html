@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>tmux web</title>
+<title>claudeoffice</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🤖</text></svg>">
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
@@ -29,7 +29,7 @@
   .card .m { display: flex; gap: 6px; align-items: center; margin-top: 5px; font-size: 11px; color: #999; }
   .card .tag { background: #333; border-radius: 3px; padding: 0 5px; color: #ccc; }
   .card .tag.wait { background: #5a3e12; color: #f1c27a; }
-  /* filtro por projeto (só com o kanban aberto) */
+  /* project filter (only with the kanban open) */
   #kFilt { display: none; position: relative; margin-left: 8px; font-size: 13px; }
   body.kanban #kFilt { display: block; }
   #kFilt summary { list-style: none; cursor: pointer; background: #333; color: #ddd; padding: 6px 12px; border-radius: 4px; user-select: none; }
@@ -57,55 +57,57 @@
   #kdlg small { color: #888; }
   #kHist { display: flex; flex-direction: column; gap: 4px; }
   #kHist .msg { max-width: 88%; padding: 6px 9px; border-radius: 10px; font-size: 12px; white-space: pre-wrap; line-height: 1.35; }
-  #kHist .msg.dono { align-self: flex-end; margin-left: auto; background: #1f5fa0; color: #fff; border-bottom-right-radius: 3px; }
+  #kHist .msg.director { align-self: flex-end; margin-left: auto; background: #1f5fa0; color: #fff; border-bottom-right-radius: 3px; }
   #kHist .msg.pl { align-self: flex-start; margin-right: auto; background: #3a3a3a; color: #ddd; border-bottom-left-radius: 3px; }
   #kHist .msg small { display: block; color: #bcd; font-size: 10px; margin-top: 3px; text-align: right; opacity: .8; }
   #kHist .msg.pl small { color: #999; }
 </style>
-<div style="display:flex;align-items:center"><a href="/" style="color:#ddd;padding:0 10px">Escritório</a><nav id="nav"></nav><button id="btnKb" title="quadro de pendências" style="margin-left:auto;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer">Kanban</button><details id="kFilt"><summary>Projetos</summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" title="terminal avulso (sessão tmux)" style="margin-left:6px;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer">+ Terminal</button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:#2a6;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer">+ Novo</button></div>
+<div style="display:flex;align-items:center"><a href="/" style="color:#ddd;padding:0 10px" data-i18n="office"></a><nav id="nav"></nav><button id="btnKb" data-i18n="kanban" style="margin-left:auto;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><details id="kFilt"><summary data-i18n="projects"></summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" data-i18n="plus_terminal" data-i18n-title="plain_terminal" style="margin-left:6px;background:#333;color:#ddd;border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:#2a6;color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer" data-i18n="plus_new"></button></div>
 <div id="grid"></div>
 <div id="kb"></div>
 <datalist id="sess"></datalist>
 <datalist id="dirs"></datalist>
 <dialog id="kdlg">
   <form id="kfrm" method="dialog">
-    <b id="kTitle">Cartão</b>
+    <b id="kTitle"></b>
     <div id="kOpts" class="opts"></div>
     <div id="kDec" style="color:#8c8"></div>
-    <textarea id="kText" rows="3" placeholder="texto do cartão" required oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
+    <textarea id="kText" rows="3" data-i18n-placeholder="card_text" required oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'"></textarea>
     <select id="kProj"></select>
-    <input id="kWait" placeholder="aguardando quem? (ex.: Ana; vazio = ninguém)">
-    <textarea id="kDesc" rows="4" placeholder="detalhes (opcional)"></textarea>
-    <textarea id="kOptsTxt" rows="3" placeholder="opções de decisão, uma por linha (opcional). Ex.: a) agora&#10;b) depois do teste"></textarea>
-    <small>Clicar numa opção verde avisa o plantão e move o cartão para Em andamento.</small>
+    <input id="kWait" data-i18n-placeholder="card_wait">
+    <textarea id="kDesc" rows="4" data-i18n-placeholder="card_desc"></textarea>
+    <textarea id="kOptsTxt" rows="3" data-i18n-placeholder="card_opts"></textarea>
+    <small data-i18n="card_opts_hint"></small>
     <div id="kHist"></div>
-    <div style="display:flex;gap:6px"><input id="kInst" placeholder="instrução para o plantão (ex.: encaminha a dúvida para a Ana; vai para o backlog)" style="flex:1"><button type="button" id="kInstBtn" style="background:#28c;color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer">Enviar</button></div>
-    <div class="row"><button type="button" class="del" id="kDel">Apagar</button><button type="button" id="kClose">Fechar</button><button class="pri">Salvar</button></div>
+    <div style="display:flex;gap:6px"><input id="kInst" data-i18n-placeholder="card_inst" style="flex:1"><button type="button" id="kInstBtn" style="background:#28c;color:#fff;border:0;border-radius:4px;padding:6px 10px;cursor:pointer" data-i18n="send"></button></div>
+    <div class="row"><button type="button" class="del" id="kDel" data-i18n="delete"></button><button type="button" id="kClose" data-i18n="close"></button><button class="pri" data-i18n="save"></button></div>
   </form>
 </dialog>
 <dialog id="dlg" style="background:#222;color:#ddd;border:1px solid #444;border-radius:6px;min-width:min(420px,90vw)">
   <form id="frm" method="dialog" style="display:flex;flex-direction:column;gap:8px">
-    <b>Nova sessão tmux</b>
-    <input id="fName" placeholder="nome (ex: meuprojeto)" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}">
-    <input id="fDir" list="dirs" placeholder="pasta (ex: ~/DEVELOPMENT/app)">
-    <textarea id="fCmd" rows="4" placeholder="comandos (um por linha, opcional)"></textarea>
+    <b data-i18n="new_session"></b>
+    <input id="fName" data-i18n-placeholder="name_ph" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}">
+    <input id="fDir" list="dirs" data-i18n-placeholder="dir_ph">
+    <textarea id="fCmd" rows="4" data-i18n-placeholder="cmd_ph"></textarea>
     <span id="err" style="color:#f77"></span>
     <div style="display:flex;gap:6px;justify-content:flex-end">
-      <button type="button" id="dClose">Cancelar</button><button>Criar</button>
+      <button type="button" id="dClose" data-i18n="cancel"></button><button data-i18n="create"></button>
     </div>
   </form>
 </dialog>
 <script type="module">
-// layout -> [colunas, linhas]; o número de células é cols*rows
+import { t, start } from '/i18n.js';
+// layout -> [columns, rows]
 const LAYOUTS = { 1: [1, 1], 2: [2, 1], 3: [3, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] };
-const CFG = await fetch('/api/config').then(r => r.json());
+const CFG = await fetch('/api/config').then(r => r.json()); await start(CFG.language);
+const fail = async r => { const j = await r.json().catch(() => ({})); return t(j.error || 'failed', j.arg); };
 const TTYD = CFG.ttyd;
 const load = (k, d) => { try { return JSON.parse(localStorage[k]) ?? d; } catch { return d; } };
-const alvo = new URLSearchParams(location.search).get('sessao');   // vindo do escritório: abre só essa sessão, sem mexer no layout salvo
+const alvo = new URLSearchParams(location.search).get('session');   // coming from the office: opens only this session, saved layout untouched
 const save = (k, v) => { if (!alvo || k === 'kanban') try { localStorage[k] = JSON.stringify(v); } catch {} };
 
 let layout = load('layout', 2);
-let sessions = load('sessions', []);   // nome da sessão tmux por célula
+let sessions = load('sessions', []);   // tmux session name per cell
 
 function render() {
   const [c, r] = LAYOUTS[layout];
@@ -119,7 +121,7 @@ function render() {
   grid.replaceChildren(...Array.from({ length: c * r }, (_, i) => {
     const cell = document.createElement('div'); cell.className = 'cell';
     const inp = document.createElement('input');
-    inp.setAttribute('list', 'sess'); inp.placeholder = 'sessão tmux (Enter)';
+    inp.setAttribute('list', 'sess'); inp.placeholder = t('session_ph');
     inp.value = sessions[i] || '';
     const fr = document.createElement('iframe');
     const open = () => { fr.src = TTYD && inp.value ? `${TTYD}?arg=${encodeURIComponent('=' + inp.value)}` : 'about:blank'; };
@@ -132,13 +134,13 @@ function render() {
       b.onclick = fn; return b;
     };
     inp.style.flex = 1;
-    // ✕ só tira da tela (a sessão continua rodando); 🗑 encerra a sessão tmux de verdade
-    const clear = mk('✕', 'tirar da tela (a sessão continua)', () => { sessions[i] = ''; save('sessions', sessions); render(); });
-    const kill = mk('🗑', 'encerrar a sessão tmux', async () => {
+    // ✕ only removes from the screen; 🗑 really ends the tmux session
+    const clear = mk('✕', t('clear_cell'), () => { sessions[i] = ''; save('sessions', sessions); render(); });
+    const kill = mk('🗑', t('kill_cell'), async () => {
       const name = inp.value; if (!name) return;
-      if (!confirm(`Encerrar a sessão "${name}"? Tudo que roda nela será morto.`)) return;
+      if (!confirm(t('kill_confirm', name))) return;
       const res = await fetch('/api/kill', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
-      if (!res.ok) { alert((await res.json()).error); return; }
+      if (!res.ok) { alert(await fail(res)); return; }
       sessions = sessions.map(s => s === name ? '' : s); save('sessions', sessions); refresh(); render();
     });
     bar.append(inp, clear, kill);
@@ -151,11 +153,10 @@ const refresh = () => fetch('/api/sessions').then(r => r.json()).then(l => fill(
 fetch('/api/dirs').then(r => r.json()).then(l => fill(dirs, l)).catch(() => {});
 
 const freeCell = () => Array.from({ length: LAYOUTS[layout][0] * LAYOUTS[layout][1] }, (_, i) => i).find(i => !sessions[i]);
-// shell novo = sessão tmux avulsa pela porta 7681 (a 7683 não estava liberada no firewall/ACL); sobrevive a reload
 btnShell.onclick = async () => {
   const name = 'term-' + Date.now().toString(36);
   const res = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
-  if (!res.ok) { alert((await res.json()).error); return; }
+  if (!res.ok) { alert(await fail(res)); return; }
   sessions[freeCell() ?? 0] = name; save('sessions', sessions); refresh(); render();
 };
 btnNew.onclick = () => { err.textContent = ''; dlg.showModal(); };
@@ -165,39 +166,38 @@ frm.onsubmit = async e => {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: fName.value, dir: fDir.value, cmd: fCmd.value }),
   });
+  if (!res.ok) { err.textContent = await fail(res); return; }
   const j = await res.json();
-  if (!res.ok) { err.textContent = j.error; return; }
   dlg.close();
-  sessions[freeCell() ?? 0] = j.name; save('sessions', sessions);   // abre na 1ª célula vazia (ou na 1ª)
+  sessions[freeCell() ?? 0] = j.name; save('sessions', sessions);   // opens in the first empty cell (or the first)
   frm.reset(); refresh(); render();
 };
 refresh();
 render();
 
-// ---------- Kanban: quadro de pendências, guardado no servidor (kanban.json), um quadro para todos os aparelhos ----------
+// ---------- Kanban: one board on the server for every device ----------
 let board = { cols: [], cards: [] };
 let kbOn = load('kanban', false);
-const PROJ = ['geral', ...CFG.projetos];
+const PROJ = ['general', ...CFG.projects];
 const setKb = on => { kbOn = on; save('kanban', on); document.body.classList.toggle('kanban', on); btnKb.className = on ? 'on' : ''; btnKb.style.background = on ? '#2a6' : '#333'; if (on) loadBoard(); };
 btnKb.onclick = () => setKb(!kbOn);
 let saveT;
-const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { const j = await r.json(); if (r.ok) board.rev = j.rev; else { alert(j.error); loadBoard(); } }).catch(() => alert('Não consegui salvar o quadro.')), 300); };
+const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { if (r.ok) board.rev = (await r.json()).rev; else { alert(await fail(r)); loadBoard(); } }).catch(() => alert(t('save_failed'))), 300); };
 const loadBoard = () => fetch('/api/kanban').then(r => r.json()).then(b => { if (b.cols && b.cols.length) { board = b; renderKb(); } }).catch(() => {});
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-// filtro por projeto : guarda os projetos ESCONDIDOS, assim projeto novo aparece por padrão
 let kbHide = new Set(load('kbHide', []));
-const cor = p => `hsl(${[...p].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 60%)`;   // cor estável por projeto
-const projOf = c => c.proj || 'geral';
+const cor = p => `hsl(${[...p].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 60%)`;   // stable color per project
+const projOf = c => c.proj || 'general';
 const projs = () => [...new Set(board.cards.map(projOf))].sort();
 function renderFilt() {
   const all = projs(), vis = all.filter(p => !kbHide.has(p)).length;
-  kFilt.querySelector('summary').textContent = vis === all.length ? 'Projetos' : `Projetos ${vis}/${all.length}`;
+  kFilt.querySelector('summary').textContent = vis === all.length ? t('projects') : `${t('projects')} ${vis}/${all.length}`;
   kFiltMenu.replaceChildren(...all.map(p => {
-    const l = document.createElement('label'); const n = board.cards.filter(c => projOf(c) === p && c.col !== 'feito').length;
+    const l = document.createElement('label'); const n = board.cards.filter(c => projOf(c) === p && c.col !== 'done').length;
     l.innerHTML = `<input type="checkbox" ${kbHide.has(p) ? '' : 'checked'}> ${esc(p)} <span class="n">${n}</span>`;
     l.querySelector('input').onchange = e => { e.target.checked ? kbHide.delete(p) : kbHide.add(p); save('kbHide', [...kbHide]); renderKb(); };
     return l;
-  }), Object.assign(document.createElement('div'), { className: 'acts', innerHTML: '<button type="button">todos</button><button type="button">nenhum</button>' }));
+  }), Object.assign(document.createElement('div'), { className: 'acts', innerHTML: `<button type="button">${t('all')}</button><button type="button">${t('none')}</button>` }));
   const [bAll, bNone] = kFiltMenu.querySelectorAll('.acts button');
   bAll.onclick = () => { kbHide = new Set(); save('kbHide', []); renderKb(); };
   bNone.onclick = () => { kbHide = new Set(all); save('kbHide', all); renderKb(); };
@@ -208,7 +208,7 @@ function renderKb() {
   kb.replaceChildren(...board.cols.map(col => {
     const el = document.createElement('div'); el.className = 'col';
     const cards = board.cards.filter(c => c.col === col.id && !kbHide.has(projOf(c))).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
-    el.innerHTML = `<h3>${esc(col.name)} <span class="n">${cards.length}</span><button title="novo cartão">+</button></h3><div class="cards"></div>`;
+    el.innerHTML = `<h3>${esc(['director', 'doing', 'waiting', 'done'].includes(col.id) ? t('col_' + col.id) : col.name)} <span class="n">${cards.length}</span><button title="${t('new_card')}">+</button></h3><div class="cards"></div>`;
     el.querySelector('button').onclick = () => openCard(null, col.id);
     const list = el.querySelector('.cards');
     list.ondragover = e => { e.preventDefault(); list.classList.add('over'); };
@@ -216,7 +216,7 @@ function renderKb() {
     list.ondrop = e => {
       e.preventDefault(); list.classList.remove('over');
       const c = board.cards.find(x => x.id === e.dataTransfer.getData('text/plain')); if (!c) return;
-      // solta antes do cartão sob o cursor, ou no fim da coluna
+      // drops before the card under the pointer, or at the end
       const after = [...list.querySelectorAll('.card')].find(k => e.clientY < k.getBoundingClientRect().top + k.offsetHeight / 2);
       const inCol = board.cards.filter(x => x.col === col.id && x !== c).sort((a, b) => a.ord - b.ord);
       const idx = after ? inCol.findIndex(x => x.id === after.dataset.id) : inCol.length;
@@ -227,48 +227,45 @@ function renderKb() {
     cards.forEach(c => {
       const k = document.createElement('div'); k.className = 'card'; k.style.borderColor = cor(projOf(c)); k.draggable = true; k.dataset.id = c.id;
       if (c.opts && c.opts.length && !c.decision) k.classList.add('opt');
-      k.innerHTML = `<div class="t"><b style="color:#9ad">${esc(c.code || '')}</b> ${esc(c.text)}</div>${c.instructions && c.instructions.length ? `<div class="d" style="color:#da8">✎ ${esc(c.instructions[c.instructions.length - 1].text).slice(0, 80)}</div>` : ''}${c.decision ? `<div class="d">✔ ${esc(c.decision.opt)} (${esc(c.decision.at)})</div>` : c.opts && c.opts.length ? `<div class="d">decidir: ${c.opts.length} opções</div>` : ''}<div class="m"><span class="tag">${esc(c.proj || 'geral')}</span>${c.waiting ? `<span class="tag wait">⏳ ${esc(c.waiting)}</span>` : ''}<span>${c.done ? 'feito ' + esc(c.done) : esc(c.at || '')}</span><button title="apagar">✕</button></div>`;
+      k.innerHTML = `<div class="t"><b style="color:#9ad">${esc(c.code || '')}</b> ${esc(c.text)}</div>${c.instructions && c.instructions.length ? `<div class="d" style="color:#da8">✎ ${esc(c.instructions[c.instructions.length - 1].text).slice(0, 80)}</div>` : ''}${c.decision ? `<div class="d">✔ ${esc(c.decision.opt)} (${esc(c.decision.at)})</div>` : c.opts && c.opts.length ? `<div class="d">${esc(t('to_decide', c.opts.length))}</div>` : ''}<div class="m"><span class="tag">${esc(c.proj || 'general')}</span>${c.waiting ? `<span class="tag wait">⏳ ${esc(c.waiting)}</span>` : ''}<span>${c.done ? esc(t('done_on', c.done)) : esc(c.at || '')}</span><button title="${t('delete')}">✕</button></div>`;
       k.ondragstart = e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; };
       k.onclick = e => { if (e.target.tagName !== 'BUTTON') openCard(c); };
-      k.querySelector('button').onclick = () => { if (confirm('Apagar este cartão?')) { board.cards = board.cards.filter(x => x !== c); saveBoard(); renderKb(); } };
+      k.querySelector('button').onclick = () => { if (confirm(t('card_delete_confirm'))) { board.cards = board.cards.filter(x => x !== c); saveBoard(); renderKb(); } };
       list.append(k);
     });
     return el;
   }));
 }
-// modal do cartão: detalhes, opções de decisão (botões verdes), edição e exclusão
-let kCur = null, kCol = 'dono';
+let kCur = null, kCol = 'director';
 kProj.replaceChildren(...PROJ.map(p => new Option(p)));
 const fillProj = () => kProj.replaceChildren(...[...new Set([...PROJ, ...projs()])].map(p => new Option(p)));
 function openCard(c, colId) {
-  kCur = c; kCol = colId || (c && c.col) || 'dono';
-  kTitle.textContent = c ? `${c.code || ''} · ${c.proj || 'geral'} · ${c.at || ''}` : 'Novo cartão';
-  // histórico como conversa: dono à direita (verde), plantão à esquerda (cinza); "(plantão)" é nota sem fala do dono
+  kCur = c; kCol = colId || (c && c.col) || 'director';
+  kTitle.textContent = c ? `${c.code || ''} · ${c.proj || 'general'} · ${c.at || ''}` : t('new_card');
   kHist.replaceChildren(...((c && c.instructions) || []).flatMap(i => {
-    const b = (cls, txt, at) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = txt; const t = document.createElement('small'); t.textContent = (cls === 'dono' ? 'Dono' : 'plantão') + (at ? ' · ' + at : ''); d.append(t); return d; };
+    const b = (cls, txt, at) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = txt; const sm = document.createElement('small'); sm.textContent = (cls === 'director' ? t('director') : t('room')) + (at ? ' · ' + at : ''); d.append(sm); return d; };
     const out = [];
-    if (i.text && i.text !== '(plantão)') out.push(b('dono', i.text, i.at));
+    if (i.text) out.push(b('director', i.text, i.at));
     if (i.reply) { const m = i.reply.match(/^(\d{2}\/\d{2} \d{2}:\d{2}) UTC: ([\s\S]*)$/); out.push(b('pl', m ? m[2] : i.reply, m ? m[1] : i.at)); }
     return out;
   }));
   kInst.value = ''; kInst.disabled = kInstBtn.disabled = !c;
-  fillProj(); kText.value = c ? c.text : ''; kProj.value = c ? (c.proj || 'geral') : 'geral';
+  fillProj(); kText.value = c ? c.text : ''; kProj.value = c ? (c.proj || 'general') : 'general';
   kDesc.value = c ? (c.desc || '') : ''; kWait.value = c ? (c.waiting || '') : ''; kOptsTxt.value = c ? (c.opts || []).join('\n') : '';
-  kDec.textContent = c && c.decision ? `Decidido em ${esc(c.decision.at)}: ${c.decision.opt}` : '';
+  kDec.textContent = c && c.decision ? t('decided_at', c.decision.at, c.decision.opt) : '';
   kOpts.replaceChildren(...((c && !c.decision && c.opts) || []).map(o => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = o;
     b.onclick = async () => {
       b.disabled = true;
       const r = await fetch('/api/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: c.id, opt: o }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { alert(j.error || 'não deu'); b.disabled = false; return; }
+      if (!r.ok) { alert(await fail(r)); b.disabled = false; return; }
       kdlg.close(); await loadBoard();
     };
     return b;
   }));
   kDel.style.display = c ? '' : 'none';
   kdlg.showModal();
-  kText.style.height = 'auto'; kText.style.height = kText.scrollHeight + 'px'; // cresce p/ caber o texto do cartão
+  kText.style.height = 'auto'; kText.style.height = kText.scrollHeight + 'px'; // grows to fit the card text
 }
 kfrm.onsubmit = e => {
   e.preventDefault();
@@ -277,20 +274,18 @@ kfrm.onsubmit = e => {
   else board.cards.push({ id: Date.now().toString(36), col: kCol, text: kText.value.trim(), proj: kProj.value, waiting: kWait.value.trim(), desc: kDesc.value.trim(), opts, ord: board.cards.filter(x => x.col === kCol).length, at: new Date().toISOString().slice(0, 10) });
   saveBoard(); renderKb(); kdlg.close();
 };
-// Enter no campo de instrução envia a instrução (antes submetia o form e fechava o cartão sem gravar)
 kInst.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); kInstBtn.click(); } };
 kInstBtn.onclick = async () => {
   const text = kInst.value.trim(); if (!kCur || !text) return;
   kInstBtn.disabled = true;
   const r = await fetch('/api/instruct', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: kCur.id, text }) });
-  const j = await r.json().catch(() => ({}));
   kInstBtn.disabled = false;
-  if (!r.ok) { alert(j.error || 'não deu'); return; }
+  if (!r.ok) { alert(await fail(r)); return; }
   kdlg.close(); await loadBoard();
 };
-kDel.onclick = () => { if (kCur && confirm('Apagar este cartão?')) { board.cards = board.cards.filter(x => x !== kCur); saveBoard(); renderKb(); kdlg.close(); } };
+kDel.onclick = () => { if (kCur && confirm(t('card_delete_confirm'))) { board.cards = board.cards.filter(x => x !== kCur); saveBoard(); renderKb(); kdlg.close(); } };
 kClose.onclick = () => kdlg.close(); dClose.onclick = () => dlg.close();
 if (alvo) { layout = 1; sessions = [alvo]; render(); }
 setKb(!alvo && (location.hash === '#kanban' || kbOn));
-setInterval(() => { if (kbOn && !document.hidden && !kdlg.open) loadBoard(); }, 30000);   // pega o que outro aparelho (ou o plantão) mudou
+setInterval(() => { if (kbOn && !document.hidden && !kdlg.open) loadBoard(); }, 30000);   // picks up what another device (or a room) changed
 </script>

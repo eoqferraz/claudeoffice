@@ -1,30 +1,35 @@
-# Escritório de agentes
+# claudeoffice
 
-Um escritório no navegador para as suas sessões do Claude Code. Cada projeto é uma sala com a sua equipe. Quando um agente precisa de uma decisão, ele sai da sala e vai até a sua mesa com um papel; você escolhe, e a resposta volta para a sessão.
+Run your Claude Code projects like a company. Each project is a room with its own chief, board and memory. You are the Director: when a room needs a decision, its chief walks to your office with a paper; when a room needs something another one knows, they meet in the meeting room.
 
-    python3 server.py --demo      # só olhar, com dados fictícios
+    python3 server.py --demo      # just look, with fictional data
 
-## Instalar
-Clone, abra o Claude Code na pasta e diga **"instala"**. Ou, com `python3`, `tmux`, `ttyd` e `claude` já instalados:
+## Install
+Clone it, open Claude Code in the folder and say **"install"**. Or, with `python3`, `tmux`, `ttyd`, `git` and `claude` installed:
 
-    ./start.sh                    # mostra o endereço com o token
+    ./start.sh                    # prints the address with the token
 
-Configurações fixas (`ESCRITORIO_PROJETOS`, `ESCRITORIO_PORTA`, `ESCRITORIO_PLANTAO`, `ESCRITORIO_TAILSCALE`) vão em `~/.escritorio/ambiente`, no formato `export NOME=valor`. Se `escritorio.localhost` não abrir no seu navegador, troque por `127.0.0.1`.
+Linux. Tested with Python 3.14, tmux 3.6, ttyd 1.7.7 and Claude Code 2.1.333. Interface in English, Portuguese and Spanish.
 
-Linux. Testado com Python 3.14, tmux 3.6, ttyd 1.7.7 e Claude Code 2.1.333.
+## What is inside
+- **Rooms:** a folder, the agents you picked, a chief, and `.office/` with `board.md` (now and parking lot), `knowledge.md` and `history.md`. Existing projects get a room in one click, without touching their files or git.
+- **Director's room:** post-it board and settings (language, git identity, rounds).
+- **Decisions:** the room asks, you choose, the answer is typed into that session when it is free and nobody is typing there.
+- **Meetings:** two rooms, taking turns, at most six lines. No conclusion? It goes to your desk. Minutes are kept.
+- **Rounds:** recurring tasks for the free rooms, on the schedule you set. Off by default: each one uses your Claude plan.
+- **Agents:** 14 ready in `agents/`. A file you edited is never overwritten or deleted.
+- **Terminals and wiki** in the same place, and memory and load in sight.
 
-## O que faz
-- **Projetos:** cria a pasta, instala os agentes escolhidos em `.claude/agents` e um `CLAUDE.md` com o fluxo de trabalho.
-- **Equipe:** 14 agentes prontos em `agents/`. Arquivo que você editou no projeto nunca é sobrescrito nem apagado.
-- **Decisões:** a sessão roda `server.py --cartao`; a resposta é digitada nela quando fica livre. Opcional: `ESCRITORIO_PLANTAO=nome` manda tudo a uma sessão coordenadora, que você instrui a repassar.
-- **Terminais, kanban e wiki** no mesmo lugar. **Memória e carga** à vista antes de abrir mais um agente.
+Permanent variables (`CLAUDEOFFICE_PORT`, `CLAUDEOFFICE_TAILSCALE`, `CLAUDEOFFICE_FRONTDESK`) go in `~/.claudeoffice/env` as `export NAME=value`. If `claudeoffice.localhost` does not open in your browser, use `127.0.0.1`.
 
-## Segurança
-Isto controla um terminal na sua máquina. Escuta só em `127.0.0.1`, exige o token do endereço e o terminal fica em um socket que só o seu usuário alcança. Não exponha na internet. Um processo do seu próprio usuário, inclusive uma sessão do Claude, consegue ler o token e os dados.
+## Security
+This controls a terminal on your machine. It listens only on `127.0.0.1`, requires the token in the address, and the terminal sits on a socket only your user can reach. Do not expose it to the internet.
 
-O estado das sessões vem de um formato interno do Claude Code. Se ele mudar, o estado some e nada é digitado.
+- A process of your own user, including a Claude session, can read the token and the data.
+- What a room says reaches the other as data, but a model may still obey it. Session permissions are the real barrier, and nothing technical stops a room from sharing what it knows. Do not put projects that must be kept apart in the same office.
+- Session status comes from an internal Claude Code format. If it changes, status disappears and nothing is typed.
 
-## Créditos
-Alguns agentes derivam do projeto ECC, de Affaan Mustafa (MIT, ver `LICENSE-ECC`). Os terminais usam [ttyd](https://github.com/tsl0922/ttyd) (MIT); `index-ttyd.html` é a página dele com um script de cópia.
+## Credits
+Some agents derive from ECC, by Affaan Mustafa (MIT, see `LICENSE-ECC`). Terminals use [ttyd](https://github.com/tsl0922/ttyd) (MIT); `index-ttyd.html` is its page plus a copy script.
 
-Projeto independente, sem vínculo com a Anthropic.
+Independent project, not affiliated with Anthropic.

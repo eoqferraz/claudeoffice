@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Especialista em detecção e remediação de vulnerabilidades de segurança. Use após implementar endpoints, autenticação, upload de arquivos, queries ou integrações externas. Auto-detecta o stack e aplica OWASP Top 10 com exemplos na linguagem do projeto.
+description: Specialist in detecting and remediating security vulnerabilities. Use after implementing endpoints, authentication, uploads, queries or external integrations. Auto-detects the stack and applies the OWASP Top 10 with examples in the project language.
 tools: ["Read", "Grep", "Glob", "Bash"]
 model: sonnet
 ---

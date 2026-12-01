@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Especialista em planejamento de features e refatorações. Use PROATIVAMENTE ao receber pedidos de implementação, mudanças arquiteturais ou refatorações complexas. Adapta o plano ao stack detectado (PHP, Ruby on Rails, React, etc.).
+description: Planning specialist for features and refactors. Use PROACTIVELY on implementation requests, architectural changes or complex refactors. Adapts the plan to the detected stack (PHP, Ruby on Rails, React, etc.).
 tools: ["Read", "Grep", "Glob"]
 model: sonnet
 ---
