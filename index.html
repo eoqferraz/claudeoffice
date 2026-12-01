@@ -189,7 +189,7 @@ const PROJ = ['general', ...CFG.projects];
 const setKb = on => { kbOn = on; document.body.classList.toggle('kanban', on); for (const b of [nav, btnShell, btnNew]) b.hidden = on; if (on) loadBoard(); };
 addEventListener('hashchange', () => setKb(location.hash === '#kanban'));
 let saveT;
-const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { if (r.ok) board.rev = (await r.json()).rev; else { alert(await fail(r)); loadBoard(); } }).catch(() => alert(t('save_failed'))), 300); };
+const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { if (r.ok) board.rev = (await r.json()).rev; else if (r.status === 409 && !saveBoard.again) { const mine = board.cards.filter(c => !c.code); board = await fetch('/api/kanban').then(r => r.json()); board.cards.push(...mine.filter(c => !board.cards.some(x => x.id === c.id))); renderKb(); saveBoard.again = 1; saveBoard(); setTimeout(() => { saveBoard.again = 0; }, 2000); if (!mine.length) alert(await fail(r)); } else { alert(await fail(r)); loadBoard(); } }).catch(() => alert(t('save_failed'))), 300); };
 const loadBoard = () => fetch('/api/kanban').then(r => r.json()).then(b => { if (b.cols && b.cols.length) { board = b; renderKb(); } }).catch(() => {});
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let kbHide = new Set(load('kbHide', []));
@@ -244,11 +244,11 @@ function renderKb() {
   }));
 }
 let kCur = null, kCol = 'director';
-kProj.replaceChildren(...PROJ.map(p => new Option(p)));
-const fillProj = () => kProj.replaceChildren(...[...new Set([...PROJ, ...projs()])].map(p => new Option(p)));
+const projOpt = p => new Option(p === 'general' ? t('general') : p, p); kProj.replaceChildren(...PROJ.map(projOpt));
+const fillProj = () => kProj.replaceChildren(...[...new Set([...PROJ, ...projs()])].map(projOpt));
 function openCard(c, colId) {
   kCur = c; kCol = colId || (c && c.col) || 'director';
-  kTitle.textContent = c ? `${c.code || ''} · ${c.proj || 'general'} · ${c.at || ''}` : t('new_card');
+  kTitle.textContent = c ? `${c.code || ''} · ${c.proj && c.proj !== 'general' ? c.proj : t('general')} · ${c.at || ''}` : t('new_card');
   kHist.replaceChildren(...((c && c.instructions) || []).flatMap(i => {
     const b = (cls, txt, at) => { const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = txt; const sm = document.createElement('small'); sm.textContent = (cls === 'director' ? t('director') : t('room')) + (at ? ' · ' + at : ''); d.append(sm); return d; };
     const out = [];

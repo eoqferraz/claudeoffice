@@ -18,11 +18,12 @@ say "I will prepare this computer for the office:" "Vou preparar este computador
 [ ${#need[@]} -gt 0 ] && say "  - install what is missing; I will ask for your password (${need[*]})" "  - instalar o que falta; vou pedir a sua senha (${need[*]})" "  - instalar lo que falta; te pediré tu contraseña (${need[*]})"
 [ -z "$has" ] && say "  - install Claude, from its official site (https://claude.ai/install.sh)" "  - instalar o Claude, do site oficial (https://claude.ai/install.sh)" "  - instalar Claude, desde su sitio oficial (https://claude.ai/install.sh)"
 [ -s "$KEY" ] || say "  - connect your Claude account: your browser opens for you to log in" "  - ligar a sua conta do Claude: o navegador abre para você entrar" "  - conectar tu cuenta de Claude: se abre el navegador para que entres"
-say "  - put two icons in your menu: open the office, and stop the office" "  - pôr dois ícones no menu: abrir o escritório e parar o escritório" "  - poner dos iconos en el menú: abrir la oficina y parar la oficina"
+say "  - put two icons in your menu: open the office, and stop all rooms" "  - pôr dois ícones no menu: abrir o escritório e parar todas as salas" "  - poner dos iconos en el menú: abrir la oficina y parar todas las salas"
 [ -n "$DRY" ] && exit 0
 read -rp "$(say "May I go on? [y/N] " "Posso continuar? [s/N] " "¿Puedo continuar? [s/N] ")" a; case $a in y|Y|s|S) ;; *) exit 0;; esac
 
 [ ${#need[@]} -gt 0 ] && { sudo apt-get update && sudo apt-get install -y "${need[@]}" || exit 1; }
+bwrap --unshare-user --disable-userns --unshare-pid --unshare-net --ro-bind / / /bin/true 2>/dev/null || { say "This system cannot run the rooms safely; a newer one is needed (Ubuntu 24.04, Debian 13, Mint 22 or later)." "Este sistema não consegue rodar as salas com segurança; é preciso um mais novo (Ubuntu 24.04, Debian 13, Mint 22 ou depois)." "Este sistema no puede ejecutar las salas con seguridad; hace falta uno más nuevo (Ubuntu 24.04, Debian 13, Mint 22 o posterior)."; exit 1; }
 [ -z "$has" ] && { f=$(mktemp) && curl -fsSL https://claude.ai/install.sh -o "$f" && bash "$f" || { say "Claude could not be installed." "Não consegui instalar o Claude." "No se pudo instalar Claude."; exit 1; }; }
 command -v claude >/dev/null || { say "Claude was installed. Close this window and open the installer again." "Instalei o Claude. Feche esta janela e abra o instalador de novo." "Claude se instaló. Cierra esta ventana y abre el instalador otra vez."; exit 1; }
 mkdir -p "$HOME/Projects" "$APPS"; mkdir -p -m 700 "$D"
@@ -37,6 +38,6 @@ if [ ! -s "$KEY" ]; then   # each person's own key, kept only in their folder, r
 fi
 icon() { printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s/start.sh" %s\nIcon=%s\nTerminal=false\nCategories=Office;Development;\n' "$2" "$PWD" "$3" "$4" > "$APPS/$1.desktop"; }
 icon claudeoffice claudeoffice open applications-office
-icon claudeoffice-stop "$(say "Stop the office" "Parar o escritório" "Parar la oficina")" panic process-stop
+icon claudeoffice-stop "$(say "Stop all rooms" "Parar todas as salas" "Parar todas las salas")" panic process-stop
 ./start.sh open
 say "Done. From now on use the claudeoffice icon in your menu." "Pronto. A partir de agora use o ícone claudeoffice no menu." "Listo. A partir de ahora usa el icono claudeoffice del menú."

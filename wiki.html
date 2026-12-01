@@ -69,7 +69,7 @@ function md(src){
 const nav=document.getElementById('doc'), navEl=document.getElementById('nav'), st=document.getElementById('status');
 let files=[];
 function label(f){ return f.replace(/\.md$/,'').replace(/-/g,' ').replace(/^\w/,c=>c.toUpperCase()); }
-function order(f){ return f==='INDEX.md'?0 : f==='GERAL.md'?1 : 2; }
+function order(f){ return f==='INDEX.md'?0 : 1; }
 function load(f){
   st.textContent='';
   for(const a of navEl.children) a.classList.toggle('on', a.dataset.f===f);

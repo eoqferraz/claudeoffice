@@ -77,9 +77,27 @@ def write_atomic(p, text):
 
 
 # ---------- settings ----------
-def settings():
-    try: return json.loads(read(os.path.join(DATA, 'settings.json')))
-    except FileNotFoundError: return {}
+def load_kept(p):
+    """A file of ours; if it was damaged, the copy from before the last write. None if there is none."""
+    for q in (p, p + '.bak'):
+        try: d = json.loads(read(q))
+        except FileNotFoundError:
+            if q == p: return None
+            continue
+        except (ValueError, RecursionError, OSError): continue
+        if isinstance(d, dict): return d
+    return None
+
+
+def write_kept(p, text):
+    """Keeps the previous good version beside it."""
+    try:
+        if isinstance(json.loads(read(p)), dict): shutil.copy2(p, p + '.bak.tmp'); os.replace(p + '.bak.tmp', p + '.bak')
+    except (ValueError, RecursionError, OSError): pass
+    write_atomic(p, text)
+
+
+def settings(): return load_kept(os.path.join(DATA, 'settings.json')) or {}
 
 
 def root():
@@ -131,7 +149,7 @@ def save_settings(d):
     os.makedirs(p, exist_ok=True)
     new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'consent': bool(d.get('consent')), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
     if rounds is not None: new['rounds'] = rounds
-    write_atomic(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
+    write_kept(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p); room_settings()
     return 200, get_settings()
 
@@ -155,8 +173,9 @@ def assign_codes(b):
 
 
 def load_board():
-    try: return json.loads(read(KANBAN))
-    except FileNotFoundError: return {'cols': COLS, 'cards': [], 'rev': 0}   # unreadable does not land here: better an error than a wiped board
+    b = load_kept(KANBAN)
+    if b is None and os.path.exists(KANBAN): raise OSError('board unreadable')   # better an error than a wiped board
+    return b or {'cols': COLS, 'cards': [], 'rev': 0}
 
 
 @contextmanager
@@ -168,7 +187,7 @@ def board(rev=True):
         yield b
         if rev: b['rev'] = b.get('rev', 0) + 1
         assign_codes(b)
-        write_atomic(KANBAN, json.dumps(b, ensure_ascii=False, indent=1))
+        write_kept(KANBAN, json.dumps(b, ensure_ascii=False, indent=1))
 
 
 def now(): return datetime.now().strftime('%Y-%m-%d %H:%M')
@@ -895,7 +914,9 @@ def get_floor():
     for n in projects():
         o = own_sessions(n, ss, ob); live = [s for s in ss if s['tmux'] and s in o] or n in ob.values() or DEMO and n != 'blog'
         out.append({'name': n, 'title': b.get('titles', {}).get(n) or n, 'on': n in f, 'forced': n in see and n not in f, 'tmux': bool(live), 'telegram': any(s['pid'] in bt for s in o)})
-    return {'projects': out}
+    try: odd = sorted(e.name for e in os.scandir(root()) if e.is_dir(follow_symlinks=False) and not e.name.startswith('.') and not NAME.fullmatch(e.name))[:20]
+    except OSError: odd = []
+    return {'projects': out, 'odd': odd}
 
 
 def save_floor(d):
@@ -924,7 +945,7 @@ def office():
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running'], 'pending': sum(m['state'] == 'pending' for m in b.get('minutes', [])), 'yours': [{'id': m['id'], 'name': m['name']} for m in b.get('minutes', []) if m['state'] == 'pending' and m['yours']]}, 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running'], 'pending': sum(m['state'] == 'pending' for m in b.get('minutes', [])), 'yours': [{'id': m['id'], 'name': m['name']} for m in b.get('minutes', []) if m['state'] == 'pending' and m['yours']]}, 'advanced': get_settings()['advanced'], 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -1012,9 +1033,13 @@ def new_job(room, kind, text):
     return j['id']
 
 
+def can_work():
+    if not DEMO and not walled() and not wall.off(): raise Err(409, 'no_key' if wall.works() else 'no_wall')   # before anything is written
+
+
 def request(d):
     if d.get('kind') == 'new': raise Err(400, 'bad_request')
-    folder(d.get('project')); alone(d['project'])   # before anything is written
+    folder(d.get('project')); can_work(); alone(d['project'])   # before anything is written
     i, warning = new_job(d.get('project'), d.get('kind'), d.get('text')), None
     try: open_room(d['project'])   # a closed room would wait in silence
     except Err as e: warning = e.args[1] if e.args[1] != 'demo_only' else None
@@ -1035,7 +1060,7 @@ def start(d):
     if not text: raise Err(400, 'empty_text')
     if len(text) > 20000: raise Err(413, 'too_big')
     if not settings().get('consent'): raise Err(409, 'consent_first')
-    name = slug(title or text)
+    can_work(); name = slug(title or text)
     warning = create_project(name, TEAM)[1]['warning']
     with board(rev=False) as b: b.setdefault('titles', {})[name] = title or ' '.join(text.split())[:40]
     new_job(name, 'new', text)
@@ -1482,7 +1507,7 @@ def run_checks(job):
     for c in job['checks']:
         code, out = execute(room, c); log.append(f'$ {c}\n{out[-6000:]}\n[exit {code}]')
         if code: ok = False; break
-    t = point(room, 'tested', job['id'])
+    t = point(room, 'tested' if ok else 'tried', job['id'])
     if ok and t != before and job.get('again') != before: ok = None   # the checks (or the room) changed the code: run them once more on the result
     with board(rev=False) as b:
         j = same(b, room, job['id'], 'testing')
@@ -1585,7 +1610,7 @@ def job_accept(d):
         if t != j['tree']: j['result'] = 'The code changed after the reviews: run work test again.'; move(b, j, 'building'); moved = True
         else: moved = False; move(b, j, 'done' if p['publish']['kind'] == 'none' else 'publishing')
     if moved: raise Err(409, 'code_changed')
-    log_done(room, p); record(room, p['title'])
+    if p['publish']['kind'] == 'none': log_done(room, p); record(room, p['title'])
     try: point(room, 'accepted', d['id'])
     except (Err, OSError, subprocess.SubprocessError) as e: print('point:', repr(e), file=sys.stderr, flush=True)   # the approval stands
     return 200, {}
@@ -1646,6 +1671,7 @@ def run_publish(job):
         j['started'] = True   # a restart in the middle never publishes again by itself
     remote = plan_of(job)['publish']['kind'] == 'remote'; code, log = deploy(room, 'up', job['tree'], remote)
     if not code: code, l2 = deploy(room, 'check', job['tree'], remote); log += '\n\n' + l2
+    if not code: log_done(room, plan_of(job)); record(room, plan_of(job)['title'])
     point(room, 'published' if not code else 'publish_failed', job['id'])
     with board(rev=False) as b:
         j = same(b, room, job['id'], 'publishing')
@@ -1779,7 +1805,7 @@ ACTING = {}   # {room: {agent: last time it used a tool}}
 def acts(room, kind):
     a = str(kind or '').split(':')[-1]; a = a if re.fullmatch(r'[a-z0-9-]{1,40}', a) else 'chief'
     r = ACTING.setdefault(room, {}); r[a] = time.time()
-    for k in [k for k, v in r.items() if v < time.time() - 600]: del r[k]
+    for k in [k for k, v in list(r.items()) if v < time.time() - 600]: r.pop(k, None)
 
 
 STAGE = {'asking': ['architect', 'tech-lead'], 'refining': ['architect', 'tech-lead'], 'building': ['tdd-guide'], 'fixing': ['tdd-guide'], 'qa': ['qa'], 'reviewing': ['code-reviewer', 'security-reviewer']}
@@ -1788,7 +1814,7 @@ STAGE = {'asking': ['architect', 'tech-lead'], 'refining': ['architect', 'tech-l
 def acting(room, status, j):
     """Who is working right now: who used a tool in the last minute and a half; until then, who the stage belongs to."""
     if status != 'busy': return []
-    return sorted(k for k, v in ACTING.get(room, {}).items() if v > time.time() - 90) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
+    return sorted(k for k, v in list(ACTING.get(room, {}).items()) if v > time.time() - 90) or (STAGE.get(j['state'], ['chief']) if j else ['chief'])
 
 
 def tally(j, agent, key, n=1): t = j.setdefault('tally', {}).setdefault(agent, {}); t[key] = t.get(key, 0) + n
@@ -1954,8 +1980,10 @@ def alive():
     """{pid: room} of everything the office started for rooms: never the owner's own sessions, terminals or front desk."""
     out = {}
     if DEMO: return out
-    try: known = set(projects()) | set(os.listdir(os.path.join(DATA, 'rooms')))
-    except OSError: known = set(projects())
+    known = set()
+    for f in (projects, lambda: os.listdir(os.path.join(DATA, 'rooms'))):   # a damaged setting never hides a room from the stop
+        try: known |= set(f())
+        except Exception: pass
     marks = {b'CLAUDEOFFICE_MARK=' + mark(r).encode(): r for r in known}
     for n in os.listdir('/proc'):
         if not n.isdigit() or int(n) == os.getpid(): continue
@@ -2137,6 +2165,11 @@ def check_routine(d):
 
 
 def save_routine(d):
+    if d.get('id') and d.get('on') is False:   # turning off always works, even if a project is gone
+        with board(rev=False) as b:
+            x = next((x for x in b.get('routines', []) if x['id'] == d['id']), None)
+            if not x: raise Err(404, 'no_routine')
+            if x['on']: x['on'] = False; return 200, None
     r = check_routine(d)
     with board(rev=False) as b:
         l = b.setdefault('routines', []); old = next((x for x in l if x['id'] == d.get('id')), None)
@@ -2266,6 +2299,10 @@ def add_minutes(b, r, state, items=(), out=()):
     for x in l:
         if x['routine'] == r['id'] and x['state'] == 'pending' and state == 'pending': x['state'] = 'replaced'   # never two waiting: the new one read the same notes
     l.append({'id': i, 'routine': r['id'], 'name': r['name'], 'at': now(), 'state': state, 'n': len(items), 'yours': any(x['yours'] for x in items)}); b['minutes'] = [x for x in l[:-60] if x['state'] == 'pending'] + l[-60:]
+    for x in l[:-60]:
+        if x['state'] != 'pending':
+            try: os.remove(os.path.join(DATA, 'meetings', x['id'] + '.json'))
+            except OSError: pass
     write_atomic(os.path.join(DATA, 'meetings', i + '.json'), json.dumps({'items': list(items), 'out': list(out), 'rooms': r['rooms'], 'start': r.get('start', '')}, ensure_ascii=False))
     return i
 
@@ -2319,6 +2356,7 @@ def meet_now(d):
     if panic_state(): raise Err(409, 'stopped')
     if not any(r['id'] == d.get('id') for r in load_board().get('routines', [])): raise Err(404, 'no_routine')
     if HOLDING.locked(): raise Err(409, 'office_busy')
+    if not walled(): raise Err(409, 'ag_nowall')
     threading.Thread(target=hold, args=(d['id'], True), daemon=True).start()
     return 200, {}
 
@@ -2513,7 +2551,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': save_routine, '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/minutes/share': share, '/api/minutes/keep': keep_minutes, '/api/hush': save_hush, '/api/outside': clear_outside, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': lambda d: (200, save_routine(d)[1] or agenda()), '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/minutes/share': share, '/api/minutes/keep': keep_minutes, '/api/hush': save_hush, '/api/outside': clear_outside, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -2539,20 +2577,21 @@ class H(BaseHTTPRequestHandler):
         if host not in self.server.hosts: self.fail(403, 'bad_host'); return True
         given = parse_qs(url.query).get('token', [''])[0]
         if self.command == 'GET' and url.path == '/' and hmac.compare_digest(given.encode(), tk.encode()):
-            sec = '; Secure' if host in self.server.hosts_https else ''
-            self.out(303, b'', 'text/plain', Location='/', **{'Set-Cookie': f'claudeoffice={ck}; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800{sec}'})
+            self.out(303, b'', 'text/plain', Location='/', **self.login(host))
             return True
         m = re.search(r'(?:^|;\s*)claudeoffice=([^;]+)', self.headers.get('Cookie', ''))
         if not m or not hmac.compare_digest(m[1].encode(), ck.encode()):
-            self.out(401, b'Open the full address printed by start.sh (with ?token=).', 'text/plain; charset=utf-8'); return True
+            self.out(401, '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>claudeoffice</title><body style="font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 20px"><p>Abra o escritório pelo ícone do menu.<p>Open the office with its icon in the menu.<p>Abre la oficina con su icono del menú.'.encode(), 'text/html; charset=utf-8'); return True
         if self.command == 'POST' or self.headers.get('Upgrade'):   # websocket has no CORS: the origin is checked here
             o = urlsplit(self.headers.get('Origin', ''))
             if o.netloc != host or o.scheme not in ('http', 'https'): self.fail(403, 'bad_origin'); return True
             if self.command == 'POST' and self.headers.get('Content-Type') != 'application/json': self.fail(415, 'bad_request'); return True
         return False
 
-    def file(self, p, kind='text/html; charset=utf-8'):
-        try: self.out(200, read(p), kind)
+    def login(self, host): return {'Set-Cookie': f'claudeoffice={self.server.cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000' + ('; Secure' if host in self.server.hosts_https else '')}
+
+    def file(self, p, kind='text/html; charset=utf-8', **extra):
+        try: self.out(200, read(p), kind, **extra)
         except OSError: self.fail(404, 'not_found')
 
     def ttyd(self):
@@ -2586,7 +2625,7 @@ class H(BaseHTTPRequestHandler):
         url, wd = urlsplit(self.path), os.path.join(DATA, 'wiki')
         path, q = url.path, lambda k: parse_qs(url.query).get(k, [''])[0]
         if not DEMO and path.startswith('/tty/'): return self.ttyd()
-        if path in PAGES: return self.file(os.path.join(ROOT, PAGES[path]))
+        if path in PAGES: return self.file(os.path.join(ROOT, PAGES[path]), **self.login(self.headers.get('Host', '')))   # who uses it stays in
         if path in STATIC: return self.file(ROOT + path, STATIC[path] + '; charset=utf-8')
         if path.startswith('/wiki/'):
             n = unquote(path[6:]); p = os.path.join(wd, n)
@@ -2611,7 +2650,7 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n))
             if not isinstance(d, dict): raise ValueError
         except ValueError: return self.fail(400, 'bad_request')
-        if path != '/api/settings' and not settings(): return self.fail(409, 'setup_first')
+        if path not in ('/api/settings', '/api/panic', '/api/resume') and not settings(): return self.fail(409, 'setup_first')
         self.run(lambda: self.reply(*f(d)))
 
 
@@ -2658,7 +2697,7 @@ def main():
         print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
     ip, port = (args + ['127.0.0.1', '8080'][len(args):])[:2]
     s = make_server(ip, int(port))
-    if DEMO: demo_data()
+    if DEMO: demo_data(); signal.signal(signal.SIGTERM, lambda *_: (shutil.rmtree(_tmp, ignore_errors=True), os._exit(0)))
     else:
         def stop(*_):
             for g in list(LIVE):

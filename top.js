@@ -14,7 +14,7 @@ try { pick.value = localStorage.theme || ''; } catch {}
 const paint = () => { document.documentElement.dataset.theme = pick.value || (dark.matches ? 'dark' : 'light'); };
 pick.onchange = () => { try { pick.value ? localStorage.theme = pick.value : localStorage.removeItem('theme'); } catch {} paint(); };
 dark.onchange = paint; addEventListener('storage', e => { if (e.key === 'theme') { pick.value = e.newValue || ''; paint(); } });
-bar.append(el('h1', {}, el('a', { href: '/', textContent: 'claudeoffice' })), nav, el('span', { id: 'mach' }), down, pick, set, go('bNew', 'new_project', '#new'));
+bar.append(el('h1', {}, el('a', { href: '/', textContent: 'claudeoffice' })), nav, el('span', { id: 'mach' }), down, ...(location.pathname === '/' ? [] : [Object.assign(go('bStop', 'panic_btn', '#panic'), { className: 'stop' })]), pick, set, go('bNew', 'new_project', '#new'));
 const here = () => { const p = location.pathname + (location.pathname === '/terminals' && location.hash === '#kanban' ? '#kanban' : ''); for (const a of nav.children) a.getAttribute('href') === p ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); };
 here(); addEventListener('hashchange', here);
 // the terminals are a technical screen: shown only to who asked for it in Settings > Advanced

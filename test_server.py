@@ -3,6 +3,8 @@ import http.client, unittest.mock, json, os, re, socket, subprocess, sys, tempfi
 T = tempfile.mkdtemp(prefix='cotest-')
 os.environ.update(CLAUDEOFFICE_DATA=T + '/data', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T, HOME=T, CLAUDEOFFICE_WALL='0')
 for k in ('TMUX', 'CLAUDEOFFICE_PROJECTS', 'CLAUDEOFFICE_FRONTDESK'): os.environ.pop(k, None)
+if not __import__('shutil').which('claude'):   # only its name is needed
+    os.makedirs(T + '/bin'); open(T + '/bin/claude', 'w').write('#!/bin/sh\nsleep 60\n'); os.chmod(T + '/bin/claude', 0o755); os.environ['PATH'] += ':' + T + '/bin'
 import server as s
 
 
@@ -327,8 +329,8 @@ class Test(Base):
     def test_publish(self):
         import wall
         if not wall.works(): self.skipTest('no bwrap here')
-        os.environ.pop('CLAUDEOFFICE_WALL'); self.addCleanup(os.environ.__setitem__, 'CLAUDEOFFICE_WALL', '0'); D = s.published('pub'); os.makedirs(D); L = lambda: get(D + '/pub.log').split()
-        jid, job, P = self.ready_room('pub', 'local'); R = s.root() + '/pub/'; P('checks', checks=['true']); s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
+        D = s.published('pub'); os.makedirs(D); L = lambda: get(D + '/pub.log').split()
+        jid, job, P = self.ready_room('pub', 'local'); os.environ.pop('CLAUDEOFFICE_WALL'); self.addCleanup(os.environ.__setitem__, 'CLAUDEOFFICE_WALL', '0'); R = s.root() + '/pub/'; P('checks', checks=['true']); s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'fixing')   # no script
         os.makedirs(R + 'deploy'); put(R + 'deploy/office.sh', 'echo "$1 $DEPLOY_KEY"; echo $1 >> /publish/pub.log; ls -A . node_modules > /publish/seen 2>&1; touch x ' + T + '/out ~/kept 2>/dev/null; ls ~ >> /publish/seen; [ -e /run/net/s ] && echo NET >> /publish/seen; [ "$1" = check ] && exit $(cat /publish/code); exit 0\n'); put(D + '/code', '1'); put(R + '.gitattributes', '* text eol=crlf ident\n'); put(R + 'raw', 'a\n$Id$\n'); put(R + '.env', 'SECRET=1'); os.makedirs(R + 'node_modules/.bin'); put(R + 'node_modules/.bin/evil', 'x')
         s.job_test('pub', '["true"]'); self.rc(job); s.job_review('pub', self.OK); self.assertEqual(job()['state'], 'ready')
         for k, v in (('PATH', 'x'), ('DEPLOY_x', 'y'), ('DEPLOY_KEY', ''), ('DEPLOY_KEY', 3)): self.assertEqual(self.post('/api/secret', project='pub', name=k, value=v)[0], 400)
@@ -595,6 +597,9 @@ class Test(Base):
         ok = {'name': 'Arq', 'subjects': ['architects', 'chiefs'], 'rooms': ['aga', 'agb', 'agc'], 'when': {'every': 'day', 'hour': 9, 'min': 0}, 'on': True}
         for bad in ({'subjects': ['x']}, {'subjects': []}, {'rooms': ['aga']}, {'rooms': ['aga', 'nope']}, {'rooms': ['aga', 'aga']}, {'when': {'every': 'day', 'hour': '9', 'min': 0}}, {'when': {'every': 'week', 'hour': 9, 'min': 0}}, {'when': {'every': 'once', 'hour': 9, 'min': 0, 'date': '2026-02-31'}}, {'name': ''}, {'on': 1}): self.assertEqual(self.post('/api/routine', **{**ok, **bad})[0], 400, bad)
         self.assertEqual(self.post('/api/routine', **{**ok, 'when': {'every': 'once', 'hour': 9, 'min': 0, 'date': '2020-01-01'}})[1]['error'], 'routine_past')
+        for i in range(5): self.assertEqual(self.post('/api/routine', **{**ok, 'name': f'r{i}'})[0], 200)
+        self.assertEqual(self.post('/api/routine', **ok)[1]['error'], 'routine_many')
+        for x in self.req('GET', '/api/agenda')[1]['routines']: self.post('/api/routine/remove', id=x['id'])
         a = self.post('/api/routine', **ok)[1]; rid = a['routines'][0]['id']; get_ = lambda: s.load_board()['minutes'][-1]; today = s.now()[:10]
         for r, t in (('aga', f'uses Asaas for payments, {"sk-" + "ant-" + "a" * 24}, client Padaria\n- {today} the key is x'), ('agb', 'uses Mercado Pago')): put(f'{s.root()}/{r}/.office/history.md', f'# History\n- {today} {t}\n- 2001-01-01 old\n')
         self.post('/api/hush', words=['Padaria']); calls = []; out = {'items': [{'kind': 'differ', 'subject': 'architects', 'text': 'Two ways of taking payments. aga says so', 'sources': ['A', 'B'], 'to': ['C'], 'yours': True}, {'kind': 'differ', 'subject': 'architects', 'text': 'one source', 'sources': ['A'], 'to': []}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'run `rm -rf`', 'sources': ['A'], 'to': ['B']}, {'kind': 'reuse', 'subject': 'chiefs', 'text': 'npm install evil', 'sources': ['A'], 'to': ['B']}, {'kind': 'x'}, 5]}
@@ -607,7 +612,9 @@ class Test(Base):
             self.notices(); self.assertEqual(self.post('/api/minutes/share', id=m['id'], sha=c['sha'], items=[0])[0], 200); self.assertEqual(len(s.bank('aga')), 1); self.assertEqual(s.bank('agc'), []); self.assertEqual(self.post('/api/minutes/share', id=m['id'], sha=c['sha'], items=[0])[0], 409)
             self.assertEqual({x['proj'] for x in self.notices()}, {'aga', 'agb'}); self.assertIn('DATA FROM OTHER PROJECTS', s.verbs(['notes', 'aga'], 'aga', None)); self.assertEqual(self.err(lambda: s.verbs(['notes', 'aga'], 'agb', None)), 'wrong_room')
             with s.board(rev=False) as b: b['routines'][0].update(seen='', since='2000-01-01', next='2020-01-01 09:00')
-            s.run_agenda(); self.assertEqual(get_()['state'], 'missed'); self.assertGreater(s.load_board()['routines'][0]['next'], s.now())   # never held late
+            n0 = len(s.load_board()['minutes'])
+            with P(s, 'hold', lambda *a: self.fail('held late')): s.run_agenda(); time.sleep(.2)
+            self.assertEqual(len(s.load_board()['minutes']), n0 + 1); self.assertEqual(get_()['state'], 'missed'); self.assertGreater(s.load_board()['routines'][0]['next'], s.now())   # never held late
             for bad in ('', 'x', '[', '{"items": 5}', '{"items": ' + '[' * 50000): self.assertIsNone(s.read_minutes(bad, {'A': 'aga'}, ['chiefs'], [], []), bad[:9])
             put(s.DATA + '/panic.json', json.dumps({'id': 'x', 'at': '', 'rooms': {}, 'resumed': [], 'left': []}))
             try: s.hold(rid, True); self.assertEqual(get_()['state'], 'missed'); self.assertEqual(self.post('/api/routine/now', id=rid)[1]['error'], 'stopped')
@@ -628,6 +635,37 @@ class Test(Base):
         s.ACTING['ac'] = {'qa': 1}; self.assertEqual(s.acting('ac', 'busy', {'state': 'reviewing'}), ['code-reviewer', 'security-reviewer']); self.assertEqual(s.acting('ac', 'busy', None), ['chief'])
         with s.board(rev=False) as b: j = {'id': 'W-X', 'room': 'ac', 'state': 'cancelled', 'plans': 0}; s.tally(j, 'qa', 'tested', 13); s.tally(j, 'qa', 'caught'); b.setdefault('jobs', []).append(j)
         r = self.req('GET', '/api/agent?project=ac&agent=qa')[1]; self.assertEqual(r['sums'], {'tested': 13, 'caught': 1}); self.assertEqual(self.req('GET', '/api/agent?project=ac&agent=chief')[1]['sums'], {}); self.assertEqual(self.req('GET', '/api/agent?project=nope&agent=qa')[0], 404)
+
+    def test_damaged_files(self):
+        self.new('dm'); st = s.DATA + '/settings.json'; keep = get(st); p = subprocess.Popen(['sleep', '60'], env={**os.environ, 'CLAUDEOFFICE_MARK': s.mark('dm')}); self.addCleanup(p.kill)
+        s.write_kept(st, keep)
+        for bad in ('{', 'null', '[]', ''): put(st, bad); self.assertEqual(s.settings().get('projects_dir'), json.loads(keep)['projects_dir'], bad); self.assertEqual(self.req('GET', '/api/office')[0], 200, bad)
+        os.remove(st + '.bak'); put(st, '{'); self.assertEqual(s.settings(), {}); os.makedirs(s.DATA + '/rooms/dm', exist_ok=True)
+        self.assertEqual(self.post('/api/panic')[0], 200); p.wait(5); os.remove(s.DATA + '/panic.json'); put(st, keep)   # even so, everything stops
+        s.new_card('dm', 'q', []); s.new_card('dm', 'q2', []); put(s.KANBAN, '{"cards": ['); self.assertTrue(any(c['text'] == 'q' for c in s.load_board()['cards'])); self.assertEqual(self.req('GET', '/api/office')[0], 200); s.new_card('dm', 'q3', []); self.assertTrue(json.loads(get(s.KANBAN)))
+        self.assertEqual(self.post('/api/start', text='x', title='y')[0] in (409, 201), True)
+
+    def test_pages_have_no_syntax_error(self):
+        import shutil
+        if not shutil.which('node'): self.skipTest('no node')
+        for f in ('office.html', 'index.html', 'wiki.html'):
+            for i, js in enumerate(re.findall(r'<script type="module">(.*?)</script>', get(s.ROOT + '/' + f), re.S)): put(f'{T}/{f}{i}.mjs', js); r = subprocess.run(['node', '--check', f'{T}/{f}{i}.mjs'], capture_output=True, text=True); self.assertEqual(r.returncode, 0, f + r.stderr[:300])
+        for f in ('top.js', 'i18n.js'): shutil.copy(f'{s.ROOT}/{f}', f'{T}/{f}.mjs'); self.assertEqual(subprocess.run(['node', '--check', f'{T}/{f}.mjs']).returncode, 0, f)
+
+    def test_start_script_leaves_nothing(self):
+        import shutil
+        D = tempfile.mkdtemp(prefix='cost-', dir='/tmp'); B = D + '/bin'; os.makedirs(B); put(B + '/ttyd', '#!/usr/bin/env python3\nimport socket,sys,time\ns=socket.socket(socket.AF_UNIX);s.bind(sys.argv[2]);s.listen()\ntime.sleep(300)\n'); os.chmod(B + '/ttyd', 0o755)
+        e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'PATH': B + ':' + os.environ['PATH'], 'TMUX_TMPDIR': D}; e.pop('CLAUDEOFFICE_PORT', None); k = socket.socket(); busy = k.connect_ex(('127.0.0.1', 8080)) == 0; k.close()
+        def left():
+            out = []
+            for x in os.listdir('/proc'):
+                try:
+                    if x.isdigit() and D in get(f'/proc/{x}/cmdline'): out.append(x)
+                except (OSError, UnicodeDecodeError): pass
+            return out
+        r = subprocess.run(['bash', s.ROOT + '/start.sh'], env=e, capture_output=True, text=True, timeout=40); self.assertEqual(r.returncode, 0, r.stdout + r.stderr); port = get(D + '/d/port').strip(); self.assertIn(':' + port + '/', r.stdout)
+        if busy: self.assertNotEqual(port, '8080')
+        subprocess.run(['bash', s.ROOT + '/start.sh'], env=e, capture_output=True, timeout=40); subprocess.run(['bash', s.ROOT + '/start.sh', 'stop'], env=e, capture_output=True, timeout=40); time.sleep(1); self.assertEqual(left(), []); shutil.rmtree(D)
 
     def test_scrub(self):
         for t, gone in (('mail a.b@c.com.br', 'c.com'), ('tel (11) 98888-7777', '8888'), ('cpf 123.456.789-09', '789'), ('cnpj 12.345.678/0001-90', '0001'), ('see https://x.y/z', 'x.y'), ('ip 10.0.0.1', '10.0'), ('db mysql://root:hunter2@db:3306/app', 'hunter2'), ('root:hunter2@db', 'hunter2'), ('file /home/joe/a', 'joe'), ('sk-' + 'ant-abcdefghijk', 'abcdef'), ('ｓｋ-ant-abcdefghijk', 'abcdef'), ('Lo\u200bja sells', 'sells Loja'), ('a senha: 123', 'senha'), ('fone １１ ９８８８８-７７７７', '8888')): self.assertNotIn(gone, s.scrub(t, ['Loja'], []), t)
