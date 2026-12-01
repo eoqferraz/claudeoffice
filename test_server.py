@@ -179,25 +179,32 @@ class Test(Base):
         except s.Err as e: return e.args[1]
 
     def test_rounds(self):
-        ok = {'name': 'r', 'text': 'do it', 'every': 60, 'from': 0, 'to': 24, 'rooms': [], 'on': True}
-        for bad in ({'every': 1}, {'every': '60'}, {'every': True}, {'from': 9, 'to': 9}, {'to': 25}, {'text': ''}, {'rooms': ['../x']}, {'rooms': None}):
-            self.assertEqual(self.post('/api/settings', language='en', rounds=[{**ok, **bad}])[0], 400, bad)
-        self.assertTrue(all(not r['on'] for r in s.default_rounds()))
-        self.new('r1'); self.new('r2'); self.new('r3'); self.notices()
-        self.assertEqual(self.post('/api/settings', language='en', rounds=[{**ok, 'rooms': ['r1', 'r2']}, {**ok, 'name': 'off', 'on': False}])[0], 200)
-        self.assertEqual(len(self.post('/api/settings', language='en')[1]['rounds']), 2)   # saving without rounds keeps them
+        self.assertTrue(all(not r['on'] and r['out'] == [] for r in s.rounds({})))
+        for bad in ({}, {'name': 'x'}, {'name': 'x', 'text': ' '}, {'id': 'status', 'text': 'x', 'name': 'y'}, {'id': 'status', 'on': 1}, {'id': 'status', 'freq': 'hour'}, {'id': 'status', 'freq': []}, {'id': 'status', 'out': ['../x']}, {'id': 'status', 'out': 'x'}): self.assertEqual(self.post('/api/round', **bad)[0], 400, bad)
+        self.assertEqual(self.post('/api/round', id='nope', on=True)[0], 404); self.assertEqual(self.post('/api/round', id=5, on=True)[0], 404); self.assertEqual(self.post('/api/round', id=[], on=True)[0], 404)
+        for r in ('r1', 'r2', 'r3'): self.new(r)
+        self.notices(); new = lambda **k: [r['id'] for r in self.post('/api/round', name='r', text='do it', **k)[1]['rounds']][-1]
+        off = [x for x in s.projects() if x not in ('r1', 'r2')]; i = new(on=True, freq='twice', out=off); self.assertEqual([r['id'] for r in self.req('GET', '/api/rounds')[1]['rounds']], ['status', 'memory', i]); self.post('/api/settings', language='en'); self.assertEqual(len(s.rounds(s.load_board())), 3)
+        self.assertEqual(self.post('/api/round', id='status', remove=True)[0], 200); self.assertEqual(len(s.rounds(s.load_board())), 3)   # the two of the office are never removed
         ss, cr = s.sessions, s.crowded; full = [True]; real, s.ours = s.ours, lambda *_: True; self.addCleanup(setattr, s, 'ours', real)
         s.sessions = lambda: [{'cwd': s.root() + '/' + n, 'status': st, 'tmux': n, 'pane': '%0', 'pid': 1} for n, st in (('r1', 'idle'), ('r2', 'busy'), ('r3', 'idle'), ('raw', 'idle'))]; s.crowded = lambda: full[0]
         try:
-            t = time.time(); os.mkdir(s.root() + '/raw'); s.run_rounds(t); self.assertEqual(self.notices(), [])   # machine full
-            full[0] = False; s.run_rounds(t); self.assertEqual([(n['proj'], 'do it' in n['msg']) for n in self.notices(False)], [('r1', True)])
-            s.run_rounds(t + 3700); self.assertEqual(len(self.notices(False)), 1)   # does not pile up
-            self.notices(); s.run_rounds(t + 3800); self.assertEqual(len(self.notices()), 1)   # reached nobody before: still due
-            s.run_rounds(t + 3900); self.assertEqual(self.notices(), [])   # not due yet
-            s.run_rounds(t + 7500); self.assertEqual(len(self.notices()), 1)
-            self.post('/api/settings', language='en', rounds=[{**ok, 'id': 'z', 'rooms': ['r2']}]); s.run_rounds(t); self.assertNotIn('z', s.load_board().get('rounds', {}))   # reached nobody: still due
-            self.post('/api/settings', language='en', rounds=[{**ok, 'id': 'y', 'rooms': ['raw', 'r3']}]); s.run_rounds(t); self.assertEqual([n['proj'] for n in self.notices()], ['r3'])   # raw is not a room
-        finally: s.sessions, s.crowded = ss, cr; self.post('/api/settings', language='en', rounds=[])
+            t = time.mktime((2026, 11, 3, 8, 0, 0, 0, 0, -1)); os.mkdir(s.root() + '/raw'); s.run_rounds(t); self.assertEqual(self.notices(), [])   # machine full
+            full[0] = False; s.run_rounds(t - 3600); self.assertEqual(self.notices(), [])   # too early in the day
+            s.run_rounds(t); self.assertEqual([(n['proj'], 'do it' in n['msg']) for n in self.notices(False)], [('r1', True)])
+            s.run_rounds(t + 6 * 3600); self.assertEqual(len(self.notices(False)), 1)   # does not pile up
+            self.notices(); s.run_rounds(t + 6 * 3600 + 60); self.assertEqual(len(self.notices()), 1)   # reached nobody before: still due
+            s.run_rounds(t + 6 * 3600 + 120); self.assertEqual(self.notices(), [])   # not due yet
+            s.run_rounds(t + 12 * 3600); self.assertEqual(self.notices(), [])   # the day is over: twice a day is twice
+            s.run_rounds(t + 24 * 3600); self.assertEqual(len(self.notices()), 1)
+            self.assertEqual(len(self.post('/api/round', id=i, remove=True)[1]['rounds']), 2); z = new(on=True, out=[x for x in s.projects() if x != 'r2']); s.run_rounds(t); self.assertNotIn(z, s.load_board().get('rounds', {}))   # reached nobody: still due
+            self.post('/api/round', id=z, out=[x for x in s.projects() if x not in ('raw', 'r3')]); s.run_rounds(t); self.assertEqual([n['proj'] for n in self.notices()], ['r3'])   # raw is not a room
+            old = [{'id': 'a', 'name': 'Status round', 'text': s.tr('round_status_text', lang='pt'), 'every': 240, 'from': 8, 'to': 20, 'rooms': [], 'on': True}, {'id': 'b', 'name': 'mine', 'text': 'x', 'every': 1440, 'from': 8, 'to': 20, 'rooms': ['r1'], 'on': False}]
+            cur = s.settings()
+            with unittest.mock.patch.object(s, 'settings', lambda: {**cur, 'language': 'en', 'rounds': old}): l = s.rounds({}); self.assertEqual([(r['id'], r['on'], r['freq']) for r in l], [('status', True, 'twice'), ('memory', False, 'day'), ('b', False, 'day')]); self.assertEqual(l[0]['out'], []); self.assertIn('r2', l[2]['out']); self.assertNotIn('r1', l[2]['out'])   # how they were kept before
+        finally:
+            s.sessions, s.crowded = ss, cr
+            with s.board(rev=False) as b: b.pop('round_cfg', None); b.pop('rounds', None)
 
     def test_card_limits_and_quotes(self):
         self.new('lim'); s.new_card('lim', 'no options', []); d = [x for x in s.office()['decisions'] if x['proj'] == 'lim']; self.assertEqual(len(d), 1)

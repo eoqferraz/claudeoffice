@@ -115,23 +115,49 @@ def root():
 def get_settings():
     s = settings()
     return {'language': s.get('language'), 'projects_dir': root(), 'git_init': s.get('git_init', True), 'consent': s.get('consent', False), 'advanced': s.get('advanced', bool(s)), 'git_name': s.get('git_name', ''),
-            'git_email': s.get('git_email', ''), 'rounds': s.get('rounds', default_rounds()), 'locked': ['projects_dir'] if s or os.environ.get('CLAUDEOFFICE_PROJECTS') else []}
+            'git_email': s.get('git_email', ''), 'locked': ['projects_dir'] if s or os.environ.get('CLAUDEOFFICE_PROJECTS') else []}
 
 
-def default_rounds():
-    return [{'name': tr(f'round_{k}_name'), 'text': tr(f'round_{k}_text'), 'every': m, 'from': 8, 'to': 20, 'rooms': [], 'on': False} for k, m in (('status', 240), ('memory', 1440))]
+EVERY = {'twice': 360, 'day': 1200, 'two': 2640, 'week': 9840}   # minutes; a little less than the name says, so the hour it ran does not push it to the next day
+ROUNDS = ('status', 'memory')   # always there; the Director may create others
 
 
-def check_rounds(rs):
-    if not isinstance(rs, list) or len(rs) > 20: raise Err(400, 'round_bad')
-    out = []
-    for r in rs:
-        if not isinstance(r, dict) or not isinstance(r.get('rooms'), list) or not all(isinstance(x, str) and NAME.fullmatch(x) for x in r['rooms']): raise Err(400, 'round_bad')
-        name, text, n = str(r.get('name') or '').strip(), str(r.get('text') or '').strip(), [r.get(k) for k in ('every', 'from', 'to')]
-        if not name or not text or len(name) > 60 or len(text) > 1000 or not all(type(x) is int for x in n): raise Err(400, 'round_bad')
-        if not 15 <= n[0] <= 10080 or not 0 <= n[1] <= 23 or not 1 <= n[2] <= 24 or n[1] >= n[2]: raise Err(400, 'round_bad')
-        out.append({'id': str(r.get('id') or secrets.token_hex(4))[:16], 'name': name, 'text': text, 'every': n[0], 'from': n[1], 'to': n[2], 'rooms': r['rooms'], 'on': bool(r.get('on'))})
-    return out
+def rounds(b):
+    """The cards of the rounds. Everybody on the floor takes part except who was taken out."""
+    cfg = b.get('round_cfg')
+    if cfg is None:   # how they were kept before, in the settings
+        cfg, all_, old = {}, projects(), {tr(f'round_{k}_text', lang=l): k for k in ROUNDS for l in LANGS}
+        for r in settings().get('rounds') or []:
+            k = old.get(r['text']); every = next((f for f, m in (('twice', 600), ('day', 1500), ('two', 2900)) if r['every'] <= m), 'week')
+            cfg[k or r['id']] = {'on': r['on'], 'freq': every, 'out': [n for n in all_ if n not in r['rooms']] if r['rooms'] else [], **({} if k else {'name': r['name'], 'text': r['text']})}
+    one = lambda i: {'on': False, 'freq': 'day', 'out': [], **cfg.get(i, {}), 'id': i}
+    return [{**one(k), 'name': tr(f'round_{k}_name'), 'text': tr(f'round_{k}_text'), 'own': False} for k in ROUNDS] + [{**one(i), 'own': True} for i in cfg if i not in ROUNDS]
+
+
+def get_rounds(b=None):
+    b, ss, ob = b or load_board(), sessions(), alive()
+    return {'rounds': rounds(b), 'freqs': list(EVERY), 'rooms': [{'name': n, 'title': b.get('titles', {}).get(n) or n, 'why': 'out_ready' if not room_ready(n) else 'out_own' if own_sessions(n, ss, ob) else None} for n in floor(b)]}
+
+
+def save_round(d):
+    i, on, freq, out, gone = d.get('id'), d.get('on'), d.get('freq'), d.get('out'), d.get('remove')
+    if not (on is None or isinstance(on, bool)) or not (freq is None or isinstance(freq, str) and freq in EVERY) or not (out is None or isinstance(out, list) and len(out) <= 200 and all(isinstance(x, str) and NAME.fullmatch(x) for x in out)): raise Err(400, 'bad_request')
+    k = {n: v for n, v in (('on', on), ('freq', freq), ('out', out)) if v is not None}
+    for f, size in (('name', 60), ('text', 1000)):
+        if f in d or i is None:
+            v = d.get(f).strip() if isinstance(d.get(f), str) else ''
+            if not v or len(v) > size or i in ROUNDS or re.search(r'[\x00-\x09\x0b-\x1f\x7f]', v): raise Err(400, 'round_bad')
+            k[f] = v
+    with board(rev=False) as b:
+        cfg = {r['id']: {n: r[n] for n in ('on', 'freq', 'out', *(('name', 'text') if r['own'] else ()))} for r in rounds(b)}
+        if i is None:
+            if len(cfg) >= 20: raise Err(409, 'round_many')
+            i = secrets.token_hex(4); cfg[i] = {'on': False, 'freq': 'day', 'out': []}
+        if not isinstance(i, str) or i not in cfg: raise Err(404, 'round_bad')
+        if gone is True and i not in ROUNDS: del cfg[i]
+        else: cfg[i].update(k)
+        b['round_cfg'] = cfg
+    return 200, get_rounds()
 
 
 def save_settings(d):
@@ -142,7 +168,6 @@ def save_settings(d):
     for v in (name, email):
         if re.search(r'[\x00-\x1f\x7f<>]', v) or v.startswith('-') or len(v) > 200: raise Err(400, 'git_bad')
     if email and not re.fullmatch(r'[^@\s]+@[^@\s]+', email): raise Err(400, 'git_bad')
-    rounds = check_rounds(d['rounds']) if 'rounds' in d else old.get('rounds')
     p = root()
     if not old and not os.environ.get('CLAUDEOFFICE_PROJECTS') and not DEMO:
         raw = os.path.expanduser(str(d.get('projects_dir') or '~/Projects').strip())
@@ -153,7 +178,7 @@ def save_settings(d):
         if not os.path.isdir(p) and not os.access(os.path.dirname(p), os.W_OK): raise Err(400, 'root_bad')
     os.makedirs(p, exist_ok=True)
     new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init')), 'consent': bool(d.get('consent')), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
-    if rounds is not None: new['rounds'] = rounds
+    if 'rounds' in old: new['rounds'] = old['rounds']   # read once by rounds()
     write_kept(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p); room_settings()
     return 200, get_settings()
@@ -519,16 +544,15 @@ def crowded():
 def run_rounds(t=None):
     """Queue the rounds that are due, only for rooms idle right now: a round never wakes a closed room nor piles up."""
     t = t or time.time(); hour = time.localtime(t).tm_hour
-    due = [r for r in settings().get('rounds') or [] if r['on'] and r['from'] <= hour < r['to']]
-    last = load_board().get('rounds', {})
-    due = [r for r in due if t - last.get(r['id'], 0) >= r['every'] * 60]
+    b0 = load_board(); last = b0.get('rounds', {})
+    due = [r for r in rounds(b0) if r['on'] and 8 <= hour < 20 and t - last.get(r['id'], 0) >= EVERY[r['freq']] * 60]
     if not due or crowded(): return
     jobs = load_board(); fl = floor(jobs); idle = [n for n in projects() if n in fl and not active(jobs, n) and any(s['status'] == 'idle' and ours(s, n) for s in sessions_of(n))]
     with board(rev=False) as b:
         waiting = {a['proj'] for a in b.get('notices', [])}
         for r in due:
             for n in idle:
-                if (not r['rooms'] or n in r['rooms']) and n not in waiting:
+                if n not in r['out'] and n not in waiting:
                     b.setdefault('rounds', {})[r['id']] = t   # only counts if it reached a room
                     notice(b, n, f"DIRECTOR ROUND \"{r['name']}\": {r['text']}", meeting=True); waiting.add(n)
 
@@ -2691,7 +2715,7 @@ def agenda():
     b, ss, ob, bt = load_board(), sessions(), alive(), bots()
     title = lambda n: b.get('titles', {}).get(n) or n
     return {'syncs': [{k: v for k, v in sync_of(b, i).items() if k in ('id', 'on', 'freq', 'out', 'next')} for i in SUBJECTS], 'freqs': list(FREQ), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
-            'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': (n in b.get('outside', []) or bot_set_up(n) and n not in b.get('only_me', [])) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
+            'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': (n in b.get('outside', []) or bot_set_up(n) and n not in b.get('only_me', [])) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'on')} for r in rounds(b)]}
 
 
 # ---------- new version ----------
@@ -2865,7 +2889,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -2945,7 +2969,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/rounds': get_rounds, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
