@@ -2395,54 +2395,43 @@ def bring(src, name, go=False, accept=False):
 
 # ---------- agenda: routines where the subjects of several projects are compared ----------
 # Nobody is woken: the office reads the notes each room already writes, a moderator with no tools compares them, and nothing leaves a project before the Director sends it.
-SUBJECTS = ('chiefs', 'architects', 'quality', 'security', 'design')
+SUBJECTS = ('architects', 'chiefs', 'quality', 'security', 'design')
 HOLDING = threading.Lock()
 HELD = {'running': None}
-MONTHS = 63   # days looked ahead
 
 
-def next_run(w, t):
-    """Next moment after t (naive local time), or None."""
-    if w['every'] == 'once':
-        x = datetime.strptime(f"{w['date']} {w['hour']:02d}:{w['min']:02d}", '%Y-%m-%d %H:%M'); return x if x > t else None
-    for i in range(MONTHS):
-        x = (t + timedelta(days=i)).replace(hour=w['hour'], minute=w['min'], second=0, microsecond=0)
-        if x > t and {'day': True, 'workday': x.weekday() < 5, 'week': x.weekday() == w.get('wday'), 'month': x.day == w.get('day')}[w['every']]: return x
+FREQ = {'twice': (9, 15), 'day': (9,), 'two': (9,), 'week': (9,)}   # at which hours; `two` and `week` skip days
 
 
-def check_routine(d):
-    w, n = d.get('when'), d.get('name'); isint = lambda v, a, z: type(v) is int and a <= v <= z
-    ok = isinstance(n, str) and 0 < len(n.strip()) <= 60 and not re.search(r'[\x00-\x1f\x7f]', n) and isinstance(d.get('on'), bool) \
-        and isinstance(d.get('subjects'), list) and 0 < len(d['subjects']) <= 5 and all(isinstance(x, str) and x in SUBJECTS for x in d['subjects']) \
-        and isinstance(d.get('rooms'), list) and all(isinstance(x, str) for x in d['rooms']) and 2 <= len(set(d['rooms'])) <= 10 and set(d['rooms']) <= set(projects()) \
-        and isinstance(w, dict) and w.get('every') in ('day', 'workday', 'week', 'month', 'once') and isint(w.get('hour'), 0, 23) and isint(w.get('min'), 0, 59)
-    if ok: ok = {'week': lambda: isint(w.get('wday'), 0, 6), 'month': lambda: isint(w.get('day'), 1, 28), 'once': lambda: bool(re.fullmatch(r'\d{4}-\d\d-\d\d', str(w.get('date'))))}.get(w['every'], lambda: True)()
-    if not ok: raise Err(400, 'routine_bad')
-    when = {k: w[k] for k in ('every', 'hour', 'min', *{'week': ['wday'], 'month': ['day'], 'once': ['date']}.get(w['every'], []))}
-    try: nxt = next_run(when, datetime.now())
-    except ValueError: raise Err(400, 'routine_bad')
-    if not nxt: raise Err(400, 'routine_past')
-    return {'name': n.strip(), 'subjects': sorted(set(d['subjects'])), 'rooms': sorted(set(d['rooms'])), 'when': when, 'on': d['on'], 'next': nxt.strftime('%Y-%m-%d %H:%M')}
+def next_run(freq, t, first=False):
+    """Next meeting after t (naive local time). The first one is the next hour of the list."""
+    skip = 0 if first else {'two': 2, 'week': 7}.get(freq, 0)
+    for i in range(skip, skip + 2):
+        for h in FREQ[freq]:
+            x = (t + timedelta(days=i)).replace(hour=h, minute=0, second=0, microsecond=0)
+            if x > t: return x
 
 
-def save_routine(d):
-    if d.get('id') and d.get('on') is False:   # turning off always works, even if a project is gone
-        with board(rev=False) as b:
-            x = next((x for x in b.get('routines', []) if x['id'] == d['id']), None)
-            if not x: raise Err(404, 'no_routine')
-            if x['on']: x['on'] = False; return 200, None
-    r = check_routine(d)
+def stamp(x): return x.strftime('%Y-%m-%d %H:%M')
+
+
+def sync_of(b, i):
+    """One of the fixed meetings. Everybody on the floor takes part except who was taken out."""
+    x = b.get('syncs', {}).get(i, {}); out = [n for n in x.get('out', []) if isinstance(n, str)]
+    return {'id': i, 'name': i, 'subjects': [i], 'on': x.get('on') is True, 'freq': x.get('freq') if x.get('freq') in FREQ else 'day', 'out': out, 'next': x.get('next', ''), 'seen': x.get('seen', ''), 'since': x.get('since') or (datetime.now() - timedelta(days=14)).strftime('%Y-%m-%d'), 'rooms': [n for n in floor(b) if n not in out][:20]}
+
+
+def set_sync(b, i, **k): b.setdefault('syncs', {}).setdefault(i, {}).update(k)
+
+
+def save_sync(d):
+    i, on, freq, out = d.get('id'), d.get('on'), d.get('freq'), d.get('out')
+    if i not in SUBJECTS or not (on is None or isinstance(on, bool)) or not (freq is None or isinstance(freq, str) and freq in FREQ) or not (out is None or isinstance(out, list) and len(out) <= 200 and all(isinstance(x, str) and NAME.fullmatch(x) for x in out)): raise Err(400, 'bad_request')
     with board(rev=False) as b:
-        l = b.setdefault('routines', []); old = next((x for x in l if x['id'] == d.get('id')), None)
-        if d.get('id') and not old: raise Err(404, 'no_routine')
-        if old: old.update(r)
-        elif len(l) >= 5: raise Err(409, 'routine_many')
-        else: l.append({'id': secrets.token_hex(4), 'since': (datetime.now() - timedelta(days=14)).strftime('%Y-%m-%d'), 'seen': '', **r})
-    return 200, agenda()
-
-
-def drop_routine(d):
-    with board(rev=False) as b: b['routines'] = [x for x in b.get('routines', []) if x['id'] != d.get('id')]
+        b.pop('routines', None)   # the previous way of scheduling
+        old = sync_of(b, i); k = {n: v for n, v in (('on', on), ('freq', freq), ('out', out)) if v is not None}
+        if k.get('on', old['on']) and (not old['on'] or 'freq' in k): k['next'] = stamp(next_run(k.get('freq', old['freq']), datetime.now(), True))
+        set_sync(b, i, **k)
     return 200, agenda()
 
 
@@ -2534,10 +2523,12 @@ MODERATOR = """You moderate a meeting between software projects that belong to t
 Compare them only from these points of view: {subjects}. Find what is worth telling the others:
 - "standard": two or more projects already do the same thing the same way and it works;
 - "reuse": something one project made that another one needs or is about to make;
-- "differ": two or more projects solve the same need in different ways.
+- "differ": two or more projects solve the same need in different ways;
+- "lesson": something that went right or wrong in one project and is worth knowing in the others;
+- "future": a direction worth taking together from now on.
 Write for someone who does not know computers, in the language with code "{lang}": plain words, no product names unless needed, no file names, commands, code, prices, names of people, companies or clients. Never write the letters of the projects in a text: say "one project", "another project". Each text stands alone, at most 400 characters, and says what and why. Few and good: at most 8, none if nothing is worth it.
 "yours" is true only when the matter is money, people's data, or something that cannot be undone.
-Answer only with JSON: {{"items": [{{"kind": "standard|reuse|differ", "subject": "one of: {subjects}", "text": "...", "sources": ["A"], "to": ["B"], "yours": false}}]}}"""
+Answer only with JSON: {{"items": [{{"kind": "standard|reuse|differ|lesson|future", "subject": "one of: {subjects}", "text": "...", "sources": ["A"], "to": ["B"], "yours": false}}]}}"""
 
 
 def moderate(text, subjects, gen):
@@ -2568,11 +2559,11 @@ def read_minutes(out, letters, subjects, names, words):
     if not isinstance(l, list): return None
     items = []
     for x in l[:8]:
-        if not isinstance(x, dict) or x.get('kind') not in ('standard', 'reuse', 'differ') or x.get('subject') not in subjects or not texts([x.get('text')], 1, 400): continue
+        if not isinstance(x, dict) or x.get('kind') not in ('standard', 'reuse', 'differ', 'lesson', 'future') or x.get('subject') not in subjects or not texts([x.get('text')], 1, 400): continue
         src, to = ([r for r in letters if isinstance(x.get(k), list) and r in x[k]] for k in ('sources', 'to'))
         t = ' '.join(scrub(x['text'], names, words).split())
-        if not src or len(src) < (1 if x['kind'] == 'reuse' else 2) or UNSAFE.search(t) or never(t) or not t: continue
-        rooms = sorted({letters[r] for r in (to if x['kind'] == 'reuse' and to else {*src, *to})})
+        if not src or len(src) < (1 if x['kind'] in ('reuse', 'lesson') else 2) or UNSAFE.search(t) or never(t) or not t: continue
+        rooms = sorted({letters[r] for r in (to if x['kind'] in ('reuse', 'lesson') and to else {*src, *to})})
         items.append({'kind': x['kind'], 'subject': x['subject'], 'text': t, 'to': rooms, 'yours': x.get('yours') is True})
     return items
 
@@ -2596,18 +2587,13 @@ def add_minutes(b, r, state, items=(), out=()):
 def hold(rid, manual=False):
     if not HOLDING.acquire(blocking=False): return
     try:
-        gen = STOP['gen']; b = load_board(); r = next((x for x in b.get('routines', []) if x['id'] == rid), None)
-        if not r: return
+        gen = STOP['gen']; b = load_board(); r = sync_of(b, rid)
         day, start = now()[:10], now()[:10]
         if not settings().get('consent') or not walled() or panic_state(): state = 'missed'
-        elif sum(x['at'][:10] == day and x['state'] not in ('quiet', 'missed', 'limit') for x in b.get('minutes', [])) >= 3: state = 'limit'
+        elif sum(x['at'][:10] == day and x['state'] not in ('quiet', 'missed', 'limit') for x in b.get('minutes', [])) >= 12: state = 'limit'
         else: state = ''
         with board(rev=False) as b2:   # before anything is spent: a crash never repeats it
-            x = next((y for y in b2.get('routines', []) if y['id'] == rid), None)
-            if not x: return
-            if not manual:
-                n = next_run(x['when'], datetime.now()); x['next'] = n.strftime('%Y-%m-%d %H:%M') if n else ''
-                if not n: x['on'] = False
+            if not manual: set_sync(b2, rid, next=stamp(next_run(r['freq'], datetime.now())))
             if state: add_minutes(b2, r, state); return
         ss, ob, bt = sessions(), alive(), bots(); why = {n: can_meet(n, b, ob, ss, bt) for n in r['rooms']}; able = [n for n in r['rooms'] if not why[n] or why[n] in FOLLOW]; out = [{'room': n, 'why': w} for n, w in why.items() if w and w not in FOLLOW]
         got = {n: news(n, r['since']) for n in able}; names = [x for n in projects() for x in (n, b.get('titles', {}).get(n, ''))]; words = people(able)
@@ -2619,28 +2605,27 @@ def hold(rid, manual=False):
         HELD['running'] = {'id': rid, 'name': r['name'], 'rooms': able}
         items = read_minutes(moderate(text, r['subjects'], gen), letters, r['subjects'], names, words)
         with board(rev=False) as b2:
-            x = next((y for y in b2.get('routines', []) if y['id'] == rid), None)
-            if x and items is not None: x['seen'] = seen
+            if items is not None: set_sync(b2, rid, seen=seen)
             add_minutes(b2, {**r, 'start': start}, 'failed' if items is None else 'pending' if items else 'empty', items or (), out)
     finally: HELD['running'] = None; HOLDING.release()
 
 
 def run_agenda(t=None):
     t = t or datetime.now()
-    for r in load_board().get('routines', []):
+    b0 = load_board()
+    for r in (sync_of(b0, i) for i in SUBJECTS):
         if not r['on'] or not r['next'] or HOLDING.locked(): continue
         due = datetime.strptime(r['next'], '%Y-%m-%d %H:%M')
         if due > t: continue
         if t - due > timedelta(hours=2):   # the computer was off: not held late
             with board(rev=False) as b:
-                x = next((y for y in b.get('routines', []) if y['id'] == r['id']), None)
-                if x: n = next_run(x['when'], t); x['next'] = n.strftime('%Y-%m-%d %H:%M') if n else ''; x['on'] = x['on'] and bool(n); add_minutes(b, r, 'missed')
+                set_sync(b, r['id'], next=stamp(next_run(r['freq'], t, True))); add_minutes(b, r, 'missed')
         elif not crowded(): threading.Thread(target=hold, args=(r['id'],), daemon=True).start(); return
 
 
 def meet_now(d):
     if panic_state(): raise Err(409, 'stopped')
-    if not any(r['id'] == d.get('id') for r in load_board().get('routines', [])): raise Err(404, 'no_routine')
+    if d.get('id') not in SUBJECTS: raise Err(404, 'no_routine')
     if HOLDING.locked(): raise Err(409, 'office_busy')
     if not walled(): raise Err(409, 'ag_nowall')
     threading.Thread(target=hold, args=(d['id'], True), daemon=True).start()
@@ -2681,14 +2666,12 @@ def suggestions(b):
         if x['state'] != 'pending': continue
         try: c = get_minutes(x['id'], b)
         except (Err, OSError, ValueError, KeyError): continue
-        r = next((y for y in b.get('routines', []) if y['id'] == x['routine']), {})
-        out.append({'id': x['id'], 'at': x['at'], 'subjects': r.get('subjects', []), 'name': x['name'], 'sha': c['sha'], 'items': [{'i': k, 'kind': it['kind'], 'text': it['text'], 'to': it['to'], 'yours': it['yours']} for k, it in enumerate(c['items']) if str(k) not in x.get('did', {})]})
+        out.append({'id': x['id'], 'at': x['at'], 'subjects': [x['routine']] if x['routine'] in SUBJECTS else [], 'name': x['name'], 'sha': c['sha'], 'items': [{'i': k, 'kind': it['kind'], 'text': it['text'], 'to': it['to'], 'yours': it['yours']} for k, it in enumerate(c['items']) if str(k) not in x.get('did', {})]})
     return out
 
 
 def settle(b, x, m):
-    r = next((y for y in b.get('routines', []) if y['id'] == x['routine']), None)
-    if r and m.get('start'): r['since'] = max(r['since'], m['start'])   # what was decided is not read again
+    if x['routine'] in SUBJECTS and m.get('start'): set_sync(b, x['routine'], since=max(sync_of(b, x['routine'])['since'], m['start']))   # what was decided is not read again
 
 
 def bank(room):
@@ -2707,7 +2690,7 @@ def clear_outside(d):
 def agenda():
     b, ss, ob, bt = load_board(), sessions(), alive(), bots()
     title = lambda n: b.get('titles', {}).get(n) or n
-    return {'routines': b.get('routines', []), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
+    return {'syncs': [{k: v for k, v in sync_of(b, i).items() if k in ('id', 'on', 'freq', 'out', 'next')} for i in SUBJECTS], 'freqs': list(FREQ), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
             'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': (n in b.get('outside', []) or bot_set_up(n) and n not in b.get('only_me', [])) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
 
 
@@ -2834,7 +2817,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/routine': lambda d: (200, save_routine(d)[1] or agenda()), '/api/routine/remove': drop_routine, '/api/routine/now': meet_now, '/api/suggestion': suggestion, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
