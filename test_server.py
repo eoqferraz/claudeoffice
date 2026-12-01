@@ -380,6 +380,27 @@ class Test(Base):
         self.assertEqual(self.post('/api/permission', id='../x', allow=True)[0], 409)
         r = json.loads(get(s.DATA + '/room.json')); self.assertEqual(r['permissions']['allow'], []); self.assertEqual(r['permissions']['disableBypassPermissionsMode'], 'disable'); self.consent(); self.assertTrue(json.loads(get(s.DATA + '/room.json'))['permissions']['allow']); self.consent(False)
 
+    def test_room_sockets(self):
+        for n in ('ga', 'gb'): self.new(n); s.gate(n)
+        P = {n: f'{s.DATA}/gates/{n}/s' for n in ('ga', 'gb')}; self.assertEqual(os.stat(P['ga']).st_mode & 0o777, 0o600); self.assertIs(s.gate('ga'), s.GATES['ga'])
+        def office(n, *a, cwd='ga'):
+            r = subprocess.run([sys.executable, '-I', s.ROOT + '/room.py', *a], cwd=s.root() + '/' + cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL, env={'CLAUDEOFFICE_ROOM': P[n]}); return r.returncode, (r.stdout + r.stderr).strip()
+        self.assertEqual(office('ga', 'lang')[0], 0); self.assertEqual(office('ga', 'card', 'ga', 'q')[0], 0)
+        for cwd in ('ga', 'gb'):   # the folder and the name written say nothing: the socket does
+            for a in (('card', 'gb', 'q'), ('work', 'read', 'gb'), ('meeting', 'open', 'gb', 'ga', 'q')): self.assertNotEqual(office('ga', *a, cwd=cwd)[0], 0, a)
+        self.assertEqual(office('ga', 'work', 'read', 'gb')[1].replace('gb', 'N'), office('ga', 'work', 'read', 'none')[1].replace('none', 'N'))   # no way to ask which rooms exist
+        self.assertIn('office card', office('ga', 'nope')[1]); os.makedirs(s.root() + '/ga/.office', exist_ok=True); put(s.root() + '/ga/.office/q.json', '[]'); self.assertIn('.office', office('ga', 'work', 'ask', 'ga', 'README')[1]); self.assertNotEqual(office('ga', 'work', 'ask', 'ga', '.office/q.json')[0], 0)
+        def raw(b):
+            k = socket.socket(socket.AF_UNIX); k.settimeout(10); k.connect(P['ga']); k.sendall(b); r = k.makefile('rb').readline(); k.close(); return json.loads(r or '{}')
+        for b in (b'x\n', b'[]\n', b'{}\n', b'{"argv":"lang"}\n', b'{"argv":[1]}\n', b'{"argv":["lang"],"text":1}\n', b'{"argv":[]}\n'): self.assertEqual(raw(b), {'ok': False, 'out': 'invalid request'}, b)
+        self.assertEqual(json.loads(raw(b'{"argv":["hook"],"text":"{}"}\n')['out'])['hookSpecificOutput']['decision']['behavior'], 'deny')
+        k = socket.socket(socket.AF_UNIX); k.connect(P['ga']); ev = json.dumps({'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'tool_input': {'command': 'make x'}, 'cwd': s.root() + '/gb'}); k.sendall(json.dumps({'argv': ['hook'], 'text': ev}).encode() + b'\n')
+        for _ in range(50):
+            a = [x for x in s.asks() if x['room'] in ('ga', 'gb')]
+            if a: break
+            time.sleep(.1)
+        self.assertEqual(a[0]['room'], 'ga'); k.close(); time.sleep(1.5); self.assertEqual([x for x in s.asks() if x['room'] == 'ga'], [])   # the room left: the card goes away
+
     def test_clean(self):
         self.assertEqual(s.clean('!rm -rf\n\x1b[A x\r'), 'rm -rf [A x'); self.assertEqual(s.clean('/clear'), 'clear')
 
