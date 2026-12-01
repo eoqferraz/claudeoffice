@@ -614,7 +614,7 @@ class Test(Base):
             s.hold(rid, True); self.assertEqual(len(calls), 1); self.assertEqual(get_()['state'], 'quiet')   # nothing new: no call
             sug = self.req('GET', '/api/office')[1]['suggest']; self.assertEqual([(x['id'], [y['i'] for y in x['items']]) for x in sug], [(m['id'], [0])]); self.assertEqual(sug[0]['subjects'], ['architects', 'chiefs'])
             for bad in ({'sha': 'x'}, {'item': 9}, {'item': '0'}, {'item': True}, {'ok': 1}): self.assertIn(self.post('/api/suggestion', **{'id': m['id'], 'sha': c['sha'], 'item': 0, 'ok': True, **bad})[0], (400, 409), bad)
-            with P(s, 'can_meet', lambda *k: 'out_own'): self.assertEqual(self.post('/api/suggestion', id=m['id'], sha=c['sha'], item=0, ok=True)[1]['error'], 'sug_nobody')
+            with P(s, 'can_meet', lambda *k: 'out_phone'): self.assertEqual(self.post('/api/suggestion', id=m['id'], sha=c['sha'], item=0, ok=True)[1]['error'], 'sug_nobody')
             self.assertEqual(len(self.req('GET', '/api/office')[1]['suggest']), 1); self.assertEqual(s.bank('aga'), []); self.notices(); self.assertEqual(self.post('/api/suggestion', id=m['id'], sha=c['sha'], item=0, ok=True)[0], 200); self.assertEqual(len(s.bank('aga')), 1); self.assertEqual(s.bank('agc'), []); self.assertEqual(self.post('/api/suggestion', id=m['id'], sha=c['sha'], item=0, ok=True)[0], 409); self.assertEqual(self.req('GET', '/api/office')[1]['suggest'], [])
             self.assertEqual({x['proj'] for x in self.notices()}, {'aga', 'agb'}); self.assertIn('DATA FROM OTHER PROJECTS', s.verbs(['notes', 'aga'], 'aga', None)); self.assertEqual(self.err(lambda: s.verbs(['notes', 'aga'], 'agb', None)), 'wrong_room')
             with s.board(rev=False) as b: i2 = s.add_minutes(b, {**b['routines'][0], 'start': '2001-01-01'}, 'pending', [{'kind': 'reuse', 'subject': 'chiefs', 'text': 'no', 'to': ['aga'], 'yours': False}])
@@ -704,6 +704,18 @@ class Test(Base):
         r = subprocess.run([sys.executable, s.ROOT + '/server.py', '--usage'], capture_output=True, text=True, env=os.environ); self.assertIn('us', json.loads(r.stdout))
         c, r = self.req('GET', '/api/server'); self.assertEqual(c, 200); self.assertGreater(r['disk']['total'], 0); self.assertTrue(r['machine']['cpus'])
         self.assertIn('.office/knowledge.md', self.req('GET', '/api/look?project=us')[1]['docs']); self.assertEqual(self.req('GET', '/api/doc?project=us&name=.office/board.md')[0], 404)
+
+    def test_meeting_with_the_directors_own_projects(self):
+        self.consent(); day = int(time.time()); P = unittest.mock.patch.object
+        for n in ('ow1', 'ow2', 'ow3'): os.makedirs(f'{s.root()}/{n}/.git/logs'); put(f'{s.root()}/{n}/.git/logs/HEAD', f'0 1 Ana <a@b.c> {day} +0000\tcommit: {n} chose a payment company\n')
+        self.post('/api/floor', rooms=s.floor(s.load_board()) + ['ow1', 'ow2', 'ow3']); calls = []; before = {n: sorted(os.listdir(f'{s.root()}/{n}')) for n in ('ow1', 'ow2')}
+        me = {'cwd': s.root() + '/ow3', 'status': 'idle', 'tmux': 'zz', 'pane': '%9', 'pid': os.getpid(), 'sid': None}; rd = s.read
+        with P(s, 'sessions', lambda: [me]), P(s, 'bots', lambda *a: {os.getpid()}), P(s, 'walled', lambda: True), P(s, 'read', lambda p: b'claude' if p == f'/proc/{os.getpid()}/cmdline' else rd(p)), P(s, 'moderate', lambda t, *k: calls.append(t) or json.dumps({'items': [{'kind': 'differ', 'subject': 'chiefs', 'text': 'Two ways of being paid.', 'sources': ['A', 'B'], 'to': [], 'yours': False}]})):
+            a = {r['name']: r for r in s.agenda()['rooms']}; self.assertTrue(a['ow1']['follow']); self.assertIsNone(a['ow1']['why']); self.assertEqual(a['ow3']['why'], 'out_phone')   # a bot talks to people outside: still out, set up or not
+            rid = self.post('/api/routine', name='x', subjects=['chiefs'], rooms=['ow1', 'ow2', 'ow3'], when={'every': 'day', 'hour': 9, 'min': 0}, on=True)[1]['routines'][0]['id']; s.hold(rid, True)
+            self.assertIn('payment company', calls[0]); self.assertNotIn('Ana', calls[0]); self.assertNotIn('PROJECT C', calls[0]); g = s.suggestions(s.load_board())[-1]; self.assertEqual(g['items'][0]['to'], ['ow1', 'ow2']); self.assertEqual(s.bank('ow1'), [])
+            self.notices(); self.assertEqual(self.post('/api/suggestion', id=g['id'], sha=g['sha'], item=0, ok=True)[0], 200); self.assertEqual(len(s.bank('ow1')), 1); self.assertEqual(self.notices(), [])   # kept for when the office opens it; nothing typed anywhere
+        self.assertEqual({n: sorted(os.listdir(f'{s.root()}/{n}')) for n in before}, before); self.post('/api/routine/remove', id=rid); self.consent(False)
 
     def test_plan_usage(self):
         r = s.read_plan('You are using your subscription\n\nCurrent session: 3% used · resets 9pm (UTC)\nCurrent week (all models): 14% used · resets Dec 7, 9pm (UTC)\nCurrent week (Fable): 0% used · resets Dec 7, 9:30pm (UTC)\nNew thing: 7.6% used\n'); self.assertEqual([(x['kind'], x['model'], x['pct']) for x in r], [('session', '', 3), ('week', '', 14), ('week', 'Fable', 0), ('other', '', 8)]); self.assertTrue(all(x['resets'] > time.time() - 3700 for x in r[:3])); self.assertIsNone(r[3]['resets'])

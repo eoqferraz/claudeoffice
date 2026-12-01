@@ -2446,11 +2446,14 @@ def drop_routine(d):
     return 200, agenda()
 
 
+FOLLOW = ('out_ready', 'out_own')   # the director's own projects: they take part through what is in their git; what is approved for them waits here until the office opens them
+
+
 def can_meet(room, b, ob, ss, bt):
     """Why a room stays out, or None."""
     if room not in floor(b): return 'out_floor'
-    if not room_ready(room): return 'out_ready'
     if room in b.get('outside', []) or any(s['pid'] in bt for s in own_sessions(room, ss, ob)): return 'out_phone'   # it talks to people outside: neither gives nor receives, ever
+    if not room_ready(room): return 'out_ready'
     if own_sessions(room, ss, ob): return 'out_own'
     return 'out_stopped' if panic_state() else None
 
@@ -2477,6 +2480,7 @@ def tail_doc(room, name, n):
 def news(room, since):
     new = ['- ' + l[m.end():].strip(' :-') for l in tail_doc(room, 'history.md', 32768).splitlines() if (m := re.search(r'\b(\d{4}-\d\d-\d\d)\b', l[:40])) and m[1] >= since]
     know = tail_doc(room, 'knowledge.md', 32768)[-3000:]
+    if not new: new = ['- ' + c['text'] for c in commits(room, base_of(room, own_sessions(room)), 40) if c['at'] >= since]   # a project the office does not run: what its git says was done
     return '\n'.join(new)[-3000:], know
 
 
@@ -2596,7 +2600,7 @@ def hold(rid, manual=False):
                 n = next_run(x['when'], datetime.now()); x['next'] = n.strftime('%Y-%m-%d %H:%M') if n else ''
                 if not n: x['on'] = False
             if state: add_minutes(b2, r, state); return
-        ss, ob, bt = sessions(), alive(), bots(); why = {n: can_meet(n, b, ob, ss, bt) for n in r['rooms']}; able = [n for n in r['rooms'] if not why[n]]; out = [{'room': n, 'why': w} for n, w in why.items() if w]
+        ss, ob, bt = sessions(), alive(), bots(); why = {n: can_meet(n, b, ob, ss, bt) for n in r['rooms']}; able = [n for n in r['rooms'] if not why[n] or why[n] in FOLLOW]; out = [{'room': n, 'why': w} for n, w in why.items() if w and w not in FOLLOW]
         got = {n: news(n, r['since']) for n in able}; names = [x for n in projects() for x in (n, b.get('titles', {}).get(n, ''))]; words = people(able)
         letters = {chr(65 + i): n for i, n in enumerate(able)}
         text = '\n\n'.join(f'PROJECT {k}\nWhat happened lately:\n{scrub(got[n][0], names, words) or "-"}\nWhat it knows:\n{scrub(got[n][1], names, words) or "-"}' for k, n in letters.items()); seen = hashlib.sha256(text.encode()).hexdigest()
@@ -2648,7 +2652,7 @@ def suggestion(d):
     if d.get('sha') != m['sha']: raise Err(409, 'minutes_changed')
     if type(k) is not int or not 0 <= k < len(m['items']) or not isinstance(ok, bool): raise Err(400, 'bad_request')
     b = load_board(); ss, ob, bt = sessions(), alive(), bots(); it = m['items'][k]
-    to = [n for n in it['to'] if n in projects() and not can_meet(n, b, ob, ss, bt)] if ok else []
+    to = [n for n in it['to'] if n in projects() and can_meet(n, b, ob, ss, bt) in (None, *FOLLOW)] if ok else []
     if ok and not to: raise Err(409, 'sug_nobody')   # nothing would happen: it stays on the desk
     with board(rev=False) as b:
         x = next((y for y in b.get('minutes', []) if y['id'] == m['id']), None)
@@ -2694,7 +2698,7 @@ def agenda():
     b, ss, ob, bt = load_board(), sessions(), alive(), bots()
     title = lambda n: b.get('titles', {}).get(n) or n
     return {'routines': b.get('routines', []), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
-            'rooms': [{'name': n, 'title': title(n), 'why': can_meet(n, b, ob, ss, bt), 'marked': n in b.get('outside', []) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b)], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
+            'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': n in b.get('outside', []) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'every', 'on')} for r in settings().get('rounds') or []]}
 
 
 # ---------- rooms' command line ----------
