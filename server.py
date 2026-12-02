@@ -295,6 +295,7 @@ def discard(d):
 # ---------- meetings ----------
 def call(b, m, room):
     """What is typed is fixed text: the other room's words are only ever read as data."""
+    if room not in b.get('only_me', []): return   # out (or not answered yet): no meeting message reaches it
     notice(b, room, f"MEETING {m['id']}: {'it has ended' if m['state'] == 'closed' else 'a room is waiting for you'}. "
                     f"Run: {office_cmd()} meeting read {m['id']}", meeting=True)
 
@@ -1173,7 +1174,7 @@ def office():
     return {'projects': out, 'agents': ag, 'machine': machine(), 'demo': DEMO, 'pending': len(b.get('notices', [])), 'crowded': crowded(), 'setup': not settings(),
             'language': settings().get('language'), 'frontdesk': FRONTDESK, 'frontdeskUp': bool(FRONTDESK and sessions_of(FRONTDESK, ss)),
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
-            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'tour': tour(b, ss), 'suggest': suggestions(b), 'boot': BOOT, 'update': not DEMO and newer(), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
+            'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'tour': tour(b, ss), 'suggest': suggestions(b), 'outsideAsk': outside_ask(b), 'boot': BOOT, 'update': not DEMO and newer(), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
             'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
@@ -1201,6 +1202,7 @@ def demo_data():
                          ('blog', ['doc-updater'], [], ['Newsletter'])):
         create_project(n, a)
         write_atomic(board_path(n), BOARD.replace('## Now\n', '## Now\n' + ''.join(f'- {x}\n' for x in nw)) + ''.join(f'- {x}\n' for x in pk))
+    with board(rev=False) as b: b['outside'], b['only_me'] = ['shop'], ['agenda-app', 'payments-api']   # blog waits for the answer: the question shows on the desk
     new_card('shop', tr('demo_q1'), [tr('demo_a1'), tr('demo_a2'), tr('demo_a3')])
     new_card('payments-api', tr('demo_q2'), [tr('demo_b1'), tr('demo_b2')])
     open_meeting('agenda-app', 'payments-api', tr('demo_m1'))
@@ -2514,28 +2516,39 @@ def bot_set_up(room):
     except (OSError, Err): return True   # cannot be told: it stays out
 
 
+def bot_on(room, ob=None, ss=None, bt=None): return any(s['pid'] in (bots() if bt is None else bt) for s in own_sessions(room, sessions() if ss is None else ss, alive() if ob is None else ob))
+
+
 def talks_outside(room, b=None, ob=None, ss=None, bt=None):
+    """Out unless the Director said only they talk to it; a bot on now wins over that answer."""
     b = b or load_board()
-    return room in b.get('outside', []) or bot_set_up(room) and room not in b.get('only_me', []) or any(s['pid'] in (bots() if bt is None else bt) for s in own_sessions(room, sessions() if ss is None else ss, alive() if ob is None else ob))
+    return room in b.get('outside', []) or room not in b.get('only_me', []) or bot_on(room, ob, ss, bt)
 
 
 def can_meet(room, b, ob, ss, bt):
     """Why a room stays out, or None."""
     if room not in floor(b): return 'out_floor'
-    if talks_outside(room, b, ob, ss, bt): return 'out_phone'   # it talks to people outside: neither gives nor receives, ever
+    if talks_outside(room, b, ob, ss, bt): return 'out_ask' if room not in b.get('outside', []) + b.get('only_me', []) else 'out_phone'   # it talks to people outside, or nobody said yet: neither gives nor receives, ever
     if not room_ready(room): return 'out_ready'
     if own_sessions(room, ss, ob): return 'out_own'
     return 'out_stopped' if panic_state() else None
 
 
 def mark_outside():
-    """A room seen once with a bot stays out of the meetings until the Director says otherwise."""
-    bt = bots()
-    if not bt: return
-    ss, ob = sessions(), alive(); new = {n for n in projects() if any(s['pid'] in bt for s in own_sessions(n, ss, ob))} - set(load_board().get('outside', []))
-    if new:
-        with board(rev=False) as b:
-            b['only_me'] = [x for x in b.get('only_me', []) if x not in new]; b['outside'] = sorted({*b.get('outside', []), *new})
+    """A room seen once with a bot stays out until the Director says otherwise; and no room that is out stays in a meeting."""
+    bt, ss, ob, b0 = bots(), sessions(), alive(), load_board()
+    new = {n for n in projects() if bt and bot_on(n, ob, ss, bt)} - set(b0.get('outside', []))
+    out = {r for m in b0.get('meetings', []) if m['state'] in ('open', 'escalated') for r in (m['from'], m['to']) if r in new or talks_outside(r, b0, ob, ss, bt)}
+    if new or out:
+        with board() as b:
+            b['only_me'] = [x for x in b.get('only_me', []) if x not in new]; b['outside'] = sorted({*b.get('outside', []), *new}); close_outside(b, new | out)
+
+
+def close_outside(b, rooms):
+    """Ends their meetings and takes back the meeting messages still waiting for them."""
+    for m in b.get('meetings', []):
+        if m['state'] in ('open', 'escalated') and {m['from'], m['to']} & set(rooms): end_meeting(b, m, 'director', 'Closed by the office: one of the rooms talks to people outside.')
+    b['notices'] = [a for a in b.get('notices', []) if not (a['proj'] in rooms and a['msg'].startswith('MEETING '))]
 
 
 def tail_doc(room, name, n):
@@ -2753,10 +2766,18 @@ def bank(room):
     except (OSError, ValueError, AttributeError, Err): return []
 
 
-def clear_outside(d):
-    """The Director says nobody else talks to this room. With a bot on now it is marked again."""
-    folder(d.get('room'))
-    with board(rev=False) as b: b['outside'] = [x for x in b.get('outside', []) if x != d['room']]; b['only_me'] = sorted({*b.get('only_me', []), d['room']})
+def outside_ask(b):
+    """The next room whose answer is missing, asked one at a time. Alone on the floor there is nothing to share."""
+    fl = floor(b); n = next((n for n in fl if n not in b.get('outside', []) + b.get('only_me', [])), None) if len(fl) > 1 else None
+    return n and {'room': n, 'title': b.get('titles', {}).get(n) or n, 'hint': bot_set_up(n)}
+
+
+def set_outside(d):
+    """The Director answers whether the project talks to people outside. With a bot on now it is marked again."""
+    folder(d.get('room')); r, yes = d['room'], d.get('outside') is True
+    with board() as b:
+        b['outside'] = sorted({*b.get('outside', []), r} - (set() if yes else {r})); b['only_me'] = sorted({*b.get('only_me', []), r} - ({r} if yes else set()))
+        if yes: close_outside(b, {r})
     return 200, agenda()
 
 
@@ -2764,7 +2785,7 @@ def agenda():
     b, ss, ob, bt = load_board(), sessions(), alive(), bots()
     title = lambda n: b.get('titles', {}).get(n) or n
     return {'syncs': [{k: v for k, v in sync_of(b, i).items() if k in ('id', 'on', 'freq', 'out', 'next')} for i in SUBJECTS], 'freqs': list(FREQ), 'minutes': b.get('minutes', [])[::-1][:20], 'running': HELD['running'], 'subjects': list(SUBJECTS), 'wall': DEMO or walled(),
-            'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': (n in b.get('outside', []) or bot_set_up(n) and n not in b.get('only_me', [])) and not any(s['pid'] in bt for s in own_sessions(n, ss, ob))} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'on')} for r in rounds(b)]}
+            'rooms': [{'name': n, 'title': title(n), 'why': None if w in FOLLOW else w, 'follow': w in FOLLOW, 'marked': not bot_on(n, ob, ss, bt)} for n in floor(b) for w in [can_meet(n, b, ob, ss, bt)]], 'rounds': [{k: r[k] for k in ('name', 'on')} for r in rounds(b)]}
 
 
 # ---------- new version ----------
@@ -2961,6 +2982,7 @@ def cwd_room(p=None):
 def verbs(a, here, text):
     """What a room can ask. `here` is the room asking; `text(room, arg)` gives the content of the file it sent."""
     if here and stopped(here): raise Err(409, 'stopped')
+    if a[:1] in (['meeting'], ['notes']) and here and talks_outside(here): raise Err(409, 'not_possible')   # the single gate: who talks to people outside neither gives nor receives
     def mine(room):
         if here != room: raise Err(403, 'wrong_room', room)
         folder(room)
@@ -3074,7 +3096,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': clear_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):

@@ -36,7 +36,7 @@ class Base(unittest.TestCase):
         try: return r.status, json.loads(t)
         except ValueError: return r.status, t
     def post(self, p, **d): return self.req('POST', p, d)
-    def new(self, n, *ags): self.assertEqual(self.post('/api/project', name=n, agents=list(ags))[0], 201, n)
+    def new(self, n, *ags): self.assertEqual(self.post('/api/project', name=n, agents=list(ags))[0], 201, n); self.post('/api/outside', room=n, outside=False)   # tests take part unless they say otherwise
     def cli(self, room, *a):
         r = subprocess.run([s.DATA + '/office', *a], cwd=s.root() + '/' + room, capture_output=True, text=True, env={**os.environ, 'CLAUDEOFFICE_PROJECTS': '/nowhere'})
         return r.returncode, (r.stdout + r.stderr).strip()
@@ -152,7 +152,7 @@ class Test(Base):
         for w in ('rm -rf', 'ignore'): self.assertNotIn(w, n[0]['msg'])
         self.assertIn('room_busy', [self.err(lambda: s.open_meeting('mc', 'ma', 'q'))])   # no A>B>C>A
         for x, y in (('mc', 'mb'), ('mb', 'mc')):
-            with unittest.mock.patch.object(s, 'bot_set_up', lambda r: r == 'mc'): self.assertEqual(self.err(lambda: s.open_meeting(x, y, 'q')), 'room_not_ready')   # who talks to people outside neither gives nor receives
+            self.post('/api/outside', room='mc', outside=True); self.assertEqual(self.err(lambda: s.open_meeting(x, y, 'q')), 'room_not_ready'); self.post('/api/outside', room='mc', outside=False)   # who talks to people outside neither gives nor receives
         self.assertNotEqual(self.cli('mc', 'meeting', 'read', m)[0], 0)   # not in it
         out = self.cli('mb', 'meeting', 'read', m)[1]; self.assertTrue(out.startswith('DATA FROM ANOTHER ROOM')); self.assertNotIn('\x1b', out)
         self.assertNotEqual(self.cli('ma', 'meeting', 'say', m, 'ma', 'x')[0], 0)   # not its turn
@@ -723,7 +723,7 @@ class Test(Base):
     def test_meeting_with_the_directors_own_projects(self):
         self.consent(); day = int(time.time()); P = unittest.mock.patch.object
         for n in ('ow1', 'ow2', 'ow3'): os.makedirs(f'{s.root()}/{n}/.git/logs'); put(f'{s.root()}/{n}/.git/logs/HEAD', f'0 1 Ana <a@b.c> {day} +0000\tcommit: {n} chose a payment company\n')
-        self.post('/api/floor', rooms=s.floor(s.load_board()) + ['ow1', 'ow2', 'ow3']); calls = []; before = {n: sorted(os.listdir(f'{s.root()}/{n}')) for n in ('ow1', 'ow2')}
+        self.post('/api/floor', rooms=s.floor(s.load_board()) + ['ow1', 'ow2', 'ow3']); [self.post('/api/outside', room=n, outside=False) for n in ('ow1', 'ow2', 'ow3')]; calls = []; before = {n: sorted(os.listdir(f'{s.root()}/{n}')) for n in ('ow1', 'ow2')}
         me = {'cwd': s.root() + '/ow3', 'status': 'idle', 'tmux': 'zz', 'pane': '%9', 'pid': os.getpid(), 'sid': None}; rd = s.read
         with P(s, 'sessions', lambda: [me]), P(s, 'bots', lambda *a: {os.getpid()}), P(s, 'walled', lambda: True), P(s, 'read', lambda p: b'claude' if p == f'/proc/{os.getpid()}/cmdline' else rd(p)), P(s, 'moderate', lambda t, *k: calls.append(t) or json.dumps({'items': [{'kind': 'differ', 'subject': 'chiefs', 'text': 'Two ways of being paid.', 'sources': ['A', 'B'], 'to': [], 'yours': False}]})):
             a = {r['name']: r for r in s.agenda()['rooms']}; self.assertTrue(a['ow1']['follow']); self.assertIsNone(a['ow1']['why']); self.assertEqual(a['ow3']['why'], 'out_phone')   # a bot talks to people outside: still out, set up or not
@@ -731,7 +731,7 @@ class Test(Base):
             self.assertIn('payment company', calls[0]); self.assertNotIn('Ana', calls[0]); self.assertNotIn('PROJECT C', calls[0]); g = s.suggestions(s.load_board())[-1]; self.assertEqual(g['items'][0]['to'], ['ow1', 'ow2']); self.assertEqual(s.bank('ow1'), [])
             self.notices(); self.assertEqual(self.post('/api/suggestion', id=g['id'], sha=g['sha'], item=0, ok=True)[0], 200); self.assertEqual(len(s.bank('ow1')), 1); self.assertEqual(self.notices(), [])   # kept for when the office opens it; nothing typed anywhere
         os.rename(s.root() + '/ow1', s.root() + '/ow1old'); os.makedirs(s.root() + '/ow1'); self.assertEqual(s.bank('ow1'), []); os.rmdir(s.root() + '/ow1'); os.rename(s.root() + '/ow1old', s.root() + '/ow1'); self.assertEqual(len(s.bank('ow1')), 1)   # another folder with the name does not read it
-        put(s.root() + '/ow1/.mcp.json', '{"mcpServers": {"Telegram-x": {"env": {"T": "SECRET"}}}}'); B = {'floor': ['ow1']}; self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_phone'); self.assertEqual(s.can_meet('ow1', {**B, 'only_me': ['ow1']}, {}, [], set()), 'out_ready'); self.assertNotIn('SECRET', json.dumps(s.agenda())); os.remove(s.root() + '/ow1/.mcp.json'); os.symlink('/etc/passwd', s.root() + '/ow1/.mcp.json'); self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_phone'); os.remove(s.root() + '/ow1/.mcp.json')
+        put(s.root() + '/ow1/.mcp.json', '{"mcpServers": {"Telegram-x": {"env": {"T": "SECRET"}}}}'); B = {'floor': ['ow1']}; self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_ask'); self.assertEqual(s.can_meet('ow1', {**B, 'only_me': ['ow1']}, {}, [], set()), 'out_ready'); self.assertNotIn('SECRET', json.dumps(s.agenda())); os.remove(s.root() + '/ow1/.mcp.json'); os.symlink('/etc/passwd', s.root() + '/ow1/.mcp.json'); self.assertEqual(s.can_meet('ow1', B, {}, [], set()), 'out_ask'); os.remove(s.root() + '/ow1/.mcp.json')
         self.assertEqual({n: sorted(os.listdir(f'{s.root()}/{n}')) for n in before}, before); self.consent(False)
 
     def test_helpers_from_outside_the_team(self):
@@ -776,6 +776,20 @@ class Test(Base):
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': 'old'}))
         self.assertEqual(s.asks(), []); self.assertFalse(os.path.exists(f))
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': s.BOOT})); self.assertEqual(len(s.asks()), 1); os.remove(f)
+
+    def test_rooms_that_talk_to_clients_stay_out(self):
+        for r in ('cl1', 'cl2', 'cl3'): self.new(r, 'chief')
+        self.assertEqual(s.outside_ask({'floor': ['cl1']}), None)   # alone on the floor: nothing to ask
+        self.assertEqual(self.post('/api/project', name='cl4', agents=['chief'])[0], 201); q = s.outside_ask(s.load_board()); self.assertIsNotNone(q); self.assertEqual(s.outside_ask({**s.load_board(), 'floor': ['cl1', 'cl4']})['room'], 'cl4')   # nobody answered: asked, and out meanwhile
+        self.assertTrue(s.talks_outside('cl4')); self.assertEqual(s.can_meet('cl4', s.load_board(), {}, [], set()), 'out_ask')
+        self.assertNotEqual(self.cli('cl4', 'notes', 'cl4')[0], 0)   # the single gate
+        m = s.open_meeting('cl1', 'cl2', 'q'); self.notices(); self.post('/api/outside', room='cl1', outside=True)
+        b = s.load_board(); self.assertEqual(next(x for x in b['meetings'] if x['id'] == m)['state'], 'closed'); self.assertEqual([n['proj'] for n in self.notices()], ['cl2'])   # ended, and only the other one is told
+        self.assertNotEqual(self.cli('cl1', 'meeting', 'read', m)[0], 0); self.assertEqual(s.can_meet('cl1', s.load_board(), {}, [], set()), 'out_phone')
+        self.post('/api/outside', room='cl1', outside=False); m = s.open_meeting('cl1', 'cl2', 'q'); self.notices()
+        with s.board(rev=False) as b: b['only_me'].remove('cl2')
+        s.mark_outside(); self.assertEqual(next(x for x in s.load_board()['meetings'] if x['id'] == m)['state'], 'closed'); self.assertEqual([n['proj'] for n in self.notices()], ['cl1'])   # out some other way: the meeting ends too
+        self.post('/api/outside', room='cl2', outside=False); self.post('/api/outside', room='cl4', outside=False)
 
     def test_odd_requests(self):
         h = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10); body = b'[' * 200000
