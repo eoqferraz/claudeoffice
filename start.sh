@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stops (if running) and starts ttyd and server.py, detached from the terminal.
-# Usage: ./start.sh   |   ./start.sh open (starts if needed and opens the browser)   |   ./start.sh stop   |   ./start.sh panic (stops every room now)
+# Usage: ./start.sh   |   ./start.sh open (starts if needed and opens the browser)   |   ./start.sh link (a new address, valid once for 10 minutes)   |   ./start.sh stop   |   ./start.sh panic (stops every room now)
 # Listens on 127.0.0.1 only. CLAUDEOFFICE_TAILSCALE=1 publishes over https on your tailnet only (tailscale serve).
 cd "$(dirname "$0")" || exit 1
 umask 077
@@ -12,8 +12,10 @@ D=$CLAUDEOFFICE_DATA; WEB="${CLAUDEOFFICE_PORT:-$(cat "$D/port" 2>/dev/null || e
 mkdir -p "$D"; chmod 700 "$D"
 case "${LANG:-en}" in pt*) SORRY="O escritório não abriu. Tente de novo; se continuar, peça ajuda a quem instalou.";; es*) SORRY="La oficina no se abrió. Inténtalo otra vez; si sigue, pide ayuda a quien la instaló.";; *) SORRY="The office did not open. Try again; if it goes on, ask whoever installed it for help.";; esac
 sorry() { [ -t 1 ] || { command -v notify-send >/dev/null && notify-send claudeoffice "$SORRY"; }; echo "$SORRY"; }   # the icon has no window to show messages
-browse() { u=$(grep -o 'http://.*' "$D/server.log"); command -v xdg-open >/dev/null && xdg-open "$u" >/dev/null 2>&1 & }
+newlink() { python3 server.py --link "$WEB"; }   # a new way in each time: valid once, for ten minutes
+browse() { u=$(newlink); command -v xdg-open >/dev/null && xdg-open "$u" >/dev/null 2>&1 & }
 p=$(cat "$D/server.pid" 2>/dev/null); [ "$1" = open ] && [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && { browse; exit 0; }
+[ "$1" = link ] && { newlink; exit 0; }
 [ "$1" = panic ] && { m=$(python3 server.py --panic); echo "$m"; [ -t 1 ] || { command -v notify-send >/dev/null && notify-send claudeoffice "$m"; }; exit 0; }   # stops the rooms even with the page down
 # only kills if the pid is still ours (pids get reused)
 for p in $(cat "$D/ttyd.pid" 2>/dev/null) $(pgrep -x ttyd); do ps -o args= -p "$p" | grep -qF "ttyd -i $S " && kill "$p"; done   # only those of this data folder
@@ -36,4 +38,4 @@ if ! kill -0 $w 2>/dev/null || ! grep -q 'page:' "$D/server.log"; then sorry; ec
 [ -n "$NOTTYD" ] || kill -0 $t 2>/dev/null || { sorry; echo "ttyd did not start:"; cat "$D/ttyd.log"; kill $w; exit 1; }
 cat "$D/server.log"; [ "$1" = open ] && browse
 # only publishes after confirming that who answers on the port is our server
-[ -z "$N" ] || { tailscale serve --bg --https="$TP" "http://127.0.0.1:$WEB" >/dev/null && echo "$TP" >"$D/tailscale" && echo "on the tailnet: https://$N$([ "$TP" = 443 ] || echo ":$TP")/?token=$(cat "$D/token")"; }
+[ -z "$N" ] || { tailscale serve --bg --https="$TP" "http://127.0.0.1:$WEB" >/dev/null && echo "$TP" >"$D/tailscale" && echo "on the tailnet: https://$N$([ "$TP" = 443 ] || echo ":$TP")/#k=$(python3 server.py --code)"; }

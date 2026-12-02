@@ -19,7 +19,7 @@ def get(p):
 class Base(unittest.TestCase):
     @classmethod
     def setUpClass(c):
-        c.srv = s.make_server('127.0.0.1', 0); c.port = c.srv.server_address[1]; c.host = f'127.0.0.1:{c.port}'
+        c.srv = s.make_server('127.0.0.1', 0); c.port = c.srv.server_address[1]; c.host = f'127.0.0.1:{c.port}'; c.sid = s.new_session()
         threading.Thread(target=c.srv.serve_forever, daemon=True).start()
         if c is not Setup: s.save_settings({'language': 'en', 'projects_dir': T + '/proj'})
     @classmethod
@@ -28,7 +28,7 @@ class Base(unittest.TestCase):
     def req(self, m, p, d=None, cookie=True, **h):
         k = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
         H = {'Host': self.host}
-        if cookie: H['Cookie'] = 'claudeoffice=' + self.srv.cookie
+        if cookie: H['Cookie'] = 'claudeoffice=' + self.sid
         if m == 'POST': H.update({'Origin': 'http://' + self.host, 'Content-Type': 'application/json'})
         H.update({a.replace('_', '-'): b for a, b in h.items()})
         k.request(m, p, json.dumps(d) if d is not None else None, {a: b for a, b in H.items() if b is not None})
@@ -73,9 +73,18 @@ class Test(Base):
         self.assertEqual(self.req('GET', '/api/office', cookie=False)[0], 401)
         self.assertEqual(self.req('GET', '/', cookie=False)[0], 401)
         self.assertEqual(self.req('GET', '/api/office', Cookie='claudeoffice=wrong')[0], 401)
-        for t in ('wrong', ''): self.assertEqual(self.req('GET', '/?token=' + t, cookie=False)[0], 401)
-        self.assertEqual(self.req('GET', '/?token=' + self.srv.token, cookie=False)[0], 303)
-        self.assertIn('HttpOnly; SameSite=Strict', self.last.getheader('Set-Cookie'))
+        code = s.new_code(); self.assertEqual(self.req('POST', '/api/login', {'code': code}, cookie=False)[0], 200); sid = self.last.getheader('Set-Cookie').split(';')[0].split('=')[1]
+        self.assertIn('HttpOnly; SameSite=Strict', self.last.getheader('Set-Cookie')); self.assertNotIn(code, self.last.getheader('Set-Cookie'))
+        self.assertEqual(self.req('POST', '/api/login', {'code': code}, cookie=False)[0], 401)   # once
+        for bad in ('wrong' * 5, '', 5, None): self.assertEqual(self.req('POST', '/api/login', {'code': bad}, cookie=False)[0], 401, bad)
+        self.assertEqual(self.req('POST', '/api/login', {'code': s.new_code()}, cookie=False, Origin='http://evil.example')[0], 403)
+        old = s.new_code(); os.utime(s.secret_file('codes', old), (1, 1)); self.assertEqual(self.req('POST', '/api/login', {'code': old}, cookie=False)[0], 401)   # ten minutes
+        self.assertEqual(self.req('GET', '/', Cookie='claudeoffice=' + sid)[0], 200); self.assertIn(sid, self.last.getheader('Set-Cookie'))   # a page renews the same session
+        self.assertEqual(self.req('GET', '/api/office', Cookie='claudeoffice=' + sid)[0], 200); self.assertTrue(all(len(n) == 64 for n in os.listdir(s.DATA + '/sessions')))
+        os.utime(s.secret_file('sessions', sid), (1, time.time() - 15 * 86400)); self.assertEqual(self.req('GET', '/api/office', Cookie='claudeoffice=' + sid)[0], 401)   # unused too long
+        a, b = s.new_session(), s.new_session(); self.assertEqual(self.req('POST', '/api/logout', {}, Cookie='claudeoffice=' + a)[0], 200); self.assertEqual(self.req('GET', '/api/office', Cookie='claudeoffice=' + a)[0], 401); self.assertEqual(self.req('GET', '/api/office', Cookie='claudeoffice=' + b)[0], 200)
+        self.req('POST', '/api/logout', {'all': True}, Cookie='claudeoffice=' + b); self.assertEqual(self.req('GET', '/api/office', Cookie='claudeoffice=' + b)[0], 401); self.assertEqual(self.req('GET', '/api/office')[0], 401)   # everybody out
+        type(self).sid = s.new_session(); self.assertIn('claudeoffice.localhost', s.link(80)); self.assertIn('#k=', s.link(80))
         self.assertEqual(self.req('GET', '/', Host='evil.example:80')[0], 403)
         for o in (None, 'null', 'http://evil.example', f'http://127.0.0.1:{self.port + 1}'):
             self.assertEqual(self.req('POST', '/api/project', {'name': 'x'}, Origin=o)[0], 403, o)
@@ -806,7 +815,7 @@ class Test(Base):
 
     def test_odd_requests(self):
         h = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10); body = b'[' * 200000
-        h.request('POST', '/api/floor', body, {'Host': self.host, 'Cookie': 'claudeoffice=' + self.srv.cookie, 'Origin': 'http://' + self.host, 'Content-Type': 'application/json'}); self.assertEqual(h.getresponse().status, 400); h.close()
+        h.request('POST', '/api/floor', body, {'Host': self.host, 'Cookie': 'claudeoffice=' + self.sid, 'Origin': 'http://' + self.host, 'Content-Type': 'application/json'}); self.assertEqual(h.getresponse().status, 400); h.close()
         s.FLOWS['old'] = {'id': 'old', 'conn': 'github', 'state': 'waiting', 'until': 0}; self.assertEqual(s.get_flow('old')['state'], 'expired'); s.FLOWS.pop('old')
         with unittest.mock.patch.object(s, 'DEMO', True): self.assertEqual(self.err(lambda: s.show_folder({'project': 'x'})), 'demo_only')
 
@@ -857,7 +866,7 @@ class Test(Base):
         for _ in range(60):
             if 'page:' in get(D + '/d/server.log'): break
             time.sleep(.1)
-        ck = __import__('hashlib').sha256(('cookie:' + get(D + '/d/token').strip()).encode()).hexdigest(); c, a = q('GET', '/api/office'); self.assertEqual((c, a['update']), (200, False))
+        code = re.search(r'#k=(\S+)', get(D + '/d/server.log'))[1]; ck = ''; h = http.client.HTTPConnection('127.0.0.1', port, timeout=10); h.request('POST', '/api/login', json.dumps({'code': code}), {'Host': f'127.0.0.1:{port}', 'Origin': f'http://127.0.0.1:{port}', 'Content-Type': 'application/json'}); r = h.getresponse(); r.read(); ck = r.getheader('Set-Cookie').split(';')[0].split('=')[1]; h.close(); c, a = q('GET', '/api/office'); self.assertEqual((c, a['update']), (200, False))
         put(C + '/i18n.json', get(C + '/i18n.json').replace('Update', 'Upgrade')); put(C + '/server.py', get(C + '/server.py').replace('> 15:\n        try: SEEN_VER', '> 0:\n        try: SEEN_VER'))
         put(C + '/relay.py', 'def ('); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/relay.py', C); put(C + '/wall.py', get(C + '/wall.py') + '\nimport no_such_module_zz\n'); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/wall.py', C); self.assertEqual(q('GET', '/api/office')[1]['boot'], a['boot'])   # an incomplete version never starts
         self.assertEqual(q('POST', '/api/restart', {})[0], 200); time.sleep(1.5); c, b = q('GET', '/api/office'); self.assertEqual(c, 200); self.assertNotEqual(a['boot'], b['boot']); self.assertFalse(b['update']); self.assertIsNone(p.poll()); self.assertEqual(get(D + '/d/server.log').count('page:'), 1)   # same process, same login, same address

@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
-import base64, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import base64, errno, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 import wall
 
 DEMO = '--demo' in sys.argv
@@ -3177,22 +3177,19 @@ class H(BaseHTTPRequestHandler):
 
     def blocked(self):
         """Exact Host (DNS rebinding), cookie with the secret and, on POST, Origin equal to Host (CSRF)."""
-        host, url, tk, ck = self.headers.get('Host', ''), urlsplit(self.path), self.server.token, self.server.cookie
+        host, url = self.headers.get('Host', ''), urlsplit(self.path)
         if host not in self.server.hosts: self.fail(403, 'bad_host'); return True
-        given = parse_qs(url.query).get('token', [''])[0]
-        if self.command == 'GET' and url.path == '/' and hmac.compare_digest(given.encode(), tk.encode()):
-            self.out(303, b'', 'text/plain', Location='/', **self.login(host))
-            return True
-        m = re.search(r'(?:^|;\s*)claudeoffice=([^;]+)', self.headers.get('Cookie', ''))
-        if not m or not hmac.compare_digest(m[1].encode(), ck.encode()):
-            self.out(401, '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>claudeoffice</title><body style="font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 20px"><p>Abra o escritório pelo ícone do menu.<p>Open the office with its icon in the menu.<p>Abre la oficina con su icono del menú.'.encode(), 'text/html; charset=utf-8'); return True
+        m = re.search(r'(?:^|;\s*)claudeoffice=([^;]+)', self.headers.get('Cookie', '')); self.sid = m and m[1]
+        if url.path == '/api/login' and self.command == 'POST': m = True   # the only way in without a session; Origin and type still checked below
+        elif not m or not session_ok(m[1]):
+            self.out(401, '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>claudeoffice</title><body style="font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 20px"><p>Abra o escritório pelo ícone do menu.<p>Open the office with its icon in the menu.<p>Abre la oficina con su icono del menú.<script>const k = new URLSearchParams(location.hash.slice(1)).get("k"); history.replaceState(null, "", "/"); if (k) fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: k }) }).then(r => r.ok && location.reload());</script>'.encode(), 'text/html; charset=utf-8'); return True
         if self.command == 'POST' or self.headers.get('Upgrade'):   # websocket has no CORS: the origin is checked here
             o = urlsplit(self.headers.get('Origin', ''))
             if o.netloc != host or o.scheme not in ('http', 'https'): self.fail(403, 'bad_origin'); return True
             if self.command == 'POST' and self.headers.get('Content-Type') != 'application/json': self.fail(415, 'bad_request'); return True
         return False
 
-    def login(self, host): return {'Set-Cookie': f'claudeoffice={self.server.cookie}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000' + ('; Secure' if host in self.server.hosts_https else '')}
+    def login(self, host, sid, age=90 * 86400): return {'Set-Cookie': f'claudeoffice={sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age={age}' + ('; Secure' if host in self.server.hosts_https else '')}
 
     def file(self, p, kind='text/html; charset=utf-8', **extra):
         try: self.out(200, read(p), kind, **extra)
@@ -3215,8 +3212,17 @@ class H(BaseHTTPRequestHandler):
             for x in (a, b):
                 try: x.shutdown(socket.SHUT_RDWR)
                 except OSError: pass
+        sid = self.sid
+        def watch_():   # signing out, or the session expiring, closes an open terminal too
+            while not done.wait(30):
+                if not session_ok(sid):
+                    for x in (self.connection, s):
+                        try: x.shutdown(socket.SHUT_RDWR)
+                        except OSError: pass
+                    return
+        done = threading.Event(); threading.Thread(target=watch_, daemon=True).start()
         t = threading.Thread(target=pump, args=(self.connection, s), daemon=True); t.start()
-        pump(s, self.connection); t.join(5); s.close()
+        pump(s, self.connection); t.join(5); s.close(); done.set()
 
     def run(self, f):
         try: return f()
@@ -3229,7 +3235,7 @@ class H(BaseHTTPRequestHandler):
         url, wd = urlsplit(self.path), os.path.join(DATA, 'wiki')
         path, q = url.path, lambda k: parse_qs(url.query).get(k, [''])[0]
         if not DEMO and path.startswith('/tty/'): return self.ttyd()
-        if path in PAGES: return self.file(os.path.join(ROOT, PAGES[path]), **self.login(self.headers.get('Host', '')))   # who uses it stays in
+        if path in PAGES: return self.file(os.path.join(ROOT, PAGES[path]), **self.login(self.headers.get('Host', ''), self.sid))   # who uses it stays in
         if path in STATIC: return self.file(ROOT + path, STATIC[path] + '; charset=utf-8')
         if path.startswith('/wiki/'):
             n = unquote(path[6:]); p = os.path.join(wd, n)
@@ -3246,7 +3252,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.blocked(): return
         path = urlsplit(self.path).path
-        f = ROUTES.get(path)
+        f = ROUTES.get(path) or path in ('/api/login', '/api/logout')
         if not f: return self.fail(404, 'not_found')
         try:
             n = int(self.headers.get('Content-Length', 0))
@@ -3254,6 +3260,12 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n))
             if not isinstance(d, dict): raise ValueError
         except (ValueError, RecursionError): return self.fail(400, 'bad_request')
+        host = self.headers.get('Host', '')
+        if path == '/api/login':
+            if not use_code(d.get('code')): return self.fail(401, 'code_used')
+            return self.out(200, b'{}', 'application/json', **self.login(host, new_session()))
+        if path == '/api/logout':
+            end_sessions(self.sid, d.get('all') is True); return self.out(200, b'{}', 'application/json', **self.login(host, '', 0))
         if path not in ('/api/settings', '/api/panic', '/api/resume') and not settings(): return self.fail(409, 'setup_first')
         self.run(lambda: self.reply(*f(d)))
 
@@ -3279,14 +3291,81 @@ def token():
     return t
 
 
+# ---------- who comes in: a code valid once for 10 minutes, then a session kept by the office ----------
+# Only hashes are written: reading the folder gives nothing that opens the page. Cookies do not separate ports, so the
+# address carries a secret name too: another service on this computer never gets this cookie, it cannot guess the name.
+SESSION_IDLE, SESSION_MAX, CODE_TTL = 14 * 86400, 90 * 86400, 600
+
+
+def secret_file(kind, value): d = os.path.join(DATA, kind); os.makedirs(d, mode=0o700, exist_ok=True); return os.path.join(d, hashlib.sha256(value.encode()).hexdigest())
+
+
+def new_code():
+    c = secrets.token_urlsafe(24); p = secret_file('codes', c); d = os.path.dirname(p)
+    for n in os.listdir(d):   # codes nobody used go away after their ten minutes
+        try:
+            if time.time() - os.lstat(os.path.join(d, n)).st_mtime > CODE_TTL: os.remove(os.path.join(d, n))
+        except OSError: pass
+    write_atomic(p, ''); return c
+
+
+def use_code(c):
+    """True once, within ten minutes."""
+    if not isinstance(c, str) or not 20 <= len(c) <= 64: return False
+    p = secret_file('codes', c)
+    try: fresh = time.time() - os.lstat(p).st_mtime < CODE_TTL; os.remove(p)   # whoever removes it first wins: used once
+    except OSError: return False
+    return fresh
+
+
+def new_session():
+    sid = secrets.token_urlsafe(32); write_atomic(secret_file('sessions', sid), str(int(time.time()))); return sid
+
+
+def session_ok(sid):
+    if not sid or len(sid) > 64: return False
+    p = secret_file('sessions', sid)
+    try: born, seen = int(read(p) or 0), os.lstat(p).st_mtime
+    except (OSError, ValueError): return False
+    if time.time() - seen > SESSION_IDLE or time.time() - born > SESSION_MAX:
+        try: os.remove(p)
+        except OSError: pass
+        return False
+    if time.time() - seen > 3600: os.utime(p)   # used: the fourteen days start again
+    return True
+
+
+def end_sessions(sid, every=False):
+    d = os.path.join(DATA, 'sessions')
+    for n in os.listdir(d) if os.path.isdir(d) else []:
+        if every or sid and n == os.path.basename(secret_file('sessions', sid)):
+            try: os.remove(os.path.join(d, n))
+            except OSError: pass
+
+
+def secret_host():
+    p = os.path.join(DATA, 'host')
+    try:
+        with os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f: f.write(''.join(secrets.choice('abcdefghijklmnopqrstuvwxyz234567') for _ in range(26)))
+    except FileExistsError: pass
+    h = read(p).decode().strip()
+    return h if re.fullmatch(r'[a-z2-7]{26}', h) else sys.exit(f'invalid {p}; delete it and start again')
+
+
+def link(port): return f'http://{secret_host()}.claudeoffice.localhost:{port}/#k={new_code()}'
+
+
 def make_server(ip, port):
-    prepare()
-    s = ThreadingHTTPServer((ip, port), H)
-    p, s.token = s.server_address[1], token()
-    s.cookie = hashlib.sha256(('cookie:' + s.token).encode()).hexdigest()
+    prepare(); token()   # the room marks still come from it; it never opens the page
+    s = ThreadingHTTPServer((ip, port), H); p = s.server_address[1]
     s.hosts_https = set(filter(None, os.environ.get('CLAUDEOFFICE_HOSTS', '').split(',')))   # `tailscale serve` names
-    # cookies do not separate ports: the own name avoids sending it to other services on localhost
-    s.hosts = {f'claudeoffice.localhost:{p}', f'{ip}:{p}'} | s.hosts_https
+    s.hosts = {f'{secret_host()}.claudeoffice.localhost:{p}', f'claudeoffice.localhost:{p}', f'{ip}:{p}'} | s.hosts_https
+    if ip == '127.0.0.1':   # some systems give the *.localhost names only the IPv6 loopback: listen there too, still only on this computer
+        class H6(ThreadingHTTPServer): address_family = socket.AF_INET6
+        try: s6 = H6(('::1', p), H); s6.hosts, s6.hosts_https = s.hosts, s.hosts_https; threading.Thread(target=s6.serve_forever, daemon=True).start(); s.v6 = s6
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE: sys.exit(f'[::1]:{p} is taken by another program: it would get the address to sign in. Use another port.')
+            print('no IPv6 loopback:', e.strerror, flush=True)
     return s
 
 
@@ -3300,6 +3379,8 @@ def main():
         if not v['kept']: print(tr('panic_memory'))
         print(tr('panic_done') if not v['left'] else tr('panic_left', ', '.join(f"{x['room']} ({x['pid']})" for x in v['left']))); return print(tr('panic_limits'))
     if args == ['--usage']: return print(json.dumps(count_usage()))
+    if args[:1] == ['--link'] and len(args) == 2 and args[1].isdigit(): return print(link(int(args[1])))   # a new way in, for start.sh
+    if args == ['--code']: return print(new_code())
     if args[:1] == ['--bring'] and len(args) >= 3:
         prepare(); r = bring(args[1], args[2], '--go' in args, '--looked' in args)
         for k in ('stop', 'look', 'ignored', 'made'): print(f'{k}:', *([r[k]] if isinstance(r.get(k), str) else r.get(k, [])), sep='\n  ')
@@ -3320,7 +3401,7 @@ def main():
                 os.path.isdir(os.path.join(DATA, 'net', r)) and wall.door(os.path.join(DATA, 'net', r), r)   # or an open room would lose Claude
             except (OSError, Err) as e: print('room socket:', r, type(e).__name__, flush=True)   # one room does not stop the others
         for f in (courier, worker, *(() if os.environ.pop('CLAUDEOFFICE_AGAIN', None) else (wake,))): threading.Thread(target=f, daemon=True).start()
-    print(f'page: http://claudeoffice.localhost:{s.server_address[1]}/?token={s.token}', flush=True)
+    print(f'page: {link(s.server_address[1])}', flush=True)
     try: s.serve_forever()
     except KeyboardInterrupt: pass
     finally:

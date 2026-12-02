@@ -49,12 +49,14 @@ Tested with Python 3.14, tmux 3.6, bubblewrap 0.11, ttyd 1.7.7 and Claude Code 2
 | What | How |
 |---|---|
 | Open the office | the claudeoffice icon, or `./start.sh open` |
-| Start or restart it | `./start.sh` (prints the address with your access code) |
+| Start or restart it | `./start.sh` (prints an address that opens the office once, within 10 minutes) |
+| A new address | `./start.sh link` |
+| Sign out | Settings, General: this browser or all of them |
 | Stop it | `./start.sh stop` (rooms keep their work) |
 | Stop every room now | the fire extinguisher in the Director's room, the red button, the menu icon, or `./start.sh panic` |
 | Update | `git pull`; the page then shows **Update** and restarts by itself, with the rooms open |
 
-The address looks like `http://claudeoffice.localhost:8080/?token=...`. If that name does not open in your browser, use `127.0.0.1` instead.
+The address looks like `http://<letters>.claudeoffice.localhost:8080/#k=...`. Once opened, your browser stays in for up to 14 days without use (90 at most). The letters are a name only this office knows, so other programs on your computer never receive your session; prefer it to `127.0.0.1`.
 
 **From another computer or your phone:**
 
