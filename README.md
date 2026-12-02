@@ -78,10 +78,11 @@ Never expose the port to the internet.
 
 ## How it works
 
+- **New room:** the last room on the floor is always empty. Click it to start a new project in three steps, or to bring in a folder that is already in your projects folder.
 - **Floor:** choose in the steel cabinet which projects show up. Choosing only shows them; nothing changes in the folders. An existing project gets a room in one click, which only adds `.office/` and the chief agent.
 - **Rooms:** desks for each agent, a board on a tripod with one post-it for each thing to do (whoever is working takes the yellow one), and a light: green working, yellow ready, red needs you. Click a room to talk to its chief, follow the request, read the board and go back to a saved point.
 - **Requests:** idea, questions from the architect and the tech lead, a plan in plain words, your approval, then build, tests (run by the office, not by the agent), an independent QA that tries to break it, reviewers, fixes, and your approval of exactly that result. Only then it is published, and if publishing fails it goes back by itself.
-- **Your desk:** decisions and suggestions waiting for you, on the right side of the page.
+- **Your desk:** decisions and suggestions waiting for you, on the right side of the page. **I have a question** sends a question to the team first; the answer comes on the same decision, which stays open.
 - **Meeting room:** two rooms talk when one needs what the other knows (six lines at most, then it comes to you). On the Routines tab, five syncs (architecture, chiefs, quality, security, design) can be turned on, with how often and who takes part. What they suggest waits on your desk, one item at a time.
 - **Rounds** (Settings): status, memory, security and ideas, sent to the free rooms between 8 am and 8 pm. The chief walks through the rooms doing it. Off by default: each one uses your Claude plan.
 - **Connections** (Settings): your Claude account and GitHub. GitHub connects with a short code on GitHub's own page. Sending each project to its own private repository comes next.
