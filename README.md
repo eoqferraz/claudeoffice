@@ -4,7 +4,7 @@ Run your Claude Code projects like a company, from the browser. Each project is 
 
 Built for people who do not work with technology: nothing technical is asked of you. The agents decide the technical part among themselves and only come to you for what is yours to decide.
 
-Linux only for now. Interface in English, Portuguese and Spanish. Independent project, not affiliated with Anthropic. It runs Claude Code; each person uses their own Claude account.
+Early version, in active development. Linux only for now. Interface in English, Portuguese and Spanish. Independent project, not affiliated with Anthropic. It runs Claude Code; each person uses their own Claude account.
 
 ## Try it without installing
 
@@ -62,7 +62,7 @@ Never expose the port to the internet.
 - **Your desk:** decisions and suggestions waiting for you, on the right side of the page.
 - **Meeting room:** two rooms talk when one needs what the other knows (six lines at most, then it comes to you). On the Routines tab, five syncs (architecture, chiefs, quality, security, design) can be turned on, with how often and who takes part. What they suggest waits on your desk, one item at a time.
 - **Rounds** (Settings): status, memory, security and ideas, sent to the free rooms between 8 am and 8 pm. The chief walks through the rooms doing it. Off by default: each one uses your Claude plan.
-- **Connections** (Settings): your Claude account and GitHub. GitHub connects with a short code on GitHub's own page; each project goes to its own private repository.
+- **Connections** (Settings): your Claude account and GitHub. GitHub connects with a short code on GitHub's own page. Sending each project to its own private repository comes next.
 - **Server room:** memory, processor and disk of the computer; your Claude account, plan, the limits of the session and the week, and usage by terminal.
 - **Coffee corner and archive:** agents with nothing to do rest there; the ones looking something up go to the archive.
 - **Your own Claude sessions** in tmux are never touched: the office only shows them.
