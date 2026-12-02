@@ -218,10 +218,12 @@ class Test(Base):
         self.post('/api/floor', rooms=s.floor(s.load_board()) + ['big']); self.assertEqual(next(p for p in s.office()['projects'] if p['name'] == 'big')['agents'], {'architect': 'edited'})
 
     PLAN = {'title': 'T', 'summary': 'S', 'included': ['a'], 'tests': ['make test'], 'publish': {'kind': 'none'}}
-    def consent(self, on=True): self.assertEqual(self.post('/api/settings', language='en', consent=on)[0], 200)
+    def consent(self, on=True):
+        self.assertEqual(self.post('/api/settings', language='en', consent=on)[0], 200)
+        if on: self.addCleanup(self.post, '/api/settings', language='en', consent=False)   # a failure in the middle never leaves it on for the next test
 
     def test_request_flow(self):
-        self.assertEqual(self.post('/api/start', text='x')[1]['error'], 'consent_first'); self.consent()
+        self.post('/api/settings', language='en', consent=False); self.assertEqual(self.post('/api/start', text='x')[1]['error'], 'consent_first'); self.consent()
         op = s.open_room; s.open_room = lambda p: (200, {})
         try:
             st, r = self.post('/api/start', text='Quero um sistema de AGENDAMENTO para minha clínica'); self.assertEqual((st, r['name']), (201, 'quero-um-sistema-de')); n = r['name']
@@ -769,10 +771,11 @@ class Test(Base):
 
     def test_update_button(self):
         import shutil
-        D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
+        D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); self.addCleanup(shutil.rmtree, D, True); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
         k = socket.socket(); k.bind(('127.0.0.1', 0)); port = k.getsockname()[1]; k.close(); log = open(D + '/d/server.log', 'w'); p = subprocess.Popen([sys.executable, 'server.py', '127.0.0.1', str(port)], cwd=C, env=e, stdout=log, stderr=log); self.addCleanup(log.close); self.addCleanup(p.wait); self.addCleanup(p.kill)
         def q(m, path, d=None):
-            for _ in range(60):
+            end = time.time() + 20   # never hangs the suite
+            while time.time() < end:
                 try:
                     h = http.client.HTTPConnection('127.0.0.1', port, timeout=10); h.request(m, path, json.dumps(d) if d is not None else None, {'Host': f'127.0.0.1:{port}', 'Cookie': 'claudeoffice=' + ck, 'Origin': f'http://127.0.0.1:{port}', 'Content-Type': 'application/json'}); r = h.getresponse(); x = json.loads(r.read()); h.close(); return r.status, x
                 except OSError: time.sleep(.2)
@@ -783,7 +786,7 @@ class Test(Base):
         put(C + '/i18n.json', get(C + '/i18n.json').replace('Update', 'Upgrade')); put(C + '/server.py', get(C + '/server.py').replace('> 15:\n        try: SEEN_VER', '> 0:\n        try: SEEN_VER'))
         put(C + '/relay.py', 'def ('); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/relay.py', C); self.assertEqual(q('GET', '/api/office')[1]['boot'], a['boot'])   # an incomplete version never starts
         self.assertEqual(q('POST', '/api/restart', {})[0], 200); time.sleep(1.5); c, b = q('GET', '/api/office'); self.assertEqual(c, 200); self.assertNotEqual(a['boot'], b['boot']); self.assertFalse(b['update']); self.assertIsNone(p.poll()); self.assertEqual(get(D + '/d/server.log').count('page:'), 1)   # same process, same login, same address
-        put(C + '/top.css', get(C + '/top.css') + ' '); self.assertTrue(q('GET', '/api/office')[1]['update']); p.kill(); p.wait(); shutil.rmtree(D)
+        put(C + '/top.css', get(C + '/top.css') + ' '); self.assertTrue(q('GET', '/api/office')[1]['update']); p.kill(); p.wait()
         self.assertEqual(self.post('/api/restart')[1]['error'], 'demo_only')
 
     def test_plan_usage(self):
