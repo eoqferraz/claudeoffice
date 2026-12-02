@@ -45,7 +45,7 @@ COLS = [{'id': 'director', 'name': 'Director'}, {'id': 'doing', 'name': 'Doing'}
         {'id': 'waiting', 'name': 'Waiting'}, {'id': 'done', 'name': 'Done', 'done': True}]
 LANGS = ('en', 'pt', 'es')
 MAX, MAX_DOC, MAX_LINES, MAX_DAY = 1 << 20, 64 << 10, 6, 5
-TEAM = ['chief', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'qa', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer']
+TEAM = ['chief', 'story-challenger', 'story-writer', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'qa', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer']
 BOARD = '# Board\n\n## Now\n\n## Parking lot\n'
 
 
@@ -324,7 +324,7 @@ def save_kanban(d):
 def discard(d):
     with board(rev=False) as b:
         gone = {n['doubt'] for n in b.get('notices', []) if n.get('doubt')}
-        b['notices'] = [n for n in b.get('notices', []) if n.get('keep') and not n.get('chat')]   # requests are not discarded
+        b['notices'] = [n for n in b.get('notices', []) if n.get('keep') and not n.get('chat')]   # requests are not discarded; 'chat': notices saved before the chat was removed (drop with the other migrations)
         for c in b['cards']:   # a question that will not go: the Director can ask again
             if c['id'] in gone and c.get('thread') and c['thread'][-1]['by'] == 'director': c['thread'].pop()
     return 200, {}
@@ -1337,6 +1337,7 @@ def get_job(b, d, *states):
 
 def move(b, j, state):
     j['state'] = state
+    if state == 'done': j['done'] = now()
     if state in OVER:
         nxt = not active(b, j['room']) and next((x for x in b['jobs'] if x['room'] == j['room'] and x['state'] == 'queued'), None)
         if nxt: move(b, nxt, 'asking')
@@ -1436,7 +1437,7 @@ def job_plan(room, t):
     with board(rev=False) as b:
         j = active(b, room)
         if not j or j['state'] not in ('asking', 'refining'): raise Err(409, 'request_moved')
-        tally(j, 'architect', 'plans'); tally(j, 'tech-lead', 'plans'); j['plans'] += 1; j.pop('approved', None); j['sha'] = hashlib.sha256(raw.encode()).hexdigest()
+        [tally(j, a, 'plans') for a in ('story-writer', 'architect', 'tech-lead')]; j['plans'] += 1; j.pop('approved', None); j['sha'] = hashlib.sha256(raw.encode()).hexdigest()
         write_atomic(os.path.join(job_dir(j), f"plan-{j['plans']}.json"), raw); move(b, j, 'plan_review')   # the copy shown and approved is ours
     return 'ok: end your turn, the Director is reading the plan'
 
@@ -1465,7 +1466,6 @@ def job_get(room):
     return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'stuck_quiet': (j.get('nudged') or [None, 0])[1] >= 3 and j['nudged'][0] == j['state'], 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
                           'questions': j['asked'][-1]['questions'] if j['state'] == 'answering' else None, 'plan': plan_of(j),
                           'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': qa_cmd(j.get('checks')), 'plain': j.get('plain'), 'why': j.get('why'), 'pubFails': j.get('pub_fails', 0), 'desktop': can_show(), 'folder': published(room), 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
-            'points': points(room),
             'queue': [{'id': x['id'], 'kind': x['kind']} for x in b.get('jobs', []) if x['room'] == room and x['state'] == 'queued']}
 
 
@@ -1569,19 +1569,31 @@ def _point(room, label, jid):
     return t
 
 
-def points(room):
+def points(room, n=30):
     if DEMO or not os.path.isdir(os.path.join(DATA, 'git', room + '.git')): return []
     out = []
-    for l in shadow(room, 'log', '-n', '30', '--format=%H%x09%s', 'refs/heads/points', check=False).splitlines():
+    for l in shadow(room, 'log', '-n', str(n), '--format=%H%x09%s', 'refs/heads/points', check=False).splitlines():
         h, _, m = l.partition('\t')
         try: out.append({'id': h, **json.loads(m)})
         except ValueError: pass
     return out
 
 
+def history(room):
+    """What this room delivered, newest first: one line each, with what was approved and how QA tried it."""
+    folder(room); pts, out = {}, []
+    for x in reversed(points(room, 1000)):   # ponytail: the last 1000 points; older features lose the button
+        if x.get('label') == 'plan': pts.setdefault(x.get('job'), x['id'])   # the first: before any code of it
+    for j in [x for x in load_board().get('jobs', []) if x['room'] == room and x['state'] == 'done'][::-1][:30]:
+        try: p = plan_of(j)
+        except (Err, OSError, ValueError): continue   # a plan changed by hand is not shown
+        if p: out.append({'id': j['id'], 'at': j.get('done') or j.get('at', ''), 'qa': j.get('qa'), 'point': pts.get(j['id']), **{k: p.get(k) for k in ('title', 'summary', 'included', 'excluded', 'assumptions')}})
+    return {'done': out, 'points': points(room)}
+
+
 def restore(d):
     room, pid = d.get('project'), d.get('id'); folder(room)
-    if pid not in [p['id'] for p in points(room)]: raise Err(404, 'no_point')
+    if pid not in [p['id'] for p in points(room, 1000)]: raise Err(404, 'no_point')
     if any(x['status'] != 'idle' for x in sessions_of(room)): raise Err(409, 'room_working')
     alone(room)
     if not RUN.acquire(blocking=False): raise Err(409, 'office_busy')   # not while checks or a publication run
@@ -2093,67 +2105,6 @@ def work(job):
             elif j: j.pop('started', None); j['result'] = why; move(b, j, 'publish_failed')
 
 
-# ---------- chat (reads the transcript Claude Code writes; internal format: if it changes, the chat is empty) ----------
-EVENTS = (('MEETING ', 'ev_meeting'), ('DIRECTOR ROUND', 'ev_round'), ('DIRECTOR DECISION', 'ev_decision'), ('DIRECTOR INSTRUCTION', 'ev_decision'), ('WORK ', 'ev_work'), ('DIRECTOR RESUME', 'ev_resume'))
-
-
-def chat_items(line):
-    try: e = json.loads(line)
-    except (ValueError, RecursionError): return []
-    m = e.get('message') if isinstance(e, dict) else None
-    if not isinstance(m, dict) or e.get('type') not in ('user', 'assistant') or e.get('isMeta') or e.get('isSidechain'): return []
-    c = m.get('content'); c = [{'type': 'text', 'text': c}] if isinstance(c, str) else c if isinstance(c, list) else []
-    out = []
-    for x in c:
-        t = x.get('text') if isinstance(x, dict) and x.get('type') == 'text' else None
-        if not isinstance(t, str) or not t.strip(): continue
-        t = t.strip()
-        if e['type'] == 'user':
-            if t.startswith('<') or t.startswith('Caveat:') or t.startswith('[Request interrupted'): continue
-            ev = next((k for p, k in EVENTS if t.startswith(p)), None)
-            out.append({'who': 'event', 'key': ev} if ev else {'who': 'director', 'text': t[:8000]})
-        else: out.append({'who': 'room', 'text': t[:8000]})
-    return [{**o, 'at': str(e.get('timestamp', ''))[:19]} for o in out]
-
-
-def chat(room, cursor):
-    folder(room); memo = os.path.join(DATA, 'work', room + '.session')
-    s = next((x for x in sessions_of(room) if x['tmux'] == room and x.get('sid') and (DEMO or ours(x, room))), None)   # the room's own session, never just the newest file
-    if s and not DEMO:
-        os.makedirs(os.path.dirname(memo), exist_ok=True)
-        try: old = read(memo).decode()
-        except OSError: old = ''
-        if old != s['sid']: write_atomic(memo, s['sid'])
-    try: sid = s['sid'] if s else read(memo).decode()
-    except OSError: sid = ''
-    queued = [n['msg'] for n in load_board().get('notices', []) if n.get('chat') and n['proj'] == room]
-    none = {'items': [], 'cursor': '', 'reset': bool(cursor), 'queued': queued}
-    if not re.fullmatch(r'[0-9a-f-]{36}', sid or ''): return none
-    p = (re.sub(r'[^A-Za-z0-9]', '-', os.path.realpath(os.path.join(root(), room))), sid + '.jsonl')
-    try: fd = open_home(room, 'projects', *p) if walled() else os.open(os.path.join(CLAUDE_DIR, 'projects', *p), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except OSError: return none
-    with os.fdopen(fd, 'rb') as f:
-        st = os.fstat(fd); m = re.fullmatch(r'([0-9a-f-]{36}):(\d+):(\d+)', cursor or '')
-        if not stat.S_ISREG(st.st_mode): return none
-        same = bool(m and m[1] == sid and int(m[2]) == st.st_ino and int(m[3]) <= st.st_size)
-        pos = int(m[3]) if same else max(0, st.st_size - (512 << 10))
-        f.seek(pos); raw = f.read(512 << 10)
-    end = raw.rfind(b'\n') + 1
-    if not end and len(raw) == 512 << 10: end = len(raw)   # a giant line: skip it, the rest of it will not parse
-    items = [i for l in raw[:end].splitlines() for i in chat_items(l)]
-    return {'items': items[-200:], 'cursor': f'{sid}:{st.st_ino}:{pos + end}', 'reset': not same or len(items) > 200, 'queued': queued}
-
-
-def say(d):
-    text = clean(str(d.get('text') or ''))[:2000]
-    folder(d.get('project'))
-    if not text: raise Err(400, 'empty_text')
-    with board(rev=False) as b:
-        if sum(1 for n in b.get('notices', []) if n.get('chat') and n['proj'] == d['project']) >= 10: raise Err(409, 'chat_full')
-        notice(b, d['project'], text, meeting=True, keep=True, chat=True)
-    return 200, {}
-
-
 # ---------- permission requests (PermissionRequest hook: nothing is typed in the terminal) ----------
 NEVER = re.compile(r'(^|[\s;&|(`$])(sudo|su|pkexec|doas|crontab|systemctl|shutdown|reboot|mkfs\S*)(\s|$)|--privileged|\.ssh\b|\.claude(office)?/(?!office\b)|\.bashrc|\.profile|/etc/')
 
@@ -2416,7 +2367,7 @@ def panic(d):
     p['left'] = [{'pid': x, 'room': r} for x, r in left.items()]
     for r in {x for x in first.values() if NAME.fullmatch(x)} | set(running):   # the meeting's moderator is stopped too, but it is no room
         sid = sids.get(r) or safe(lambda: read(os.path.join(DATA, 'work', r + '.session')).decode(), '')
-        if sids.get(r): safe(lambda: write_atomic(os.path.join(DATA, 'work', r + '.session'), sid), None)   # the chat keeps showing this conversation
+        if sids.get(r): safe(lambda: write_atomic(os.path.join(DATA, 'work', r + '.session'), sid), None)   # resuming finds this conversation
         p['rooms'].setdefault(r, {'sid': sid if re.fullmatch(r'[0-9a-f-]{36}', sid or '') else None, 'open': r in first.values()})
     for r in p['rooms']:
         j = safe(lambda: active(load_board(), r), None)
@@ -2447,8 +2398,6 @@ def notes(p, gen):
 
 
 def office_note(p, room, x, gen):
-    last = [i for i in chat(room, '')['items'] if i.get('text')][-3:]
-    save_note(p, room, {'last': [{'who': i['who'], 'text': i['text'][:500]} for i in last]})
     return {'saved': bool(point(room, 'panic'))}
 
 
@@ -3375,7 +3324,7 @@ def ask_room(room, c):
 ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents', [])), '/api/adopt': adopt, '/api/settings': save_settings,
           '/api/agent': lambda d: change_agent(d.get('project'), d.get('agent'), d.get('act')), '/api/board': save_wall,
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
-          '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
+          '/api/discard': discard, '/api/start': start, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
           '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/doubt': doubt, '/api/github/keep': gh_keep, '/api/claude/login': claude_login, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
@@ -3464,7 +3413,7 @@ class H(BaseHTTPRequestHandler):
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
         routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/connections': connections, '/api/claude/login': login_view, '/api/flow': lambda: get_flow(q('id')), '/api/rounds': get_rounds, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
-                  '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
+                  '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/history': lambda: history(q('project')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),
                   '/api/config': lambda: {'ttyd': None if DEMO or not os.path.exists(TTYD) else '/tty/', 'projects': projects(), 'language': settings().get('language'), 'advanced': get_settings()['advanced']}}

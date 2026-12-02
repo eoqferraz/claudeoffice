@@ -41,11 +41,11 @@
   .foot { position: sticky; bottom: -22px; background: var(--papel); padding: 4px 0 14px; }
   .says { margin: 8px 0; padding: 8px 12px; background: var(--tint); border-left: 6px solid var(--c); white-space: pre-wrap; overflow-wrap: anywhere; }
   .x { float: right; font-size: 22px; line-height: 1; padding: 6px 12px; } .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .trail[hidden] { display: none; } details.line summary { cursor: pointer; } details.line summary small::before { content: '+ '; } details.line[open] summary small::before { content: '− '; }
   .trail { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; padding: 0; margin: 10px 0; font-size: 14px; } .trail li { padding: 4px 10px; background: var(--soft); border-radius: 3px; } .trail li.past { background: var(--past); } .trail li.cur { background: var(--mostarda); color: var(--carbono); font-weight: 700; }
   .card { background: var(--warm); border: 2px solid var(--mostarda); padding: 12px 16px; margin: 12px 0; } .card h3 { margin-top: 0; } .card ul { margin: 4px 0 10px; padding-left: 20px; } .card fieldset { border: 0; padding: 8px 0; margin: 0; } .card legend { font-weight: 700; }
   .ask { background: var(--alert); border: 2px solid var(--tijolo); padding: 12px; margin: 0 0 14px; } .ask pre, .card pre { white-space: pre-wrap; } .card pre { background: var(--field); padding: 8px; max-height: 260px; overflow: auto; overflow-wrap: anywhere; } .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--field); padding: 8px; max-height: 220px; overflow: auto; } .no { background: var(--tijolo); }
-  #cBox { height: 300px; overflow-y: auto; background: var(--tint); padding: 10px; display: flex; flex-direction: column; gap: 8px; } .bub { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--field); white-space: pre-wrap; overflow-wrap: anywhere; align-self: flex-start; }
-  .bub.director { align-self: flex-end; background: var(--azulejo); color: #fff; } .bub.wait { opacity: .65; } .bub.event { align-self: center; background: none; font-size: 13px; padding: 0; } .bub small { display: block; opacity: .75; font-size: 12px; } #cForm { display: flex; gap: 8px; margin-top: 8px; } details.adv { margin-top: 20px; border-top: 2px solid var(--soft); padding-top: 10px; }
+  details.adv { margin-top: 20px; border-top: 2px solid var(--soft); padding-top: 10px; }
   #bPanic { position: fixed; left: 14px; bottom: 14px; z-index: 5; display: flex; justify-content: center; align-items: center; width: 54px; height: 54px; padding: 0; border-radius: 50%; background: var(--tijolo); color: #fff; border: 3px solid #fff; box-shadow: 0 2px 8px #0006; } #bPanic svg { width: 32px; height: 32px; } #bPanic.seen { opacity: 0; pointer-events: none; } #bPanic.seen:focus-visible { opacity: 1; pointer-events: auto; }
   #newBar { grid-column: 1 / -1; background: var(--mostarda); color: var(--carbono); padding: 8px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #newBar[hidden] { display: none; } #newBar .err { margin: 0; color: var(--carbono); } #newBar .err:empty { display: none; }
   #stopBar { grid-column: 1 / -1; background: var(--tijolo); color: #fff; padding: 10px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; } #stopBar[hidden] { display: none; } #stopBar button { background: var(--field); color: var(--tijolo); font-weight: 700; }
@@ -81,19 +81,15 @@
   <fieldset id="st3" hidden><h2 data-i18n="team_title"></h2><details><summary data-i18n="team_always"></summary><p id="tAlways"></p></details><p data-i18n="team_extra"></p><div id="tExtra"></div></fieldset>
   <p><small id="stepOf"></small></p>
   <div class="foot"><p class="err" id="eNew" role="alert"></p><div class="row"><button type="button" class="soft" id="bBack" data-i18n="back"></button><button type="button" id="bNext" data-i18n="next"></button><button id="cNew" data-i18n="start_project"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></form></dialog>
-<dialog id="dRoom" aria-labelledby="rName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="rName"></h2><p id="rInfo"></p><div class="row" id="rTools"></div><p id="rStale" hidden><span data-i18n="stale_room"></span> <button id="bReopen" data-i18n="reopen_room"></button></p>
-  <p id="rOwn" class="card" hidden></p>
-  <div class="tabs" id="rTabs" role="tablist" data-i18n-aria-label="room_tabs"><button type="button" role="tab" id="t-req" aria-controls="p-req" data-i18n="tab_request"></button><button type="button" role="tab" id="t-look" aria-controls="p-look" data-i18n="tab_look"></button><button type="button" role="tab" id="t-chat" aria-controls="p-chat" data-i18n="chat"></button><button type="button" role="tab" id="t-docs" aria-controls="p-docs" data-i18n="look_docs"></button><button type="button" role="tab" id="t-wall" aria-controls="p-wall" data-i18n="board"></button><button type="button" role="tab" id="t-team" aria-controls="p-team" data-i18n="tab_team"></button><button type="button" role="tab" id="t-pts" aria-controls="p-pts" data-i18n="saved_points"></button><button type="button" role="tab" id="t-adv" aria-controls="p-adv" data-i18n="advanced"></button></div>
+<dialog id="dRoom" aria-labelledby="rName"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="rName"></h2><p id="rStale" hidden><span data-i18n="stale_room"></span> <button id="bReopen" data-i18n="reopen_room"></button></p>
+  <div class="tabs" id="rTabs" role="tablist" data-i18n-aria-label="room_tabs"><button type="button" role="tab" id="t-req" aria-controls="p-req" data-i18n="tab_request"></button><button type="button" role="tab" id="t-hist" aria-controls="p-hist" data-i18n="tab_history"></button><button type="button" role="tab" id="t-team" aria-controls="p-team" data-i18n="tab_team"></button><button type="button" role="tab" id="t-look" aria-controls="p-look" data-i18n="tab_look"></button><button type="button" role="tab" id="t-adv" aria-controls="p-adv" data-i18n="advanced"></button></div>
   <p class="err" id="eRoom" role="alert"></p>
-  <div role="tabpanel" id="p-req" aria-labelledby="t-req" tabindex="0" hidden><p id="rYou" class="you"></p><ol class="trail" id="trail" data-i18n-aria-label="steps"></ol><p id="rSay" class="sr" role="status"></p><div id="rAsk"></div><div id="rCard"></div><div class="row"><button class="soft" id="bChange" data-i18n="change_it"></button><button class="soft" id="bFix" data-i18n="broke_it"></button><span id="rQueue"></span></div>
-  <form id="reqForm" hidden><label><span id="reqLabel"></span><textarea id="reqText" rows="4" maxlength="20000" required></textarea></label><small id="reqQueue" data-i18n="queue_hint"></small><div class="row"><button data-i18n="send_request"></button></div></form></div>
+  <div role="tabpanel" id="p-req" aria-labelledby="t-req" tabindex="0" hidden><p id="rYou" class="you"></p><ol class="trail" id="trail" data-i18n-aria-label="steps"></ol><p id="rSay" class="sr" role="status"></p><div id="rAsk"></div><div id="rCard"></div><p id="rQueue"></p>
+  <form id="reqForm" hidden><label><span id="reqLabel" data-i18n="req_ask"></span><textarea id="reqText" rows="4" maxlength="20000" required data-i18n-placeholder="req_example"></textarea></label><small id="reqQueue" data-i18n="queue_hint"></small><div class="row"><button data-i18n="send_request"></button></div></form></div>
   <div role="tabpanel" id="p-look" aria-labelledby="t-look" tabindex="0" hidden><p><small data-i18n="look_hint"></small></p><div id="rLookIn"></div><div id="rSetup"><p data-i18n="set_up_hint"></p><button id="bSetup" data-i18n="set_up_room"></button></div></div>
-  <div role="tabpanel" id="p-chat" aria-labelledby="t-chat" tabindex="0" hidden><div id="cBox" role="log" aria-live="polite" tabindex="0"></div><form id="cForm"><input id="cText" maxlength="2000" autocomplete="off" required data-i18n-placeholder="chat_ph" data-i18n-aria-label="chat_ph"><button data-i18n="send"></button></form></div>
-  <div role="tabpanel" id="p-docs" aria-labelledby="t-docs" tabindex="0" hidden><div id="rDocs"></div></div>
-  <div role="tabpanel" id="p-wall" aria-labelledby="t-wall" tabindex="0" hidden><div id="wLists" class="lists"></div><div id="rWall"><label class="sr" for="wText" data-i18n="board"></label><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div></div>
-  <div role="tabpanel" id="p-team" aria-labelledby="t-team" tabindex="0" hidden><div id="rStaff"></div><div id="rBase"></div></div>
-  <div role="tabpanel" id="p-pts" aria-labelledby="t-pts" tabindex="0" hidden><p><small data-i18n="points_hint"></small></p><div id="pts"></div></div>
-  <div role="tabpanel" id="p-adv" aria-labelledby="t-adv" tabindex="0" hidden><div class="row"><button id="rOpen"></button></div><p id="rBranch"></p><div id="rBoxes"><h3 data-i18n="boxes"></h3><p><small data-i18n="boxes_hint"></small></p><div id="bxList"></div><form id="bxForm"><label><span data-i18n="box_name"></span><input id="bxName" pattern="[a-z0-9\-]{1,20}" required autocomplete="off"></label><label><span data-i18n="box_image"></span><input id="bxImage" required autocomplete="off"></label><div class="row"><button class="soft" data-i18n="box_look"></button><span id="bxOk"></span></div></form><p class="err" id="eBox" role="status"></p></div></div></dialog>
+  <div role="tabpanel" id="p-hist" aria-labelledby="t-hist" tabindex="0" hidden><div id="hList"></div><details><summary data-i18n="hist_points"></summary><p><small data-i18n="points_hint"></small></p><div id="pts"></div></details></div>
+  <div role="tabpanel" id="p-team" aria-labelledby="t-team" tabindex="0" hidden><div id="rBase"></div></div>
+  <div role="tabpanel" id="p-adv" aria-labelledby="t-adv" tabindex="0" hidden><div class="row"><button class="soft" id="rOpen"></button><button class="soft" id="aKanban" data-i18n="adv_kanban"></button><button class="soft" id="aPhone">Telegram</button><button class="soft" id="aConn" data-i18n="connections"></button></div><p><small data-i18n="adv_conn_hint"></small></p><details><summary data-i18n="adv_tech"></summary><p id="rBranch"></p><div id="rWall"><label class="sr" for="wText" data-i18n="board"></label><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBoxes"><h3 data-i18n="boxes"></h3><p><small data-i18n="boxes_hint"></small></p><div id="bxList"></div><form id="bxForm"><label><span data-i18n="box_name"></span><input id="bxName" pattern="[a-z0-9\-]{1,20}" required autocomplete="off"></label><label><span data-i18n="box_image"></span><input id="bxImage" required autocomplete="off"></label><div class="row"><button class="soft" data-i18n="box_look"></button><span id="bxOk"></span></div></form><p class="err" id="eBox" role="status"></p></div></details></div></dialog>
 <dialog id="dFloor" aria-labelledby="tFloor"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tFloor" data-i18n="choose_projects"></h2><p data-i18n="floor_hint"></p>
   <label><span data-i18n="floor_filter"></span><input id="flQ" type="search" autocomplete="off"></label><div class="row"><button type="button" class="soft" id="flRun" data-i18n="floor_running"></button><button type="button" class="soft" id="flNone" data-i18n="floor_none"></button><button type="button" class="soft" id="flNew" data-i18n="floor_new"></button></div>
   <div id="flList"></div><div class="foot"><p class="err" id="eFloor" role="alert"></p><div class="row"><button id="flSave" data-i18n="floor_show"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></dialog>
@@ -264,7 +260,7 @@ function easel(p, x, y) {
   g.append(poly([[x, y, .75], [x + 1.5, y, .75], [x + 1.5, y, 1.95], [x, y, 1.95]], 'var(--lousa)', { stroke: '#a5692f', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
   const list = [...(p.job && !notes[p.name]?.at ? ['#ffd84d'] : []), ...['#ff9fc0', '#8fd3ff', '#a8e6a1', '#ffc48a', '#d3b5ff', '#ff9fc0'].slice(0, n)].slice(0, 6);
   list.forEach((c, i) => { const u = x + .14 + i % 3 * .43, z = 1.43 - Math.floor(i / 3) * .52; g.append(poly([[u, y, z], [u + .36, y, z], [u + .36, y, z + .4], [u, y, z + .4]], c)); });
-  g.onclick = e => { e.stopPropagation(); back = p.name; openRoom(p.name).then(() => { if (p.ready) roomTabs.show('wall'); }); }; return g;
+  g.onclick = e => { e.stopPropagation(); back = p.name; openRoom(p.name); }; return g;
 }
 // one trip: from the desk to the board and back. `drop` leaves the post-it there, otherwise takes it
 function trip(room, a, drop) {
@@ -479,7 +475,7 @@ document.addEventListener('click', e => { const k = e.target.closest?.('[data-k]
 for (const d of document.querySelectorAll('dialog')) d.onclose = () => { if (back) document.querySelector(`[data-k="${CSS.escape(back)}"]`)?.focus(); back = null; };
 for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
 $('bSet').onclick = () => openSettings();
-const ALWAYS = ['chief', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'qa', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], EXTRA = ['story-writer', 'story-challenger', 'doc-updater'];   // ALWAYS is TEAM in server.py: every request uses it
+const ALWAYS = ['chief', 'story-challenger', 'story-writer', 'architect', 'tech-lead', 'planner', 'tdd-guide', 'qa', 'code-reviewer', 'security-reviewer', 'ux-ui-reviewer'], EXTRA = ['doc-updater'];   // ALWAYS is TEAM in server.py: every request uses it
 let stepN = 1;
 function step(n) {
   stepN = n; [1, 2, 3].forEach(i => { $('st' + i).hidden = i !== n; }); $('bBack').hidden = n === 1; $('bNext').hidden = n === 3; $('cNew').hidden = n !== 3; $('stepOf').textContent = t('step_of', n, 3);
@@ -543,41 +539,38 @@ function stepCard(n, j) {
   }
   return h('div', {}, h('h3', {}, t('st_' + j.state)), h('p', {}, t(j.state === 'publish_failed' && j.why ? 'hint_pub_' + j.why : 'hint_' + j.state)), ...body, e);
 }
-let cardSig = '', cur = '', asked = '', pts = '';
+let cardSig = '', asked = '';
 async function flow(n) {
   if (openRoom.cur !== n || !$('dRoom').open) return; const p = E.projects.find(x => x.name === n), r = await call('/api/job?project=' + encodeURIComponent(n)).catch(() => null); if (!r || openRoom.cur !== n) return;
   const j = r.job, at = j ? TRAIL.indexOf(STEP[j.state] || j.state) : -1;
   const mine_ = ['answering', 'plan_review', 'checks_review', 'ready'], k_ = j ? mine_.indexOf(j.state) : -1; $('rYou').textContent = k_ < 0 ? '' : t('you_step', k_ + 1, mine_.length);   // what is the person's, apart from what the team does
-  $('trail').hidden = !j; $('trail').replaceChildren(...TRAIL.map((s, i) => { const li = h('li', { className: i < at ? 'past' : i === at ? 'cur' : '', textContent: (i < at ? '✓ ' : '') + t('st_' + s) }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
+  $('trail').hidden = !j; $('reqLabel').textContent = t(p?.own && !E.demo ? 'own_text' : j ? 'req_ask_more' : 'req_ask'); $('trail').replaceChildren(...(!j ? [] : TRAIL).map((s, i) => { const li = h('li', { className: i < at ? 'past' : i === at ? 'cur' : '', textContent: (i < at ? '✓ ' : '') + t('st_' + s) }); if (i === at) li.setAttribute('aria-current', 'step'); return li; }));
   $('t-req').classList.toggle('dot', E.asks.some(a => a.room === n) || MINE.includes(E.projects.find(x => x.name === n)?.job?.state)); const mine = E.asks.filter(a => a.room === n), as = JSON.stringify(mine); if (as !== asked) { asked = as; $('rAsk').replaceChildren(...mine.map(askBox)); }
-  const ps = JSON.stringify(r.points); if (ps !== pts) { pts = ps; $('pts').replaceChildren(...(r.points.length ? r.points.map(x => h('div', { className: 'row' }, h('span', {}, `${x.at}: ${t('pt_' + x.label)}`), h('button', { className: 'soft', textContent: t('go_back'), ariaLabel: `${t('go_back')}: ${x.at}`, onclick: act($('eRoom'), async () => { if (await sure(t('back_confirm'))) { await call('/api/restore', { project: n, id: x.id }); $('eRoom').textContent = t('went_back'); await see(); flow(n); } }) }))) : [h('p', {}, t('no_points'))])); }
   $('rQueue').textContent = r.queue.length ? t('queue_n', r.queue.length) : '';
-  const s = JSON.stringify([n, j?.id, j?.state, j?.sha, j?.batch, j?.fixes.length, j?.result?.length]); if (s === cardSig) return; const had = cardSig && $('rCard').contains(document.activeElement); cardSig = s; $('rSay').textContent = j ? `${t('st_' + j.state)}. ${t('hint_' + j.state)}` : ''; $('reqQueue').hidden = !j;   // do not rebuild what the director is filling in
+  const s = JSON.stringify([n, j?.id, j?.state, j?.sha, j?.batch, j?.fixes.length, j?.result?.length]); if (s === cardSig) return; if (!cardSig && !j && !$('reqText').disabled) $('reqText').focus(); const had = cardSig && $('rCard').contains(document.activeElement); cardSig = s; $('rSay').textContent = j ? `${t('st_' + j.state)}. ${t('hint_' + j.state)}` : ''; $('reqQueue').hidden = !j;   // do not rebuild what the director is filling in
   const e = h('p', { className: 'err' }), b = (k, fn) => h('button', { className: 'soft', textContent: t(k), onclick: act(e, async () => { await fn(); await see(); flow(n); }) });
   $('rCard').className = j ? 'card' : ''; $('rCard').replaceChildren(...(!j ? [] : [j.state === 'answering' ? questionCard(n, j) : j.state === 'plan_review' ? planCard(n, j) : MINE.includes(j.state) ? stepCard(n, j) : h('p', {}, t('hint_' + j.state)),
     h('div', { className: 'row' }, ...(['asking', 'refining', 'building', 'fixing', 'qa', 'reviewing'].includes(j.state) && (j.stuck_quiet || E.advanced) ? [h('p', {}, h('small', {}, t('quiet_hint'))), b('continue_work', () => call('/api/job/continue', { project: n, id: j.id }))] : []), ...(j.state === 'publishing' ? [] : [b('cancel_request', async () => { if (await sure(t('cancel_confirm'))) await call('/api/job/cancel', { project: n, id: j.id }); })])), e]));
   const first = $('rCard').querySelector('h3'); if (had && first) { first.tabIndex = -1; first.focus(); }
 }
-async function talk(n) {
-  if (openRoom.cur !== n || !$('dRoom').open || talk.on) return; talk.on = true;
-  try { const c = await call(`/api/chat?project=${encodeURIComponent(n)}&cursor=${encodeURIComponent(cur)}`); if (openRoom.cur !== n) return; const box = $('cBox'), low = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-    if (c.reset) box.replaceChildren(); cur = c.cursor; for (const x of box.querySelectorAll('.wait, .none')) x.remove();
-    box.append(...c.items.map(i => h('div', { className: 'bub ' + i.who }, ...(i.who === 'event' ? [t(i.key)] : [h('small', {}, i.who === 'director' ? t('director') : t('chief')), i.text]))), ...c.queued.map(q => h('div', { className: 'bub director wait' }, h('small', {}, t('in_queue')), q)));
-    if (!box.children.length) box.append(h('p', { className: 'none' }, t('chat_empty'))); if (low) box.scrollTop = box.scrollHeight;
-  } catch (x) { $('eRoom').textContent = x.message; } finally { talk.on = false; }
+// what the room delivered: one line each; the details say what was approved, how QA tried it, and how to go back to before it
+const day = d => { const x = new Date(String(d).replace(' ', 'T')); return isNaN(x) ? String(d).slice(0, 10) : x.toLocaleDateString(lang); };
+const goBack = (n, id, what, key = 'hist_back') => { const b = h('button', { className: 'soft', textContent: t(key), onclick: act($('eRoom'), async () => { if (await sure(t('hist_back_confirm', what))) { await call('/api/restore', { project: n, id }); $('eRoom').textContent = t('went_back'); await see(); histIn(n); } }) }); b.setAttribute('aria-label', `${t(key)}: ${what}`); return b; };
+async function histIn(n) {
+  let r; try { r = await call('/api/history?project=' + encodeURIComponent(n)); } catch (x) { $('eRoom').textContent = x.message; return; } if (openRoom.cur !== n) return;
+  $('hList').replaceChildren(...(r.done.length ? r.done.map(f => h('details', { className: 'line' }, h('summary', {}, h('span', {}, `${day(f.at)}: ${f.title}`), ' ', h('small', {}, t('hist_details'))), h('p', {}, f.summary), ...list('p_included', f.included), ...list('p_excluded', f.excluded), ...list('p_assumptions', f.assumptions),
+    ...(f.qa ? [h('b', {}, t('qa_tried')), h('ul', {}, ...(f.qa.cases || []).map(c => h('li', {}, `${c.result === 'PASS' ? '✓ ' + t('qa_ok') : '✗ ' + t('qa_no')}: ${c.item}`)))] : []), ...(f.point ? [h('div', { className: 'row' }, goBack(n, f.point, f.title))] : []))) : [h('p', {}, t('hist_none'))]));
+  $('pts').replaceChildren(...(r.points.length ? r.points.map(x => h('div', { className: 'row' }, h('span', {}, `${day(x.at)} ${x.at.slice(11, 16)}: ${t('pt_' + x.label)}`), goBack(n, x.id, `${day(x.at)} ${t('pt_' + x.label)}`, 'go_back'))) : [h('p', {}, t('no_points'))]));
 }
 // one at a time: a double click does not send twice
 const once = f => async e => { e.preventDefault(); const x = e.currentTarget; if (x.dataset.busy) return; x.dataset.busy = 1; try { await f(e); } finally { delete x.dataset.busy; } };
-$('cForm').onsubmit = once(async e => { const n = openRoom.cur; try { await call('/api/say', { project: n, text: $('cText').value }); $('cText').value = ''; $('eRoom').textContent = ''; talk(n); } catch (x) { $('eRoom').textContent = x.message; } });
-for (const [id, kind, label] of [['bChange', 'change', 'describe_change'], ['bFix', 'fix', 'describe_fix']]) $(id).onclick = () => { $('reqForm').hidden = false; $('reqForm').dataset.kind = kind; $('reqLabel').textContent = t(label); $('reqText').focus(); };
-$('reqForm').onsubmit = once(async e => { const n = openRoom.cur; try { const r = await call('/api/job/new', { project: n, kind: $('reqForm').dataset.kind, text: $('reqText').value }); $('reqForm').reset(); $('reqForm').hidden = true; $('eRoom').textContent = r.warning ? t(r.warning) : ''; await see(); flow(n); } catch (x) { $('eRoom').textContent = x.message; } });
+$('reqForm').onsubmit = once(async e => { const n = openRoom.cur; try { const r = await call('/api/job/new', { project: n, kind: 'change', text: $('reqText').value }); $('reqForm').reset(); $('eRoom').textContent = r.warning ? t(r.warning) : t('req_sent'); await see(); flow(n); } catch (x) { $('eRoom').textContent = x.message; } });
 $('bReopen').onclick = act($('eRoom'), async () => { await call('/api/reopen', { project: openRoom.cur }); await see(); openRoom(openRoom.cur); });
 
 // ---------- an agent's card
 // ---------- tabs of a room ----------
 function info(title, ...kids) { $('tInfo').textContent = title; $('infoIn').replaceChildren(...kids); if (!$('dInfo').open) $('dInfo').showModal(); }
 const openPhone = p => info(`${t('phone')}: ${p.title}`, h('p', {}, t(p.own?.telegram ? 'phone_on' : 'phone_off')), ...(p.own?.telegram ? [] : E.advanced ? [h('p', {}, t('phone_room')), h('ol', {}, ...[1, 2, 3, 4, 5, 6].map(i => h('li', {}, t('phone_' + i))))] : [h('p', {}, t('phone_later'))]));
-const openConn = p => { const x = p.tmux || p.own?.tmux; info(`${t('conn')}: ${p.title}`, h('p', {}, x ? t(p.tmux ? 'conn_room' : 'conn_own') : t('conn_off'), ...(x && E.advanced ? [h('br'), h('small', {}, 'tmux: ' + x)] : [])), ...(x ? [h('p', {}, t(p.status || p.own?.status || 'closed'))] : []), ...(x && E.advanced && !E.demo ? [h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('see_terminal'), onclick: () => location.href = `/terminals?session=${encodeURIComponent(x)}` }))] : [])); };
 // ---------- archive ----------
 async function openArch() { $('arSel').replaceChildren(...E.projects.map(p => new Option(p.title, p.name))); $('dArch').showModal(); archIn(); }
 async function archIn() { const n = $('arSel').value; $('eArch').textContent = ''; $('arDocs').replaceChildren(); if (!n) { $('arDocs').textContent = t('look_nothing'); return; } try { const r = await call('/api/look?project=' + encodeURIComponent(n)); if ($('arSel').value === n) docsIn(n, r.docs, $('arDocs'), $('eArch')); } catch (x) { $('eArch').textContent = x.message; } }
@@ -601,7 +594,6 @@ async function openAgent(room, a) {
   $('aStats').replaceChildren(h('div', { className: 'nums' }, ...['plans', 'tested', 'reviewed', 'caught'].filter(k => k in s).map(k => num(s[k], 'as_' + k)), num(r.done, 'as_done'), ...(r.commits ? [num(r.commits, 'as_commits')] : [])),
     ...(r.last.length ? [h('h3', {}, t('as_last')), h('ul', {}, ...r.last.map(x => h('li', {}, x)))] : []), h('p', {}, h('small', {}, t(Object.keys(s).length ? 'as_hint' : 'as_hint0'))));
 }
-const crewButtons = p => crew(p).length ? [h('h3', {}, t('tab_team')), h('div', { className: 'row' }, ...crew(p).map(a => h('button', { type: 'button', className: 'soft', textContent: agName(a) + (p.acting?.includes(a) ? ' ⚙' : ''), onclick: () => openAgent(p.name, a) })))] : [];
 function tabset(root, then) {
   const all = [...root.children], s = { cur: '', all };
   s.show = (id, focus) => { for (const b of all) { const on = b.id === 't-' + id; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $(b.getAttribute('aria-controls')).hidden = !on; if (on && focus) b.focus(); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } s.cur = id; then?.(id); };
@@ -609,8 +601,8 @@ function tabset(root, then) {
   root.onkeydown = e => { const l = all.filter(b => !b.hidden), i = l.indexOf(document.activeElement), k = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (i < 0 || k === undefined) return; e.preventDefault(); s.show(l[(k + l.length) % l.length].id.slice(2), true); };
   return s;
 }
-const roomTabs = tabset($('rTabs'), id => { if (id === 'chat') $('cBox').scrollTop = $('cBox').scrollHeight; }), RAW = ['look', 'docs', 'team', 'adv'], OWN = ['req', 'chat', 'wall', 'team', 'pts', 'adv'];
-function tabsFor(p) { const l = p.ready ? OWN : RAW; for (const b of roomTabs.all) b.hidden = !l.includes(b.id.slice(2)) || b.id === 't-adv' && !E.advanced && !(b.id === 't-adv' && p.own); if (!$('dRoom').open || !l.includes(roomTabs.cur)) roomTabs.show(l[0]); }
+const roomTabs = tabset($('rTabs'), id => { if (id === 'hist') histIn(openRoom.cur); }), RAW = ['look', 'team', 'adv'], OWN = ['req', 'hist', 'team', 'adv'];
+function tabsFor(p) { const l = p.ready ? OWN : RAW; for (const b of roomTabs.all) b.hidden = !l.includes(b.id.slice(2)); if (!$('dRoom').open || !l.includes(roomTabs.cur)) roomTabs.show(l[0]); }
 async function boxesIn(n, got) {
   const r = got || await call('/api/boxes?project=' + encodeURIComponent(n)).catch(() => null); if (!r || openRoom.cur !== n) return;
   $('bxForm').hidden = !r.engine; $('eBox').textContent = r.engine ? '' : t('no_docker'); $('bxOk').replaceChildren();
@@ -621,35 +613,28 @@ $('bxForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur, 
 for (const i of ['bxName', 'bxImage']) $(i).oninput = () => $('bxOk').replaceChildren();
 const DOCS = { 'CLAUDE.md': 'doc_rules', 'README.md': 'doc_about', '.office/knowledge.md': 'doc_knows', '.office/history.md': 'doc_done', '.office/board.md': 'doc_board' };   // what the person reads, not file names
 const docName = d => DOCS[d] ? t(DOCS[d]) : d.split('/').pop().replace(/\.(md|txt)$/i, '').replace(/[-_]+/g, ' ');
-// the board as two lists: what the person sees and changes; the file behind keeps its headings
-function boardLists(n, w, err) {
-  const save = async ls => { try { Object.assign(w, await call('/api/board', { project: n, rev: w.rev, ...ls })); Object.assign(w, await call('/api/board?project=' + encodeURIComponent(n))); } catch (x) { try { Object.assign(w, await call('/api/board?project=' + encodeURIComponent(n))); err.textContent = t('wall_changed_reload'); } catch (y) { err.textContent = y.message; return; } } $('wText').value = w.text; boardLists(n, w, err); see(); };
-  $('wLists').replaceChildren(...['now', 'parking'].map(k => { const inp = h('input', { maxLength: 200, placeholder: t('board_add_ph') }), add = h('form', { className: 'row' }, inp, h('button', { textContent: t('board_add') })); inp.setAttribute('aria-label', `${t('board_add')}: ${t(k)}`);
-    add.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (v) save({ now: w.now, parking: w.parking, [k]: [...w[k], v] }); };
-    return h('section', {}, h('h3', {}, t(k)), h('ul', {}, ...(w[k].length ? w[k].map((x, i) => h('li', {}, h('span', {}, x), h('button', { type: 'button', className: 'soft x_', textContent: '×', ariaLabel: `${t('remove')}: ${x}`, onclick: () => save({ now: w.now, parking: w.parking, [k]: w[k].filter((_, j) => j !== i) }) }))) : [h('li', { className: 'none' }, t('board_empty'))])), add); }));
-}
-function docsIn(n, docs, into = $('rDocs'), err = $('eRoom')) {
+function docsIn(n, docs, into, err = $('eRoom')) {
   const view = h('pre', { className: 'doc', tabIndex: 0, textContent: t('doc_pick') }), list = h('div', { className: 'list' }, ...docs.map(d => h('button', { type: 'button', className: 'soft', textContent: docName(d), title: E.advanced ? d : '', name: d, onclick: act(err, async e => { for (const b of list.children) b.setAttribute('aria-pressed', b.name === d); view.textContent = '…'; try { view.textContent = (await call(`/api/doc?project=${encodeURIComponent(n)}&name=${encodeURIComponent(d)}`)).text; } catch (x) { view.textContent = x.message; } }) })));
   into.replaceChildren(docs.length ? h('div', { className: 'docs' }, list, view) : h('p', {}, t('look_nothing')));
 }
 async function lookIn(n) {
-  $('rLookIn').replaceChildren(h('p', {}, '…')); $('rDocs').replaceChildren(); let r; try { r = await call('/api/look?project=' + encodeURIComponent(n)); } catch (x) { $('rLookIn').textContent = x.message; return; } if (openRoom.cur !== n) return;
-  docsIn(n, r.docs);
+  $('rLookIn').replaceChildren(h('p', {}, '…')); let r; try { r = await call('/api/look?project=' + encodeURIComponent(n)); } catch (x) { $('rLookIn').textContent = x.message; return; } if (openRoom.cur !== n) return;
   const ul = (k, l) => l.length ? [h('h3', {}, t(k)), h('ul', {}, ...l.map(x => h('li', {}, x)))] : [];
   $('rLookIn').replaceChildren(...ul('look_done', r.commits.map(c => `${c.at}: ${c.text}`)), ...ul('look_todo', r.todo.slice(0, 15)),
     ...(r.commits.length + r.docs.length + r.todo.length ? [] : [h('p', {}, t('look_nothing'))]));
 }
 async function openRoom(n) {
-  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = cur = asked = pts = ''; $('cBox').replaceChildren(); $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('reqForm').hidden = true; 
-  $('rName').textContent = p.title; $('rBranch').textContent = p.branch ? t('branch', p.branch) : ''; $('rInfo').textContent = p.own && !p.status ? t('own_here') : stat(p.status)[0]; $('rOwn').hidden = !p.own; $('rOwn').textContent = p.own ? t('own_text') + (p.own.telegram ? ` ☎ ${t('sign_phone')}.` : '') : ''; for (const b of [$('bChange'), $('bFix'), $('cText'), $('cForm').querySelector('button')]) b.disabled = !!p.own && !E.demo;
-  $('rTools').replaceChildren(...[['conn', openConn], ['phone', openPhone]].map(([k, f]) => h('button', { type: 'button', className: 'soft', textContent: t(k), onclick: () => f(p) }))); const term = p.tmux || p.own?.tmux; $('rOpen').textContent = t(term ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.own && !term; $('rOpen').onclick = act(err, () => term && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(term)}` : session(n));
+  const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = asked = ''; $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('hList').replaceChildren(); $('pts').replaceChildren(); $('reqForm').hidden = !p.ready; 
+  $('rName').textContent = p.title; $('rBranch').textContent = p.branch && E.advanced ? t('branch', p.branch) : ''; const mine = !!p.own && !E.demo; $('reqText').disabled = $('reqForm').querySelector('button').disabled = mine; $('reqLabel').textContent = t(mine ? 'own_text' : 'req_ask');   // a session of the person's own: the office does not type there
+  $('aKanban').onclick = () => location.href = '/terminals?project=' + encodeURIComponent(n) + '#kanban'; $('aPhone').onclick = () => openPhone(p); $('aConn').onclick = act(err, async () => { $('dRoom').close(); await openSettings(); setTabs.show('scon'); });
+  const term = p.tmux || p.own?.tmux; $('rOpen').textContent = t(term ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.own && !term; $('rOpen').onclick = act(err, () => term && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(term)}` : session(n));
   $('rStale').hidden = !p.stale || !E.advanced; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
   $('rBoxes').hidden = !p.ready || E.demo; tabsFor(p); if (p.ready && !E.demo) boxesIn(n);
-  $('rStaff').replaceChildren(...crewButtons(p)); if (!p.ready) lookIn(n);
-  $('rBase').hidden = !E.advanced; $('rBase').replaceChildren(h('h3', {}, t('team_next')), ...badges(Object.keys(p.agents), async (a, i) => { i.disabled = true; try { await call('/api/agent', { project: n, agent: a, act: i.checked ? 'install' : 'remove' }); see(); } catch (x) { err.textContent = x.message; i.checked = !i.checked; } finally { i.disabled = a === 'chief' && i.checked; } }, p.agents));
+  if (!p.ready) lookIn(n);
+  $('rWall').hidden = !E.advanced; $('rBase').replaceChildren(h('h3', {}, t('tab_team')), ...badges(Object.keys(p.agents), !p.ready || p.own ? undefined : async (a, i) => { i.disabled = true; try { await call('/api/agent', { project: n, agent: a, act: i.checked ? 'install' : 'remove' }); see(); } catch (x) { err.textContent = x.message; i.checked = !i.checked; } finally { i.disabled = a === 'chief' && i.checked; } }, p.agents));
   if (!$('dRoom').open) $('dRoom').showModal();
-  if (p.ready) { flow(n); talk(n); }
-  if (p.ready) try { const w = await call('/api/board?project=' + encodeURIComponent(n)); if (openRoom.cur !== n) return; $('rWall').hidden = !E.advanced; boardLists(n, w, err); $('wText').value = w.text; $('wSave').disabled = false; $('wSave').onclick = act(err, async () => {
+  if (p.ready) flow(n);
+  if (p.ready && E.advanced) try { const w = await call('/api/board?project=' + encodeURIComponent(n)); if (openRoom.cur !== n) return; $('wText').value = w.text; $('wSave').disabled = false; $('wSave').onclick = act(err, async () => {
     try { w.rev = (await call('/api/board', { project: n, text: $('wText').value, rev: w.rev })).rev; } catch (x) { const f = await call('/api/board?project=' + encodeURIComponent(n)).catch(() => null); if (!f || f.rev === w.rev || !await sure(t('wall_overwrite'))) throw x; w.rev = (await call('/api/board', { project: n, text: $('wText').value, rev: f.rev })).rev; }
     err.textContent = t('saved'); see(); }); } catch (x) { if (openRoom.cur === n) err.textContent = x.message; }
 }
@@ -770,13 +755,12 @@ function panicSee() {
   const res = !p ? '' : [p.left.length ? t('panic_left', p.left.map(x => titleOf(x.room) + (E.advanced ? ` (${x.pid})` : '')).join(', ')) : t('panic_done'), p.kept ? '' : t('panic_memory')].join(' ').trim(); if ($('pRes').textContent !== res) $('pRes').textContent = res;
   $('pAll').hidden = !p || p.rooms.length && !p.rooms.some(r => !r.resumed); if (p) $('pAll').textContent = t(p.rooms.length ? 'panic_all' : 'panic_end');
   const key = JSON.stringify(p && p.rooms); if ($('pRooms').dataset.k === key) return; $('pRooms').dataset.k = key;
-  const kept = Object.fromEntries([...$('pRooms').querySelectorAll('input')].map(i => [i.dataset.room, i.value])), foc = document.activeElement?.dataset?.room && [document.activeElement.tagName, document.activeElement.dataset.room], open = [...$('pRooms').querySelectorAll('details[open]')].map(d => d.dataset.room);
+  const kept = Object.fromEntries([...$('pRooms').querySelectorAll('input')].map(i => [i.dataset.room, i.value])), foc = document.activeElement?.dataset?.room && [document.activeElement.tagName, document.activeElement.dataset.room];
   $('pRooms').replaceChildren(...(!p ? [] : p.rooms.length ? p.rooms.map(r => {
     const b = h('div', { className: 'stopRoom' }, h('h3', { textContent: (E.projects.find(x => x.name === r.room) || {}).title || r.room })), say = (x, n = 'p') => b.append(h(n, { textContent: x }));
     say(r.doing ? t('panic_stage', t('st_' + r.doing.state)) : t('panic_talk')); if (r.doing && r.doing.state === 'publishing') say(t('panic_publishing'));
     if (r.command && E.advanced) say(t('panic_cmd', r.command)); (r.asking || []).forEach(x => say(t('panic_asking', x)));
     say(t('panic_says') + ':'); say(r.says || t(r.noted ? 'panic_nosay' : 'panic_writing'), r.says ? 'pre' : 'p');
-    if ((r.last || []).length) { const d = h('details', { open: open.includes(r.room) }, h('summary', { textContent: t('panic_last') })); d.dataset.room = r.room; r.last.forEach(x => d.append(h('pre', { textContent: x.text }))); b.append(d); }
     if (r.saved != null) say(t(r.saved ? 'panic_saved' : 'panic_notsaved'));
     if (r.resumed) say('✓ ' + t('panic_back')); else { const i = h('input', { maxLength: 1000, value: kept[r.room] || '' }); i.dataset.room = r.room; const go = h('button', { textContent: t('panic_resume'), onclick: act($('pErr'), () => resumeRoom(r.room, i.value)) }); go.dataset.room = r.room; b.append(h('label', {}, h('span', { textContent: t('panic_text') }), i), h('div', { className: 'row' }, go)); }
     return b; }) : [h('p', { textContent: t('panic_none') })]));
@@ -797,7 +781,7 @@ async function see() {
   try { if (nd > (see.nd ?? nd) && document.hidden && localStorage.notify === '1' && Notification.permission === 'granted') new Notification('claudeoffice', { body: nd > 1 ? t('n_decisions', nd) : t('one_decision') }); } catch {}
   see.nd = nd;
   const p = JSON.stringify([E.decisions, E.asks, E.outsideAsk, E.suggest, E.projects.map(p => [p.title, p.job]), E.pending, E.tour, E.frontdesk, E.frontdeskUp]); if (p !== panel.p) { panel.p = p; panel(); }
-  if (E.setup) openSettings(true); else if ($('dRoom').open) { flow(openRoom.cur); talk(openRoom.cur); } else if ($('dMeet').open && !document.hidden) agendaIn(); else if ($('dSrv').open) srvIn();
+  if (E.setup) openSettings(true); else if ($('dRoom').open) flow(openRoom.cur); else if ($('dMeet').open && !document.hidden) agendaIn(); else if ($('dSrv').open) srvIn();
 }
 $('bSet').disabled = $('bNew').disabled = true;
 await start(); await see();

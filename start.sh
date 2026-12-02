@@ -29,7 +29,7 @@ for c in python3 tmux claude git; do command -v $c >/dev/null || { sorry; echo "
 sleep 1
 if [ -z "$CLAUDEOFFICE_PORT" ]; then for x in "$WEB" $(seq 8080 8099); do [ -z "$(ss -ltnH "sport = :$x" 2>/dev/null)" ] && { WEB=$x; break; }; done; echo "$WEB" >"$D/port"; fi   # a taken port is nobody's problem
 command -v ttyd >/dev/null || NOTTYD=1   # optional: only the advanced terminals use it
-t=; if [ -z "$NOTTYD" ]; then setsid nohup ttyd -i "$S" -a -W -b /tty -t copyOnSelect=true -t rightClickSelectsWord=false \
+t=; if [ -z "$NOTTYD" ]; then setsid nohup ttyd -i "$S" -a -W -b /tty -t copyOnSelect=true -t rightClickSelectsWord=false -t disableLeaveAlert=true \
   -I "$PWD/index-ttyd.html" -d 1 tmux attach -t >"$D/ttyd.log" 2>&1 </dev/null &
   t=$!; fi; echo $t >"$D/ttyd.pid"
 setsid nohup python3 server.py 127.0.0.1 "$WEB" >"$D/server.log" 2>&1 </dev/null &

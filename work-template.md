@@ -9,10 +9,14 @@ The Director is not technical and is never asked anything technical: decide it y
 Every other command asks the Director for permission, so spare them: create and change files with the Write and Edit tools, never
 with the shell, and run each `{{OFFICE}}` command alone, with nothing chained to it.
 
-- **asking:** run the `architect` and `tech-lead` agents (`MODE: QUESTIONS`) on the request. Merge their doubts, write
+- **asking:** every request goes this way, even a small one. Run `story-challenger` (the questioner), `architect` and
+  `tech-lead` (`MODE: QUESTIONS`) on the request. Merge their doubts, keep only what is the Director's, write
   `.office/questions.json` and run `{{OFFICE}} work ask {{PROJECT}} .office/questions.json`.
   Format: `[{"q": "question", "why": "why it matters", "options": ["suggested", "other"]}]`, up to 8.
-  No doubts left: both agents write the plan (`MODE: PLAN`), you consolidate it in `.office/plan.json` and run
+  No doubts left: `story-writer` (the product owner) writes the feature (`MODE: PLAN`) and `architect` and `tech-lead` add
+  costs, risks, tests and publishing (`MODE: PLAN`). `story-challenger` checks the draft (`MODE: CHECK`): a blocker only the
+  Director can settle becomes another round of questions; fix the rest yourselves. The feature goes in `summary` (who, what,
+  why), `included` (one line per thing QA will try), `excluded` and `assumptions` (rules decided). Consolidate it in `.office/plan.json` and run
   `{{OFFICE}} work plan {{PROJECT}} .office/plan.json`. Write no code in this state.
   Format: `{"title", "summary", "included": [], "excluded": [], "assumptions": [], "costs": [], "risks": [], "tests": [],
   "manual_checks": [], "screen": true, "publish": {"kind": "none|local|remote", "what", "where", "needs": [], "undo"}}`.

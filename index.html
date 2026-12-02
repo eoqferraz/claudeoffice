@@ -191,9 +191,10 @@ const setKb = on => { kbOn = on; document.body.classList.toggle('kanban', on); f
 addEventListener('hashchange', () => setKb(location.hash === '#kanban'));
 let saveT;
 const saveBoard = () => { clearTimeout(saveT); saveT = setTimeout(() => fetch('/api/kanban', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(board) }).then(async r => { if (r.ok) board.rev = (await r.json()).rev; else if (r.status === 409 && !saveBoard.again) { const mine = board.cards.filter(c => !c.code); board = await fetch('/api/kanban').then(r => r.json()); board.cards.push(...mine.filter(c => !board.cards.some(x => x.id === c.id))); renderKb(); saveBoard.again = 1; saveBoard(); setTimeout(() => { saveBoard.again = 0; }, 2000); if (!mine.length) await say(await fail(r)); } else { await say(await fail(r)); loadBoard(); } }).catch(() => say(t('save_failed'))), 300); };
-const loadBoard = () => fetch('/api/kanban').then(r => r.json()).then(b => { if (b.cols && b.cols.length) { board = b; renderKb(); } }).catch(() => {});
+const loadBoard = () => fetch('/api/kanban').then(r => r.json()).then(b => { if (b.cols && b.cols.length) { board = b; if (only && !loadBoard.did) { loadBoard.did = 1; kbHide = new Set(projs().filter(p => p !== only)); } renderKb(); } }).catch(() => {});
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 let kbHide = new Set(load('kbHide', []));
+const only = new URLSearchParams(location.search).get('project');   // coming from a room: only its cards, the saved filter untouched
 const cor = p => `hsl(${[...p].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 60%)`;   // stable color per project
 const projOf = c => c.proj || 'general';
 const projs = () => [...new Set(board.cards.map(projOf))].sort();

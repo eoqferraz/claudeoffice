@@ -269,6 +269,8 @@ class Test(Base):
         if on: self.addCleanup(self.post, '/api/settings', language='en', consent=False)   # a failure in the middle never leaves it on for the next test
 
     def test_request_flow(self):
+        for a in set(re.findall(r'`([a-z-]+)`', get(s.ROOT + '/work-template.md'))): self.assertTrue(not os.path.exists(f'{s.AGENTS}/{a}.md') or a in s.TEAM, a)   # the flow calls only agents every room has
+        self.new('nochat'); self.assertEqual(self.post('/api/say', project='nochat', text='x')[0], 404); self.assertEqual(self.req('GET', '/api/chat?project=nochat')[0], 404)   # every request goes through the flow
         self.post('/api/settings', language='en', consent=False); self.assertEqual(self.post('/api/start', text='x')[1]['error'], 'consent_first'); self.consent()
         op = s.open_room; s.open_room = lambda p: (200, {})
         try:
@@ -365,6 +367,13 @@ class Test(Base):
         three(); self.assertEqual((job()['state'], job()['rescues'], job()['fails']), ('fixing', 1, 0)); self.assertIn('DIFFERENT approach', job()['result']); three(); self.assertEqual((job()['state'], job()['rescues']), ('fixing', 2)); self.assertEqual(self.err(lambda: s.job_explain('bld', 'x')), 'request_moved'); self.notices(); three()   # the team tries another way twice before the person is called
         self.assertEqual(job()['state'], 'stuck'); self.assertTrue(any('work explain' in n['msg'] for n in self.notices())); s.job_explain('bld', 'Nao deu.'); self.assertEqual(self.req('GET', '/api/job?project=bld')[1]['job']['plain'], 'Nao deu.'); self.assertEqual(P('correct', text='again')[0], 200); self.assertEqual((job()['state'], job()['fails']), ('fixing', 0))
         put(R + 'app.sh', 'echo works\n'); s.job_test('bld', '[]'); P('checks', checks=[]); self.rc(job); s.job_review('bld', self.OK); self.assertEqual(P('accept', tree=job()['tree'], checked=1)[0], 200); self.assertIsNone(job())
+        H = lambda n='bld': self.req('GET', '/api/history?project=' + n); h = H()[1]; f = h['done'][0]   # what the room delivered
+        self.assertEqual(([x['id'] for x in h['done']], f['title'], f['included']), ([jid], self.PLAN['title'], self.PLAN['included'])); self.assertTrue(f['at'].startswith(s.now()[:10]))
+        self.assertIn(f['point'], [None, *[x['id'] for x in h['points'] if x['label'] == 'plan']]); self.assertEqual(H('../x')[0], 400)
+        with s.board(rev=False) as b: j = next(x for x in b['jobs'] if x['id'] == jid); put(s.job_dir(j) + f"/plan-{j['plans']}.json", '{"title": "hacked"}')
+        self.assertEqual(H(), (200, {'done': [], 'points': h['points']}))   # a plan changed by hand is not shown, and nothing breaks
+        self.assertEqual(s.office_note({}, 'bld', None, None), {'saved': True})   # the panic keeps a point to go back to
+        i = json.loads(get(s.ROOT + '/i18n.json')); self.assertTrue(all('pt_' + l in i[g] for l in re.findall(r"point\([^,()]+, '([a-z_]+)'", get(s.ROOT + '/server.py')) for g in i))   # every saved point has a name
         s.job_test  # run limits: output and time
         self.assertEqual(s.execute('bld', 'sleep 30', .5)[0], 124); os.environ['MY_API_KEY'] = 'k'; o = s.execute('bld', 'env')[1]; self.assertNotIn('CLAUDEOFFICE_DATA', o); self.assertNotIn('MY_API_KEY', o); self.assertLessEqual(len(s.execute('bld', 'yes | head -c 300000')[1]), 64 << 10)
         self.notices(); self.consent(False)
@@ -408,21 +417,6 @@ class Test(Base):
         n = len(L()); s.run_publish(job()); self.assertEqual((job()['state'], job()['why']), ('publish_failed', 'half')); self.assertEqual(len(L()), n)   # never publishes again by itself
         put(D + '/code', '0'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); put(R + 'x', 'changed'); s.run_publish(job()); self.assertEqual(job()['state'], 'publish_failed'); self.assertEqual(len(L()), n)   # the code changed
         os.remove(R + 'x'); self.assertEqual(P('accept', tree=job()['tree'], checked=0)[0], 200); s.run_publish(job()); self.assertIsNone(job()); self.notices(); self.consent(False)
-
-    def test_chat(self):
-        self.new('talk'); sid = '0' * 8 + '-0000-0000-0000-' + '0' * 12; d = f"{s.CLAUDE_DIR}/projects/{re.sub('[^A-Za-z0-9]', '-', s.root() + '/talk')}"; os.makedirs(d); f = f'{d}/{sid}.jsonl'
-        L = lambda t, c, **k: json.dumps({'type': t, 'message': {'content': c}, 'timestamp': '2026-12-01T00:00:00Z', **k}) + '\n'
-        put(f, L('user', 'hi <script>') + L('assistant', [{'type': 'thinking', 'thinking': 'x'}, {'type': 'text', 'text': 'hello'}, {'type': 'tool_use', 'name': 'Bash', 'input': {}}]) + L('user', [{'type': 'tool_result', 'content': 'secret'}])
-            + L('user', 'meta', isMeta=True) + L('assistant', 'side', isSidechain=True) + L('user', '<command-name>x') + L('user', 'WORK W-01: the state') + 'garbage\n' + '{"type":"user","mess')
-        os.makedirs(s.DATA + '/work', exist_ok=True); put(s.DATA + '/work/talk.session', sid); c = lambda cur='': self.req('GET', f'/api/chat?project=talk&cursor={cur}')[1]
-        r = c(); self.assertEqual([(i['who'], i.get('text') or i['key']) for i in r['items']], [('director', 'hi <script>'), ('room', 'hello'), ('event', 'ev_work')]); self.assertTrue(r['reset'])
-        put(f, 'age":{"content":"late"}}\n', 'a'); r2 = c(r['cursor']); self.assertEqual([i['text'] for i in r2['items']], ['late']); self.assertFalse(r2['reset']); self.assertEqual(c(r2['cursor'])['items'], [])
-        put(f, L('user', 'new')); self.assertTrue(c(r2['cursor'])['reset'])   # truncated
-        put(f, 'x' * (600 << 10)); self.assertEqual(c()['items'], [])
-        os.remove(f); os.symlink('/etc/passwd', f); self.assertEqual(c()['items'], []); put(s.DATA + '/work/talk.session', '../../x'); self.assertEqual(c()['items'], []); self.assertEqual(self.req('GET', '/api/chat?project=../x')[0], 400)
-        self.assertEqual(self.post('/api/say', project='talk', text='!a\nb')[0], 200); self.assertEqual(c()['queued'], ['a b']); self.assertEqual(self.post('/api/say', project='talk', text=' / ')[0], 400)
-        for _ in range(9): self.post('/api/say', project='talk', text='x')
-        self.assertEqual(self.post('/api/say', project='talk', text='x')[1]['error'], 'chat_full'); self.assertEqual(self.post('/api/discard')[0], 200); self.assertEqual(c()['queued'], [])
 
     def test_permission(self):
         self.new('perm'); self.new('other'); R = s.root() + '/perm'
@@ -526,7 +520,6 @@ class Test(Base):
             s.tmux = lambda *a: subprocess.CompletedProcess(a, 0, 'wr %1 1\n', ''); s.read = lambda p: b'\0'.join([b'bwrap', (s.DATA + '/home/wr').encode(), b'/office/room/room.json']) if p == '/proc/1/cmdline' else rd(p)
             try: self.assertEqual(s.walled_sessions(), []); put(H + '/sessions/6.json', '{"status":"idle","sessionId":"../x"}'); x = s.walled_sessions()[0]; self.assertEqual((x['tmux'], x['status'], x['sid']), ('wr', 'idle', None))
             finally: s.tmux, s.read = old, rd
-            self.assertEqual(s.chat_items('[' * 100000), [])
             put(s.DATA + '/home/wr/.gitconfig', '[filter "x"]\n\tclean = touch .git/planted; cat\n'); put(s.root() + '/wr/.gitattributes', '* filter=x\n')
             put(s.root() + '/wr/a.txt', 'x'); put(s.root() + '/wr/.env', 'K=1'); subprocess.run(['git', 'init', '-q', s.root() + '/wr'], check=True); s.record('wr', "title 'q'; touch pwned")
             log = subprocess.run(['git', '-C', s.root() + '/wr', 'log', '--format=%s', '--name-only'], capture_output=True, text=True).stdout; self.assertIn("title 'q'; touch pwned", log); self.assertIn('a.txt', log); self.assertNotIn('.env', log); self.assertFalse(os.path.exists(s.root() + '/wr/pwned')); self.assertFalse(os.path.exists(s.root() + '/wr/.git/planted'))
