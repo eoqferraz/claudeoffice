@@ -94,6 +94,10 @@ Never expose the port to the internet.
 
 `server.py` is the page, the API and everything the office does (standard library only). `wall.py`, `relay.py` and `room.py` are the wall, its way to the internet and the `office` command inside it. `office.html`, `index.html` and `wiki.html` are the pages; `i18n.json` has every text in the three languages, always with the same keys. Read `CLAUDE.md` before changing anything.
 
+## Contact
+
+Questions, ideas or problems: open an issue, or write to gui.ferraz2@gmail.com.
+
 ## Credits
 
 Some agents derive from ECC, by Affaan Mustafa (MIT, see `LICENSE-ECC`). Terminals use [ttyd](https://github.com/tsl0922/ttyd) (MIT); `index-ttyd.html` is its page plus a copy script.
