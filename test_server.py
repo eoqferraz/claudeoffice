@@ -791,6 +791,15 @@ class Test(Base):
         s.mark_outside(); self.assertEqual(next(x for x in s.load_board()['meetings'] if x['id'] == m)['state'], 'closed'); self.assertEqual([n['proj'] for n in self.notices()], ['cl1'])   # out some other way: the meeting ends too
         self.post('/api/outside', room='cl2', outside=False); self.post('/api/outside', room='cl4', outside=False)
 
+    def test_board_as_two_lists(self):
+        x = '# Board\nfree text\n\n## Now\n- a\n  more of a\n- b\n\n## Parking lot\n- c\nnote kept\n'
+        self.assertEqual(s.set_lists(x, ['n1'], ['p1', 'p2']), '# Board\nfree text\n\n## Now\n- n1\n\n## Parking lot\n- p1\n- p2\nnote kept\n')
+        self.assertEqual(s.set_lists('# Board\n', ['n'], []), '# Board\n\n## Now\n- n\n\n## Parking lot\n')   # missing headings are made
+        self.new('bl'); w = self.req('GET', '/api/board?project=bl')[1]
+        for bad in ({'now': 'x'}, {'now': ['']}, {'now': ['a\nb']}, {'now': [5]}, {'parking': ['x' * 201]}): self.assertEqual(self.post('/api/board', project='bl', rev=w['rev'], **bad)[0], 400, bad)
+        r = self.post('/api/board', project='bl', rev=w['rev'], now=['do it'], parking=['later'])[1]; w = self.req('GET', '/api/board?project=bl')[1]; self.assertEqual((w['now'], w['parking']), (['do it'], ['later'])); self.assertEqual(r['rev'], w['rev'])
+        self.assertEqual(self.post('/api/board', project='bl', rev='old', now=[], parking=[])[0], 409)   # changed meanwhile
+
     def test_odd_requests(self):
         h = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10); body = b'[' * 200000
         h.request('POST', '/api/floor', body, {'Host': self.host, 'Cookie': 'claudeoffice=' + self.srv.cookie, 'Origin': 'http://' + self.host, 'Content-Type': 'application/json'}); self.assertEqual(h.getresponse().status, 400); h.close()

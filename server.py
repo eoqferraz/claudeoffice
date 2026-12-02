@@ -782,7 +782,27 @@ def get_wall(proj):
     return {'text': t, 'rev': hashlib.sha256(t.encode()).hexdigest(), 'now': out['## now'], 'parking': out['## parking lot']}
 
 
+def set_lists(text, now, parking):
+    """Puts the two lists under their headings and keeps everything else of the file as it was."""
+    out, skip, have = [], False, set()
+    for l in text.splitlines():
+        h = l.strip().lower()
+        if l.startswith('#'):
+            skip = False; out.append(l)
+            if h in ('## now', '## parking lot'): have.add(h); out += [f'- {x}' for x in (now if h == '## now' else parking)]; skip = True
+            continue
+        if skip and (l.startswith('- ') or l.startswith(('  ', '\t')) and l.strip()): continue   # an item and what continues it
+        out.append(l)
+    for h, items in (('## Now', now), ('## Parking lot', parking)):
+        if h.lower() not in have: out += ['', h, *[f'- {x}' for x in items]]
+    return '\n'.join(out).rstrip('\n') + '\n'
+
+
 def save_wall(d):
+    if 'now' in d or 'parking' in d:   # the lists of the screen: only the items change
+        ls = [d.get('now', []), d.get('parking', [])]
+        if not all(isinstance(l, list) and len(l) <= 100 and all(isinstance(x, str) and 0 < len(x.strip()) <= 200 and not re.search(r'[\x00-\x1f\x7f]', x) for x in l) for l in ls): raise Err(400, 'bad_request')
+        w = get_wall(d.get('project')); d = {**d, 'text': set_lists(w['text'], *[[x.strip() for x in l] for l in ls])}
     t = d.get('text')
     if not isinstance(t, str) or '\0' in t: raise Err(400, 'bad_request')
     if len(t.encode()) > MAX_DOC: raise Err(413, 'too_big')

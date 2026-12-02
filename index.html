@@ -21,7 +21,7 @@
   /* kanban */
   #kb { flex: 1; display: none; gap: 8px; padding: 0 8px 8px; min-height: 0; overflow-x: auto; }
   [hidden] { display: none !important; }
-  body.kanban #grid { display: none; }  body.kanban #kb { display: flex; }
+  body.kanban #grid { display: none; }  body.kanban #kb { display: flex; } #kbHint { display: none; } body.kanban #kbHint { display: block; }
   .col { flex: 1 0 240px; display: flex; flex-direction: column; background: var(--col); border-radius: 6px; min-width: 240px; max-width: 420px; }
   .col h3 { margin: 0; padding: 8px 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--mut); display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line); }
   .col h3 .n { background: var(--btn); border-radius: 10px; padding: 0 7px; font-size: 11px; }
@@ -70,6 +70,7 @@
 <header class="top"></header>
 <div id="tools" style="display:flex;align-items:center"><nav id="nav"></nav><span style="margin-left:auto"></span><details id="kFilt" style="margin:6px"><summary data-i18n="projects"></summary><div class="menu" id="kFiltMenu"></div></details><button id="btnShell" data-i18n="plus_terminal" data-i18n-title="plain_terminal" style="margin-left:6px;background:var(--btn);color:var(--fg);border:0;padding:6px 12px;border-radius:4px;cursor:pointer"></button><button id="btnNew" style="margin-left:6px;margin-right:6px;background:var(--ok);color:#fff;border:0;padding:6px 12px;border-radius:4px;cursor:pointer" data-i18n="plus_new"></button></div>
 <div id="grid"></div>
+<p id="kbHint" data-i18n="kb_hint" style="margin:6px 12px;opacity:.85"></p>
 <div id="kb"></div>
 <datalist id="sess"></datalist>
 <datalist id="dirs"></datalist>
