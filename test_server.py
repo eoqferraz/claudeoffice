@@ -777,6 +777,12 @@ class Test(Base):
         self.assertEqual(s.asks(), []); self.assertFalse(os.path.exists(f))
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': s.BOOT})); self.assertEqual(len(s.asks()), 1); os.remove(f)
 
+    def test_odd_requests(self):
+        h = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10); body = b'[' * 200000
+        h.request('POST', '/api/floor', body, {'Host': self.host, 'Cookie': 'claudeoffice=' + self.srv.cookie, 'Origin': 'http://' + self.host, 'Content-Type': 'application/json'}); self.assertEqual(h.getresponse().status, 400); h.close()
+        s.FLOWS['old'] = {'id': 'old', 'conn': 'github', 'state': 'waiting', 'until': 0}; self.assertEqual(s.get_flow('old')['state'], 'expired'); s.FLOWS.pop('old')
+        with unittest.mock.patch.object(s, 'DEMO', True): self.assertEqual(self.err(lambda: s.show_folder({'project': 'x'})), 'demo_only')
+
     def test_no_half_project_left(self):
         def boom(*a): raise OSError('disk')
         with unittest.mock.patch.object(s, 'set_up_room', boom): self.assertEqual(self.post('/api/project', name='halfp', agents=['chief'])[0], 500)

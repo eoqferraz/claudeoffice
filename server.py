@@ -1891,6 +1891,7 @@ def can_show(): return bool((os.environ.get('DISPLAY') or os.environ.get('WAYLAN
 
 
 def show_folder(d):
+    if DEMO: raise Err(409, 'demo_only')
     folder(d.get('project')); p = published(d['project'])
     if not can_show() or os.path.islink(p) or not os.path.isdir(p): raise Err(404, 'not_found')
     subprocess.Popen(['xdg-open', p], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -2867,8 +2868,9 @@ def github(path, data=None, token=None, method=None):
         with op.open(urllib.request.Request(u, data=body, headers=h, method=method), timeout=20) as r: code, raw = r.status, r.read(1 << 20)
     except urllib.error.HTTPError as e: code, raw = e.code, e.read(1 << 20)
     except (OSError, ValueError) as e: print('github:', type(e).__name__, file=sys.stderr, flush=True); raise Err(502, 'gh_down')
-    try: return code, json.loads(raw or b'{}')
-    except ValueError: return code, {}
+    try: x = json.loads(raw or b'{}')
+    except (ValueError, RecursionError): x = {}
+    return code, x if isinstance(x, dict) else {}
 
 
 def conn_target(i):
@@ -2912,7 +2914,7 @@ def flow_view(f): return {k: v for k, v in f.items() if not k.startswith('_') an
 def get_flow(fid):
     f = FLOWS.get(fid)
     if not f: raise Err(404, 'flow_gone')
-    if f['state'] == 'confirm' and time.time() > f['until']: f.pop('_token', None); f['state'] = 'expired'
+    if f['state'] in ('waiting', 'confirm') and time.time() > f['until']: f.pop('_token', None); f['state'] = 'expired'   # also when the waiting thread died
     return flow_view(f)
 
 
@@ -3170,7 +3172,7 @@ class H(BaseHTTPRequestHandler):
             if not 0 <= n <= MAX: return self.fail(413, 'too_big')
             d = json.loads(self.rfile.read(n))
             if not isinstance(d, dict): raise ValueError
-        except ValueError: return self.fail(400, 'bad_request')
+        except (ValueError, RecursionError): return self.fail(400, 'bad_request')
         if path not in ('/api/settings', '/api/panic', '/api/resume') and not settings(): return self.fail(409, 'setup_first')
         self.run(lambda: self.reply(*f(d)))
 
