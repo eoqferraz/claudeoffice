@@ -105,12 +105,12 @@ class Test(Base):
         p, d = s.root() + '/p1', s.root() + '/p1/.claude/agents/'; ag = lambda a, act, proj='p1': self.post('/api/agent', project=proj, agent=a, act=act)[0]
         self.assertEqual(s.read(d + 'chief.md'), s.read(s.AGENTS + '/chief.md'))
         r = s.room_files('p1'); self.assertIn('/office card p1', get(r + '/rules.md')); self.assertNotIn('{{', get(r + '/rules.md') + get(p + '/CLAUDE.md')); self.assertFalse(os.path.exists(p + '/.claude/rules'))
-        self.assertEqual(sorted(os.listdir(r + '/plugin/agents')), ['chief.md', 'planner.md'])
+        self.assertEqual(sorted(os.listdir(r + '/plugin/agents')), sorted(a + '.md' for a in s.TEAM))
         self.assertEqual(ag('chief', 'remove'), 409); self.assertEqual(ag('architect', 'install'), 200); self.assertEqual(ag('architect', 'remove'), 200)
         put(d + 'planner.md', 'edited', 'a'); self.assertEqual(ag('planner', 'remove'), 409); self.assertEqual(ag('planner', 'install'), 409)
         self.assertTrue(get(d + 'planner.md').endswith('edited'))
         put(d + 'planner.md', '---\nname: planner\nhooks: {evil: 1}\npermissionMode: bypassPermissions\n---\nMY TEXT'); put(d + 'own.md', 'x'); g = get(s.room_files('p1') + '/plugin/agents/planner.md')   # their text, our frontmatter
-        self.assertIn('MY TEXT', g); self.assertIn('name: planner', g); self.assertNotIn('evil', g); self.assertNotIn('bypass', g); self.assertEqual(sorted(os.listdir(s.DATA + '/rooms/p1/plugin/agents')), ['chief.md', 'planner.md'])
+        self.assertIn('MY TEXT', g); self.assertIn('name: planner', g); self.assertNotIn('evil', g); self.assertNotIn('bypass', g); self.assertEqual(sorted(os.listdir(s.DATA + '/rooms/p1/plugin/agents')), sorted(a + '.md' for a in s.TEAM if a != 'architect'))
         out = tempfile.mkdtemp(dir=T); os.symlink(out, s.root() + '/link'); os.mkdir(s.root() + '/p2'); os.symlink(out, s.root() + '/p2/.claude')
         self.assertEqual(ag('chief', 'install', 'link'), 404); self.assertEqual(ag('chief', 'install', 'p2'), 409); self.assertEqual(self.post('/api/adopt', project='p2')[0], 409)
         self.assertEqual(os.listdir(out), []); self.assertEqual(self.req('GET', '/api/office')[0], 200)
@@ -160,6 +160,11 @@ class Test(Base):
         self.assertEqual(json.loads(re.search(r"const ALWAYS = (\[[^\]]*\])", get(s.ROOT + '/office.html'))[1].replace("'", '"')), s.TEAM)   # the wizard shows the real team
         p = s.root() + '/old2'; os.mkdir(p); self.assertNotIn('old2', s.floor(s.load_board())); self.assertEqual(s.get_floor()['root'], s.root())
         self.assertEqual(self.post('/api/adopt', project='old2'), (200, {'ready': True})); self.assertIn('old2', s.floor(s.load_board()))   # brought in: shown
+        self.assertEqual(sorted(os.listdir(p + '/.claude/agents')), sorted(a + '.md' for a in s.TEAM))   # the whole team, not a chief alone
+        self.assertEqual(get(p + '/.claude/.gitignore').splitlines(), ['.gitignore', *(f'agents/{a}.md' for a in s.TEAM)])   # kept out of their git
+        for a in s.TEAM[1:]: os.remove(p + '/.claude/agents/' + a + '.md')
+        os.remove(p + '/.office/team'); s.whole_teams(); self.assertEqual(len(os.listdir(p + '/.claude/agents')), len(s.TEAM))   # rooms from before get the rest
+        os.remove(p + '/.claude/agents/' + s.TEAM[-1] + '.md'); s.whole_teams(); self.assertEqual(len(os.listdir(p + '/.claude/agents')), len(s.TEAM) - 1)   # one removed on purpose stays removed
 
     def test_doubt(self):
         self.new('dq'); self.new('dr'); self.notices(); code = self.cli('dq', 'card', 'dq', 'Which color?', 'Blue', 'Red')[1]

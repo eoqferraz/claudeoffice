@@ -680,7 +680,7 @@ def nudge(now_=None):
 def tick(n):
     """One beat of the background work. Each step on its own: one that fails does not stop the others."""
     steps = [run_rounds, mark_outside, run_agenda, watch, nudge, *([tidy] if n % 1200 == 0 else []), remember_all] if n % 20 == 0 else []
-    if n == 1: steps.append(gh_leftovers)
+    if n == 1: steps += [gh_leftovers, whole_teams]
     if n % 200 == 1: steps.append(gh_retry)   # after a restart, a resume or a moment offline
     for f in steps + [lambda: load_board().get('notices') and deliver()]:
         try: f()
@@ -768,8 +768,10 @@ def change_agent(proj, ag, act):
     st, p = agent_state(d, ag), os.path.join(d, ag + '.md')
     if st == 'edited': raise Err(409, 'agent_edited', ag)
     if act == 'install' and st == 'absent':
-        with open(p, 'xb') as g: g.write(read(os.path.join(AGENTS, ag + '.md')))
-        gi = os.path.join(inside(proj, '.claude'), '.gitignore'); t = read_doc(gi)
+        gi = os.path.join(inside(proj, '.claude'), '.gitignore'); t = read_doc(gi)   # before writing: a bad .gitignore must not leave our file in their git
+        try:
+            with open(p, 'xb') as g: g.write(read(os.path.join(AGENTS, ag + '.md')))
+        except FileExistsError: return 200, {'state': agent_state(d, ag)}   # someone else just put it there
         if t is not None and t.startswith('.gitignore\n') and f'agents/{ag}.md' not in t.splitlines(): write_atomic(gi, t.rstrip('\n') + f'\nagents/{ag}.md\n')   # existing project: keep ours out of their git
     if act == 'remove' and st == 'installed': os.remove(p)
     return 200, {'state': agent_state(d, ag)}
@@ -801,10 +803,22 @@ def set_up_room(name, private):
     for f, t in (('board.md', BOARD), ('knowledge.md', '# Knowledge\n'), ('history.md', '# History\n')): create(os.path.join(d, f), t)
     if private:   # existing repository: `git add -A` must not publish the room
         create(os.path.join(d, '.gitignore'), '*\n')
-        create(os.path.join(inside(name, '.claude', make=True), '.gitignore'), '.gitignore\nagents/chief.md\n')
-    try: change_agent(name, 'chief', 'install')
-    except Err as e:
-        if e.args[1] != 'agent_edited': raise
+        create(os.path.join(inside(name, '.claude', make=True), '.gitignore'), '.gitignore\nagents/chief.md\n')   # change_agent adds the rest
+    for a in TEAM:   # the whole team from the start: the room is never a chief alone
+        try: change_agent(name, a, 'install')
+        except Err as e:
+            if e.args[1] != 'agent_edited': raise
+    create(os.path.join(d, 'team'), '')   # whole_teams leaves this room alone from now on
+
+
+def whole_teams():
+    """Rooms set up when only the chief came get the rest of the team."""
+    if DEMO: return
+    for r in floor(load_board()):
+        try:
+            if not room_ready(r) or os.path.exists(os.path.join(inside(r, '.office'), 'team')): continue   # once per room: one removed on purpose stays removed
+            set_up_room(r, os.path.exists(os.path.join(inside(r, '.office'), '.gitignore')))
+        except (Err, OSError) as e: print('team:', r, repr(e), file=sys.stderr, flush=True)
 
 
 def adopt(d):
