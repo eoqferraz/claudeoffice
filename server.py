@@ -1176,7 +1176,7 @@ def office():
             'meetings': [{k: m.get(k) for k in ('id', 'from', 'to', 'state', 'turn', 'day')} for i, m in enumerate(b.get('meetings', [])) if m['state'] != 'closed' or i >= len(b['meetings']) - 30],
             'asks': asks(), 'panic': panic_view(), 'agenda': {'running': HELD['running']}, 'tour': tour(b, ss), 'suggest': suggestions(b), 'outsideAsk': outside_ask(b), 'boot': BOOT, 'update': not DEMO and newer(), 'advanced': get_settings()['advanced'], 'alert': sorted(ALERT), 'wall': 'off' if wall.off() else 'on' if DEMO or walled() else 'no_key' if wall.works() else 'no_wall', 'consent': bool(settings().get('consent')),
             'columns': {c['id']: [x.get('proj', 'general') for x in b['cards'] if x.get('col') == c['id']][:8] for c in b['cols']},
-            'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
+            'have': bool(projects()), 'decisions': [{k: c.get(k) for k in ('id', 'code', 'proj', 'text', 'desc', 'opts', 'meeting')} for c in b['cards']
                           if c.get('col') == 'director' and (c.get('opts') or c.get('meeting') or c.get('ask')) and not c.get('decision') and not c.get('instructions')]}
 
 
