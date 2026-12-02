@@ -283,7 +283,8 @@ async function pass(p) {
 function baton() { for (const p of E.projects) { const n = notes[p.name]; if (n && !n.moving && n.at !== holder(p) && !coming.has(`${p.name}:${holder(p)}`)) pass(p); } }   // who is still arriving takes it later
 function emptyRoom(X, Y, D) {   // always on the floor: where a new project comes in
   const g = hit(t('empty_room') + '. ' + t('empty_room_hint'), '>empty', openPick); g.append(el('title', {}, t('empty_room')));
-  shell(g, X, Y, L, D, '#eef3ef', '#e2eae4', H); g.append(wr(X, Y, .5, 1.2, 15, '+ ' + t('empty_room'), '#262a52', 1), wr(X, Y, .5, .7, 9.5, t('empty_room_hint'), '#262a52')); kerb(g, X, Y, L, D); return g;
+  shell(g, X, Y, L, D, '#3b4150', '#343a48', H);   // lights off: nobody works here yet
+  g.append(left(X, Y, 0, D, 0, H, '#000a'), right(X, Y, 0, L, 0, H, '#000a'), wr(X, Y, .5, 1.2, 15, '+ ' + t('empty_room'), '#f2f4f8', 1), wr(X, Y, .5, .7, 9.5, t('empty_room_hint'), '#dfe4ec')); kerb(g, X, Y, L, D); return g;
 }
 function room(p, X, Y, D) {
   let { ids, c, w, d } = plan(p = p.own && !p.status ? { ...p, status: null, busy: p.own.status === 'busy' } : { ...p, busy: p.status === 'busy' }), run = p.tmux || p.own?.tmux, tel = p.own?.telegram, own = p.own && !p.status, [s, l] = stat(p.status), txt = own ? t('own_here') : s, light = own ? LIGHT[p.own.status] || '#2a6a96' : l;
