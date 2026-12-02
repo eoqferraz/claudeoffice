@@ -804,12 +804,18 @@ def get_wall(proj):
 
 def set_lists(text, now, parking):
     """Puts the two lists under their headings and keeps everything else of the file as it was."""
-    out, skip, have = [], False, set()
+    out, skip, have, kept, cur = [], False, set(), {}, None
+    for l in text.splitlines():   # what each item had under it (continuation lines), so the screen never loses it
+        h = l.strip().lower()
+        if l.startswith('#'): cur = h if h in ('## now', '## parking lot') else None; continue
+        if cur and l.startswith('- ') and l[2:].strip(): kept.setdefault(l[2:].strip()[:200], []).append([l]); last = kept[l[2:].strip()[:200]][-1]
+        elif cur and l.startswith(('  ', '\t')) and l.strip() and kept: last.append(l)
+    block = lambda x: kept[x].pop(0) if kept.get(x) else [f'- {x}']
     for l in text.splitlines():
         h = l.strip().lower()
         if l.startswith('#'):
             skip = False; out.append(l)
-            if h in ('## now', '## parking lot'): have.add(h); out += [f'- {x}' for x in (now if h == '## now' else parking)]; skip = True
+            if h in ('## now', '## parking lot'): have.add(h); out += [y for x in (now if h == '## now' else parking) for y in block(x)]; skip = True
             continue
         if skip and (l.startswith('- ') or l.startswith(('  ', '\t')) and l.strip()): continue   # an item and what continues it
         out.append(l)
@@ -2466,7 +2472,7 @@ def inspect_source(src):
     stop, look, g = [], [], os.path.join(src, '.git')
     if os.path.islink(src) or not os.path.isdir(g) or os.path.islink(g): return {'stop': ['it is not a git project'], 'look': [], 'ignored': []}
     try: changed, listed = src_git(src, 'status', '--porcelain', '-uall'), src_git(src, 'ls-files', '-z')
-    except subprocess.SubprocessError: changed = listed = None
+    except (subprocess.SubprocessError, OSError): changed = listed = None
     if not changed or changed.returncode or listed.returncode: return {'stop': ['git could not read it'], 'look': [], 'ignored': []}   # an empty answer would look like "nothing to worry about"
     if changed.stdout.strip(): stop.append('there are changes not saved in git')
     files = [f.decode('utf-8', 'surrogateescape') for f in listed.stdout.split(b'\0') if f]
@@ -2491,6 +2497,8 @@ def bring(src, name, go=False, accept=False):
     if not go or r['stop'] or r['look'] and not accept: return r
     if not NAME.fullmatch(name) or name in projects() or os.path.lexists(os.path.join(root(), name)): raise Err(409, 'project_exists')
     p = os.path.join(root(), name); e = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    try: os.mkdir(p)   # taken here, at once: a second one with the same name stops now and never removes this one
+    except FileExistsError: raise Err(409, 'project_exists')
     try: return {**r, 'made': copy_in(src, name, p, e)}
     except BaseException: shutil.rmtree(p, ignore_errors=True); raise
 
@@ -2746,7 +2754,10 @@ def run_agenda(t=None):
         if t - due > timedelta(hours=2):   # the computer was off: not held late
             with board(rev=False) as b:
                 set_sync(b, r['id'], next=stamp(next_run(r['freq'], t, True))); add_minutes(b, r, 'missed')
-        elif not crowded() and HOLDING.acquire(blocking=False): threading.Thread(target=hold, args=(r['id'], False, True), daemon=True).start(); return
+        elif not crowded() and HOLDING.acquire(blocking=False):
+            try: threading.Thread(target=hold, args=(r['id'], False, True), daemon=True).start()
+            except BaseException: HOLDING.release(); raise
+            return
 
 
 def meet_now(d):
@@ -2754,7 +2765,8 @@ def meet_now(d):
     if d.get('id') not in SUBJECTS: raise Err(404, 'no_routine')
     if not walled(): raise Err(409, 'ag_nowall')
     if not HOLDING.acquire(blocking=False): raise Err(409, 'office_busy')   # taken here and handed over: the page never says it started when it did not
-    threading.Thread(target=hold, args=(d['id'], True, True), daemon=True).start()
+    try: threading.Thread(target=hold, args=(d['id'], True, True), daemon=True).start()
+    except BaseException: HOLDING.release(); raise
     return 200, {}
 
 

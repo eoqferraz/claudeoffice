@@ -796,6 +796,7 @@ class Test(Base):
     def test_board_as_two_lists(self):
         x = '# Board\nfree text\n\n## Now\n- a\n  more of a\n- b\n\n## Parking lot\n- c\nnote kept\n'
         self.assertEqual(s.set_lists(x, ['n1'], ['p1', 'p2']), '# Board\nfree text\n\n## Now\n- n1\n\n## Parking lot\n- p1\n- p2\nnote kept\n')
+        self.assertEqual(s.set_lists(x, ['a', 'new'], ['c']), '# Board\nfree text\n\n## Now\n- a\n  more of a\n- new\n\n## Parking lot\n- c\nnote kept\n')   # what the room wrote under an item stays with it
         self.assertEqual(s.set_lists('# Board\n', ['n'], []), '# Board\n\n## Now\n- n\n\n## Parking lot\n')   # missing headings are made
         self.new('bl'); w = self.req('GET', '/api/board?project=bl')[1]
         for bad in ({'now': 'x'}, {'now': ['']}, {'now': ['a\nb']}, {'now': [5]}, {'parking': ['x' * 201]}): self.assertEqual(self.post('/api/board', project='bl', rev=w['rev'], **bad)[0], 400, bad)
