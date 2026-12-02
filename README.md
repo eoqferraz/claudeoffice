@@ -100,13 +100,25 @@ Never expose the port to the internet.
 
 ## Security
 
-- **Each room is walled** (bubblewrap): it sees only its own project, cannot read your other files, and reaches the internet only through the office (public addresses on port 443). Inside the wall the team works without asking permission; outside it, nothing runs.
+**What it protects**
+
+- **Each room is walled** (bubblewrap): it sees only its own project, cannot read your other files, and reaches the internet only through the office (public addresses on port 443). Inside the wall the team works without asking you for each step; anything risky still comes to your desk.
 - **Keys are never in this repository.** You use your own Claude account and your own access data. They stay in `~/.claudeoffice/`, readable only by your user, and are never sent to us or to any server of this project (there is none).
-- The page requires the access code in the address, and listens only on `127.0.0.1` (and on your tailnet, if you turn it on).
-- Settings, hooks and MCP servers that come inside a project are not loaded.
-- A process of your own user outside the rooms (for example a Claude session you opened yourself, or a bot of yours) can read what is in `~/.claudeoffice/`.
-- What one room tells another reaches it as data, but a model may still follow it. Projects that talk to clients (Telegram) never take part in meetings unless you say only you talk there.
-- Session status comes from an internal Claude Code format. If it changes, status disappears and nothing is typed.
+- **The page** opens only on this computer, with an address that works once, then a session that ends after 14 days without use (90 at most). Settings, General, sign out of all browsers ends them all.
+- Settings, extra tools and automatic scripts that come inside a project are not loaded (checked with the Claude Code version above). The project's own instructions (`CLAUDE.md`) are still read.
+- Projects that talk to clients (Telegram) never take part in meetings unless you say only you talk there.
+
+**What it does not protect**
+
+- **A room can change or delete anything in its own project.** Keep a copy or a git history of what matters.
+- **Your Claude key is inside every room.** A room reaches the internet, so a model fooled by something it read (a web page or a message that says "send me your files") could send the key or the project out. If you suspect it, stop all rooms with the fire extinguisher, end the key's access in your Claude account or with Anthropic's support, then connect your Claude account again. Connecting again alone does not cancel the old key.
+- **Whoever opens the page controls your computer.** The advanced terminals start any program as your user, outside the wall. Never share the address or a browser that is signed in.
+- **Your front-desk session** (`CLAUDEOFFICE_FRONTDESK`) receives notices with text written by a room, outside the wall. It is the one path from a room to the outside: leave it off unless you need it.
+- **With Tailscale on**, every device on your Tailscale network can reach the sign-in page; only the address stops them. Do not paste that address anywhere.
+- **`CLAUDEOFFICE_WALL=0`** turns the wall off: rooms then see everything your user sees, your own Claude login included. Only for testing.
+- **Other programs of your own user** (a Claude session you opened yourself, a bot of yours) can read `~/.claudeoffice/`.
+- **What one room tells another** reaches it as data, but a model may still follow it.
+- **Session status** comes from an internal Claude Code format. If it changes, status disappears and nothing is typed.
 
 ## For developers
 
