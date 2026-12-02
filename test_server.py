@@ -839,6 +839,10 @@ class Test(Base):
             self.post('/api/claude/login', start=True); self.assertFalse(self.post('/api/claude/login', start=False)[1]['waiting'])   # cancel
         with P.object(s, 'TTYD', T + '/none'): self.assertEqual(self.post('/api/claude/login', start=True)[1]['error'], 'no_terminal')
 
+    def test_home_network_only_by_choice_and_never_public(self):
+        for bad in ('8.8.8.8', '127.0.0.5', '::1', 'x', '0.0.0.0', '169.254.1.1'):
+            with unittest.mock.patch.dict(os.environ, CLAUDEOFFICE_LAN=bad), self.assertRaises(SystemExit): s.make_server('127.0.0.1', 0)
+
     def test_asks_left_by_a_restart_go_away(self):
         d = s.DATA + '/asks'; os.makedirs(d, exist_ok=True); f = d + '/' + 'ab' * 8 + '.json'
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': 'old'}))

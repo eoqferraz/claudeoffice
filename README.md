@@ -62,6 +62,7 @@ The address looks like `http://<letters>.claudeoffice.localhost:8080/#k=...`. On
 
 - **Tailscale (recommended):** with Tailscale on both devices, allow it once with `sudo tailscale set --operator=$USER`, then start with `CLAUDEOFFICE_TAILSCALE=1 ./start.sh`. It prints a fixed `https://` address that only your own devices can open. `./start.sh stop` undoes only what it turned on.
 - **SSH tunnel:** `ssh -L 8080:127.0.0.1:8080 you@your-computer`, then open the address on your side.
+- **Home network:** put `export CLAUDEOFFICE_LAN=192.168.0.10` (this computer's address on your network) in `~/.claudeoffice/env` and start again. It prints an address for the other devices of your home. The page goes without encryption: only on a network you trust, never on a public Wi-Fi.
 
 Never expose the port to the internet.
 
@@ -72,6 +73,7 @@ Never expose the port to the internet.
 | `CLAUDEOFFICE_PORT` | port of the page (default: the first free one from 8080) |
 | `CLAUDEOFFICE_TAILSCALE=1` | also publish on your tailnet |
 | `CLAUDEOFFICE_TAILSCALE_PORT` | `8443` or `10000` when something else on the computer already uses 443 |
+| `CLAUDEOFFICE_LAN` | this computer's address on your home network: the page opens there too (no encryption, trusted networks only) |
 | `CLAUDEOFFICE_FRONTDESK` | a session of yours that receives the office's notices |
 
 ## How it works
@@ -114,6 +116,7 @@ Never expose the port to the internet.
 - **Your Claude key is inside every room.** A room reaches the internet, so a model fooled by something it read (a web page or a message that says "send me your files") could send the key or the project out. If you suspect it, stop all rooms with the fire extinguisher, end the key's access in your Claude account or with Anthropic's support, then connect your Claude account again. Connecting again alone does not cancel the old key.
 - **Whoever opens the page controls your computer.** The advanced terminals start any program as your user, outside the wall. Never share the address or a browser that is signed in.
 - **Your front-desk session** (`CLAUDEOFFICE_FRONTDESK`) receives notices with text written by a room, outside the wall. It is the one path from a room to the outside: leave it off unless you need it.
+- **With `CLAUDEOFFICE_LAN`**, every device on your home network can reach the sign-in page, and what goes between them is not encrypted: someone on the same Wi-Fi could see it. Only the address stops them from coming in.
 - **With Tailscale on**, every device on your Tailscale network can reach the sign-in page; only the address stops them. Do not paste that address anywhere.
 - **`CLAUDEOFFICE_WALL=0`** turns the wall off: rooms then see everything your user sees, your own Claude login included. Only for testing.
 - **Other programs of your own user** (a Claude session you opened yourself, a bot of yours) can read `~/.claudeoffice/`.

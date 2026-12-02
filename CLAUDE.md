@@ -7,7 +7,7 @@ Local web office where the user (the Director) runs several Claude Code projects
 2. Port 8080 taken? `start.sh` takes the next free one (`CLAUDEOFFICE_PORT` fixes one). Never kill the process that holds it. Permanent variables go in `~/.claudeoffice/env`.
 3. Run `./start.sh` and hand over the address it printed (`#k=`). It opens the office once, within 10 minutes: do not open it yourself, that uses it. Expired? `./start.sh link` prints a new one. Whoever has it controls the machine: do not publish it or write it to a file.
 4. The first screen asks for the language and for consent. Claude and GitHub accounts are under Settings > Connections. The user fills it in.
-5. Never expose the port to the internet. Remote access: `ssh -L` on the same port or `CLAUDEOFFICE_TAILSCALE=1`.
+5. Never expose the port to the internet. Remote access: `ssh -L` on the same port, `CLAUDEOFFICE_TAILSCALE=1`, or on a trusted home network `CLAUDEOFFICE_LAN=<this computer's address>` (plain http).
 
 ## How it is made
 | File | Role |

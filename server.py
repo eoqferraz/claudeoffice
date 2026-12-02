@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
-import base64, errno, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import base64, errno, ipaddress, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 import wall
 
 DEMO = '--demo' in sys.argv
@@ -3526,6 +3526,12 @@ def make_server(ip, port):
     s = ThreadingHTTPServer((ip, port), H); p = s.server_address[1]
     s.hosts_https = set(filter(None, os.environ.get('CLAUDEOFFICE_HOSTS', '').split(',')))   # `tailscale serve` names
     s.hosts = {f'{secret_host()}.claudeoffice.localhost:{p}', f'claudeoffice.localhost:{p}', f'{ip}:{p}'} | s.hosts_https
+    lan = os.environ.get('CLAUDEOFFICE_LAN', '')   # the owner's choice: also the home network, never the internet
+    if lan and ip == '127.0.0.1':
+        try: a_ = ipaddress.ip_address(lan); ok = a_.version == 4 and any(a_ in ipaddress.ip_network(n) for n in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))   # 0.0.0.0 would be every network
+        except ValueError: ok = False
+        if not ok: sys.exit(f'CLAUDEOFFICE_LAN: {lan} is not an address of a home network (like 192.168.0.10)')
+        sl = ThreadingHTTPServer((lan, p), H); s.hosts.add(f'{lan}:{p}'); sl.hosts, sl.hosts_https = s.hosts, s.hosts_https; threading.Thread(target=sl.serve_forever, daemon=True).start(); s.lan = sl
     if ip == '127.0.0.1':   # some systems give the *.localhost names only the IPv6 loopback: listen there too, still only on this computer
         class H6(ThreadingHTTPServer): address_family = socket.AF_INET6
         try: s6 = H6(('::1', p), H); s6.hosts, s6.hosts_https = s.hosts, s.hosts_https; threading.Thread(target=s6.serve_forever, daemon=True).start(); s.v6 = s6
