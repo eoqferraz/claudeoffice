@@ -430,7 +430,7 @@ function tourNow() {
 const act = (err, fn) => async ev => { const b = ev?.currentTarget; if (b?.tagName === 'BUTTON') b.disabled = true; try { err.textContent = ''; await fn(); } catch (x) { err.textContent = x.message; } finally { if (b) b.disabled = false; } };
 function askBox(a) {
   const e = h('p', { className: 'err' }), go = allow => act(e, async () => { await call('/api/permission', { id: a.id, allow }); await see(); $('sum').focus(); }), kind = a.tool === 'Bash' ? 'ask_Bash' : /Web/.test(a.tool) ? 'ask_web' : /Edit|Write/.test(a.tool) ? 'ask_file' : 'ask_read'; e.setAttribute('role', 'alert');
-  return h('div', { className: 'ask', role: 'group', ariaLabel: t('ask_title', titleOf(a.room)) }, h('b', {}, t('ask_title', titleOf(a.room))), h('p', {}, t(kind)), a.says ? h('p', {}, h('small', {}, t('ask_says', a.says))) : '', h('p', {}, h('small', {}, t('ask_warn'))), h('details', { open: a.tool !== 'Read' }, h('summary', {}, t('see_exact')), h('pre', {}, (a.agent ? a.agent + ': ' : '') + a.what)),
+  return h('div', { className: 'ask', role: 'group', ariaLabel: t('ask_title', titleOf(a.room)) }, h('b', {}, t('ask_title', titleOf(a.room))), h('p', {}, t(kind)), a.says ? h('p', {}, h('b', {}, t('ask_says', a.says))) : '', h('p', {}, h('small', {}, t('ask_warn'))), h('details', {}, h('summary', {}, t('see_exact')), h('pre', {}, (a.agent ? a.agent + ': ' : '') + a.what)),
     h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('deny'), onclick: go(false) }), h('button', { textContent: t('allow'), onclick: go(true) })), e);
 }
 const draft = new Map();   // free answers survive the panel being rebuilt
@@ -533,8 +533,8 @@ $('bReopen').onclick = act($('eRoom'), async () => { await call('/api/reopen', {
 // ---------- an agent's card
 // ---------- tabs of a room ----------
 function info(title, ...kids) { $('tInfo').textContent = title; $('infoIn').replaceChildren(...kids); if (!$('dInfo').open) $('dInfo').showModal(); }
-const openPhone = p => info(`${t('phone')}: ${p.title}`, h('p', {}, t(p.own?.telegram ? 'phone_on' : 'phone_off')), ...(p.own?.telegram ? [] : [h('p', {}, t('phone_room')), h('ol', {}, ...[1, 2, 3, 4, 5, 6].map(i => h('li', {}, t('phone_' + i))))]));
-const openConn = p => { const x = p.tmux || p.own?.tmux; info(`${t('conn')}: ${p.title}`, h('p', {}, x ? t(p.tmux ? 'conn_room' : 'conn_own', x) : t('conn_off')), ...(x ? [h('p', {}, t(p.status || p.own?.status || 'closed'))] : []), ...(x && E.advanced && !E.demo ? [h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('see_terminal'), onclick: () => location.href = `/terminals?session=${encodeURIComponent(x)}` }))] : [])); };
+const openPhone = p => info(`${t('phone')}: ${p.title}`, h('p', {}, t(p.own?.telegram ? 'phone_on' : 'phone_off')), ...(p.own?.telegram ? [] : E.advanced ? [h('p', {}, t('phone_room')), h('ol', {}, ...[1, 2, 3, 4, 5, 6].map(i => h('li', {}, t('phone_' + i))))] : [h('p', {}, t('phone_later'))]));
+const openConn = p => { const x = p.tmux || p.own?.tmux; info(`${t('conn')}: ${p.title}`, h('p', {}, x ? t(p.tmux ? 'conn_room' : 'conn_own') : t('conn_off'), ...(x && E.advanced ? [h('br'), h('small', {}, 'tmux: ' + x)] : [])), ...(x ? [h('p', {}, t(p.status || p.own?.status || 'closed'))] : []), ...(x && E.advanced && !E.demo ? [h('div', { className: 'row' }, h('button', { className: 'soft', textContent: t('see_terminal'), onclick: () => location.href = `/terminals?session=${encodeURIComponent(x)}` }))] : [])); };
 // ---------- archive ----------
 async function openArch() { $('arSel').replaceChildren(...E.projects.map(p => new Option(p.title, p.name))); $('dArch').showModal(); archIn(); }
 async function archIn() { const n = $('arSel').value; $('eArch').textContent = ''; $('arDocs').replaceChildren(); if (!n) { $('arDocs').textContent = t('look_nothing'); return; } try { const r = await call('/api/look?project=' + encodeURIComponent(n)); if ($('arSel').value === n) docsIn(n, r.docs, $('arDocs'), $('eArch')); } catch (x) { $('eArch').textContent = x.message; } }
@@ -549,7 +549,7 @@ async function srvIn() {
   const w = r.plan.who, cell = x => x[0] + x[1] ? `${big(x[0])} ${t('tok_read')}, ${big(x[1])} ${t('tok_written')}` : '-';
   $('srTok').replaceChildren(h('div', { className: 'nums who2' }, ...[[t('who_mail'), w?.email || (r.plan.at ? t('who_none') : t('tok_counting'))], [t('who_plan'), w?.plan || '-']].map(([k, v]) => h('div', { className: 'num' }, h('span', {}, k), h('b', { className: 'txt' }, v)))),
     ...(r.plan.rows.length ? [...r.plan.rows.map(bar), ...(r.plan.at ? [h('p', {}, h('small', {}, t('plan_at', r.plan.at)))] : [])] : [h('p', {}, t(r.plan.running ? 'tok_counting' : 'plan_none'))]),
-    fold('term', `${t('srv_terms')} (${r.terminals.length})`, h('p', {}, h('small', {}, t('tok_hint'))), ...(r.terminals.length ? [h('div', { className: 'scroll' }, h('table', {}, h('tr', {}, ...['srv_term', 'today', 'days7'].map(k => h('th', {}, t(k)))), ...r.terminals.map(x => h('tr', {}, h('td', {}, h('b', {}, x.name || t('term_none')), ...(x.room && x.room !== x.name ? [h('br'), h('small', {}, x.room)] : [])), h('td', {}, cell(x.today)), h('td', {}, cell(x.week))))))] : [h('p', {}, t('srv_noroom'))]), h('p', {}, h('small', {}, r.usage.running ? t('tok_counting') : t('tok_at', r.usage.at)))));
+    E.advanced && fold('term', `${t('srv_terms')} (${r.terminals.length})`, h('p', {}, h('small', {}, t('tok_hint'))), ...(r.terminals.length ? [h('div', { className: 'scroll' }, h('table', {}, h('tr', {}, ...['srv_term', 'today', 'days7'].map(k => h('th', {}, t(k)))), ...r.terminals.map(x => h('tr', {}, h('td', {}, h('b', {}, x.name || t('term_none')), ...(x.room && x.room !== x.name ? [h('br'), h('small', {}, x.room)] : [])), h('td', {}, cell(x.today)), h('td', {}, cell(x.week))))))] : [h('p', {}, t('srv_noroom'))]), h('p', {}, h('small', {}, r.usage.running ? t('tok_counting') : t('tok_at', r.usage.at)))));
 }
 async function openAgent(room, a) {
   const p = E.projects.find(x => x.name === room); if (!p) return; const d = $('dAgent'); $('aName').textContent = agName(a); $('aRoom').textContent = p.title + (p.acting?.includes(a) ? '. ' + t('working_now') : ''); $('aDesc').textContent = agDesc(a); $('aStats').replaceChildren(); if (!d.open) d.showModal();
@@ -576,8 +576,10 @@ async function boxesIn(n, got) {
 $('bxForm').onsubmit = async e => { e.preventDefault(); const n = openRoom.cur, name = $('bxName').value; $('eBox').textContent = ''; $('bxOk').replaceChildren();
   try { const m = await call('/api/image?name=' + encodeURIComponent($('bxImage').value)); $('bxOk').replaceChildren(h('button', { type: 'button', textContent: t('box_approve', m.id.slice(0, 12), Math.round(m.size / 1e6)), title: m.origin, onclick: act($('eBox'), async () => { $('eBox').textContent = t('box_making'); const r = await call('/api/box', { project: n, name, image: m.image, id: m.id }); $('bxForm').reset(); boxesIn(n, r); }) })); } catch (x) { $('eBox').textContent = x.message; } };
 for (const i of ['bxName', 'bxImage']) $(i).oninput = () => $('bxOk').replaceChildren();
+const DOCS = { 'CLAUDE.md': 'doc_rules', 'README.md': 'doc_about', '.office/knowledge.md': 'doc_knows', '.office/history.md': 'doc_done', '.office/board.md': 'doc_board' };   // what the person reads, not file names
+const docName = d => DOCS[d] ? t(DOCS[d]) : d.split('/').pop().replace(/\.(md|txt)$/i, '').replace(/[-_]+/g, ' ');
 function docsIn(n, docs, into = $('rDocs'), err = $('eRoom')) {
-  const view = h('pre', { className: 'doc', tabIndex: 0, textContent: t('doc_pick') }), list = h('div', { className: 'list' }, ...docs.map(d => h('button', { type: 'button', className: 'soft', textContent: d, onclick: act(err, async e => { for (const b of list.children) b.setAttribute('aria-pressed', b.textContent === d); view.textContent = '…'; try { view.textContent = (await call(`/api/doc?project=${encodeURIComponent(n)}&name=${encodeURIComponent(d)}`)).text; } catch (x) { view.textContent = x.message; } }) })));
+  const view = h('pre', { className: 'doc', tabIndex: 0, textContent: t('doc_pick') }), list = h('div', { className: 'list' }, ...docs.map(d => h('button', { type: 'button', className: 'soft', textContent: docName(d), title: E.advanced ? d : '', onclick: act(err, async e => { for (const b of list.children) b.setAttribute('aria-pressed', b.title === d || b.textContent === docName(d)); view.textContent = '…'; try { view.textContent = (await call(`/api/doc?project=${encodeURIComponent(n)}&name=${encodeURIComponent(d)}`)).text; } catch (x) { view.textContent = x.message; } }) })));
   into.replaceChildren(docs.length ? h('div', { className: 'docs' }, list, view) : h('p', {}, t('look_nothing')));
 }
 async function lookIn(n) {
@@ -690,14 +692,14 @@ function panicSee() {
   const p = E && E.panic; $('stopBar').hidden = !p; if (p) { const s = t(p.rooms.some(r => r.resumed) ? 'panic_part' : 'panic_on', p.at); if ($('stopTxt').textContent !== s) $('stopTxt').textContent = s; }
   if (!$('dPanic').open) return;
   $('pTitle2').textContent = p ? t('panic_on', p.at) : t('panic_ask'); $('pLim').textContent = t('panic_limits'); $('pUse').hidden = !!p; $('pStop').textContent = t(p ? 'panic_again' : 'panic_yes'); $('pStop').className = p ? 'soft' : '';
-  const res = !p ? '' : [p.left.length ? t('panic_left', p.left.map(x => `${x.room} (${x.pid})`).join(', ')) : t('panic_done'), p.kept ? '' : t('panic_memory')].join(' ').trim(); if ($('pRes').textContent !== res) $('pRes').textContent = res;
+  const res = !p ? '' : [p.left.length ? t('panic_left', p.left.map(x => titleOf(x.room) + (E.advanced ? ` (${x.pid})` : '')).join(', ')) : t('panic_done'), p.kept ? '' : t('panic_memory')].join(' ').trim(); if ($('pRes').textContent !== res) $('pRes').textContent = res;
   $('pAll').hidden = !p || p.rooms.length && !p.rooms.some(r => !r.resumed); if (p) $('pAll').textContent = t(p.rooms.length ? 'panic_all' : 'panic_end');
   const key = JSON.stringify(p && p.rooms); if ($('pRooms').dataset.k === key) return; $('pRooms').dataset.k = key;
   const kept = Object.fromEntries([...$('pRooms').querySelectorAll('input')].map(i => [i.dataset.room, i.value])), foc = document.activeElement?.dataset?.room && [document.activeElement.tagName, document.activeElement.dataset.room], open = [...$('pRooms').querySelectorAll('details[open]')].map(d => d.dataset.room);
   $('pRooms').replaceChildren(...(!p ? [] : p.rooms.length ? p.rooms.map(r => {
     const b = h('div', { className: 'stopRoom' }, h('h3', { textContent: (E.projects.find(x => x.name === r.room) || {}).title || r.room })), say = (x, n = 'p') => b.append(h(n, { textContent: x }));
     say(r.doing ? t('panic_stage', t('st_' + r.doing.state)) : t('panic_talk')); if (r.doing && r.doing.state === 'publishing') say(t('panic_publishing'));
-    if (r.command) say(t('panic_cmd', r.command)); (r.asking || []).forEach(x => say(t('panic_asking', x)));
+    if (r.command && E.advanced) say(t('panic_cmd', r.command)); (r.asking || []).forEach(x => say(t('panic_asking', x)));
     say(t('panic_says') + ':'); say(r.says || t(r.noted ? 'panic_nosay' : 'panic_writing'), r.says ? 'pre' : 'p');
     if ((r.last || []).length) { const d = h('details', { open: open.includes(r.room) }, h('summary', { textContent: t('panic_last') })); d.dataset.room = r.room; r.last.forEach(x => d.append(h('pre', { textContent: x.text }))); b.append(d); }
     if (r.saved != null) say(t(r.saved ? 'panic_saved' : 'panic_notsaved'));
