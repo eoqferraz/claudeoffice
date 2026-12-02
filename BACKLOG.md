@@ -6,7 +6,7 @@ What is planned but not being done now. Ordered by value inside each group. Size
 - **Session instead of a permanent access code** (M). The cookie lasts 30 days, is sent to any server on 127.0.0.1, and the code appears in `ps` and logs. Random session kept by the server, expiry, "sign out", a one-time code in the URL fragment.
 - **Claude sign-in in both ways, nothing kept by the office** (L). Same computer: Claude opens the browser and receives the answer. Another computer: link, then paste the code on our screen or in Claude's own terminal. Check how rooms share Claude's own login when it renews.
 - **README with what it protects and what it does not** (S). Claude key inside the room, `CLAUDEOFFICE_WALL=0`, FRONTDESK and the terminals act outside the wall, `/api/kill`.
-- **Name**: "Claude" in the name needs Anthropic's written permission (trademark guidelines). Cheap to change now.
+- **Name**: kept as claudeoffice by the owner's choice (2026-12-02). If Anthropic objects, rename (repository, texts, cookie, icons, data folder with a migration).
 
 ## Building
 - Send each project to its own private GitHub repository after an approved request. Then turn `GH_SENDS` on: until then the GitHub card is hidden and no key is kept. Ask for the narrowest scope that works and tell the person how to revoke it on GitHub.
