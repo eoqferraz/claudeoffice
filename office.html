@@ -280,7 +280,7 @@ async function pass(p) {
   try { if (n.at) await trip(p.name, n.at, true); const q = E.projects.find(x => x.name === p.name), next = q && holder(q); if (next) await trip(p.name, next, false); }
   finally { n.moving = false; n.who = null; draw(); }
 }
-function baton() { for (const p of E.projects) { const n = notes[p.name]; if (n && !n.moving && n.at !== holder(p) && !coming.has(`${p.name}:${holder(p)}`)) pass(p); } }   // who is still arriving takes it later
+function baton() { let d = 0; for (const p of E.projects) { const n = notes[p.name]; if (n && !n.moving && n.at !== holder(p) && !coming.has(`${p.name}:${holder(p)}`)) { if (snap) { n.at = holder(p); d = 1; } else pass(p); } } if (d) draw(); }   // who is still arriving takes it later
 function emptyRoom(X, Y, D) {   // always on the floor: where a new project comes in
   const g = hit(t('empty_room') + '. ' + t('empty_room_hint'), '>empty', openPick); g.append(el('title', {}, t('empty_room')));
   shell(g, X, Y, L, D, '#3b4150', '#343a48', H);   // lights off: nobody works here yet
@@ -385,7 +385,7 @@ function draw() {
   if (!n) b.append(plant(.2, L + .6), plant(W - 1.2, L + .8), boss.balloon());
   const c = [[-.3, -.3, Z], [W, 0, Z], [0, D, -.6], [W, D, -.6], [0, D, Z]].map(q => P(...q)), xs = c.map(q => q[0]), ys = c.map(q => q[1]), m = 22;
   const vw = Math.max(...xs) - Math.min(...xs) + 2 * m, vh = Math.max(...ys) - Math.min(...ys) + 2 * m; $('scene').setAttribute('viewBox', [Math.min(...xs) - m, Math.min(...ys) - m, vw, vh].join(' '));
-  for (const e of b.querySelectorAll('[data-d]')) { const k = e.dataset.d, o = slid[k], q = e._p; slid[k] = q; if (o && !still.matches && (o[0] !== q[0] || o[1] !== q[1])) { const [ax_, ay_] = P(o[0] - q[0], o[1] - q[1]); e.animate([{ transform: `translate(${ax_}px,${ay_}px)` }, { transform: 'none' }], { duration: 1400, easing: 'ease-in-out' }); } }
+  for (const e of b.querySelectorAll('[data-d]')) { const k = e.dataset.d, o = slid[k], q = e._p; slid[k] = q; if (o && !still.matches && !snap && (o[0] !== q[0] || o[1] !== q[1])) { const [ax_, ay_] = P(o[0] - q[0], o[1] - q[1]); e.animate([{ transform: `translate(${ax_}px,${ay_}px)` }, { transform: 'none' }], { duration: 1400, easing: 'ease-in-out' }); } }
   size = [vw, vh]; zoomTo(zoom, true); panicBtn();
   if (focus) document.querySelector(`[data-k="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
@@ -396,10 +396,10 @@ function route(from, room, to) {
   const d = place[room]; if (!d) return [from, to]; const [dx, cy, front] = d, side = Math.abs(dx - 1) + Math.abs(to[0] - 1) <= Math.abs(dx - LAY.W + 1) + Math.abs(to[0] - LAY.W + 1) ? 1 : LAY.W - 1;
   return [from, [dx, front - .4], [dx, cy], [side, cy], [side, LAY.top], [to[0], LAY.top], to];
 }
-let queue_ = 0;   // when the next one may leave
+let queue_ = 0, snap = true;   // when the next one may leave; snap: what changed while the page was closed is shown already done, nobody walks it
 function go(g, pts, then) {
   const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const all = len.at(-1) || 1;
-  g._run?.cancel(); clearTimeout(g._wait); g._at = pts.at(-1); if (still.matches) { g.style.transform = px_(g._at); then?.(); return; }
+  g._run?.cancel(); clearTimeout(g._wait); g._at = pts.at(-1); if (still.matches || snap) { g.style.transform = px_(g._at); then?.(); return; }
   // one after the other: coming back to the page does not start everybody at once
   const now = performance.now(), wait = Math.min(8000, Math.max(0, queue_ - now)); queue_ = now + wait + 350; g.style.transform = px_(pts[0]);
   g._wait = setTimeout(() => { g.style.transform = px_(g._at); const r = g._run = g.animate(pts.map((p, i) => ({ transform: px_(p), offset: len[i] / all })), { duration: Math.min(16000, all / 4 * 1000) }); g.classList.add('steps'); r.onfinish = () => { g.classList.remove('steps'); then?.(); }; }, wait);
@@ -792,7 +792,7 @@ async function see() {
   try { const r = await fetch('/api/office'); if (!r.ok) throw r.status; E = await r.json(); } catch (x) { $('down').textContent = t(x === 401 ? 'expired' : 'offline') + ' ' + t('panic_down'); $('scene').style.opacity = .4; return; }
   if (lang !== E.language) { lang = E.language; await start(lang); sig = panel.p = ''; }
   $('newBar').hidden = !E.update; panicSee(); requestAnimationFrame(panicBtn); const al = E.alert?.[0], wb = { off: 'wall_off', no_key: 'no_key', no_wall: 'no_wall' }[E.wall] || (al && 'alert_' + al) || ''; $('wallBar').hidden = !wb; if ($('wallBar').textContent !== (wb && t(wb))) $('wallBar').textContent = wb && t(wb); $('down').textContent = ''; $('bNew').disabled = $('bSet').disabled = E.setup; $('scene').style.opacity = ''; mach();
-  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [[...resting].map(x => x[0] + (x[1][3] || '')), [...gather]])]); if (s !== sig) { sig = s; draw(); walk(); } visits(); baton(); tourNow();
+  const s = JSON.stringify([E.projects, E.decisions, E.meetings, E.columns, E.asks, E.agenda, E.suggest, (rest(), [[...resting].map(x => x[0] + (x[1][3] || '')), [...gather]])]); if (s !== sig) { sig = s; draw(); walk(); } visits(); baton(); tourNow(); snap = false;
   const nd = needs().length; document.title = (nd ? `(${nd}) ` : '') + 'claudeoffice';   // decisions waiting, seen from another tab
   try { if (nd > (see.nd ?? nd) && document.hidden && localStorage.notify === '1' && Notification.permission === 'granted') new Notification('claudeoffice', { body: nd > 1 ? t('n_decisions', nd) : t('one_decision') }); } catch {}
   see.nd = nd;
@@ -804,4 +804,5 @@ await start(); await see();
 if (location.hash === '#panic') openPanic(); else if (!E?.setup && location.hash === '#settings') openSettings(); else if (!E?.setup && location.hash === '#new') $('bNew').click();   // from the header of another page
 if (location.hash) history.replaceState(null, '', location.pathname);
 setInterval(() => document.hidden || see(), 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { snap = true; see(); } });
 </script>
