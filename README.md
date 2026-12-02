@@ -115,7 +115,7 @@ Never expose the port to the internet.
 
 ## Contact
 
-Questions, ideas or problems: open an issue, or write to gui.ferraz2@gmail.com.
+Questions, ideas or problems: open an issue, or write to gui.ferraz2@gmail.com. Security problems: see [SECURITY.md](SECURITY.md).
 
 ## Credits
 
