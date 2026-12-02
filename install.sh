@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # claudeoffice installer for Ubuntu, Debian and Mint. Shows what it will do and asks before doing it.
-# Usage: ./install.sh   |   ./install.sh --dry-run
+# Usage: ./install.sh   |   ./install.sh --dry-run   |   ./install.sh --login (connect the Claude account again)
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
-[ "$1" = --dry-run ] && DRY=1
+for a in "$@"; do case $a in --dry-run) DRY=1;; --login) LOGIN=1;; --yes) YES=1;; --no-start) NOSTART=1;; esac; done   # --yes --no-start: the Windows installer, which asked already and starts it itself
 case "${LANG:-en}" in pt*) L=2;; es*) L=3;; *) L=1;; esac
 say() { echo "${!L}"; }
 case "$PWD" in *[\"\$\`\\%]*) say "Move this folder to a place with a simple name and open it again." "Mova esta pasta para um lugar de nome simples e abra de novo." "Mueve esta carpeta a un lugar de nombre simple y ábrela otra vez."; exit 1;; esac
@@ -18,11 +18,10 @@ APPS="$HOME/.local/share/applications" D="$HOME/.claudeoffice" KEY="$HOME/.claud
 say "I will prepare this computer for the office:" "Vou preparar este computador para o escritório:" "Voy a preparar este ordenador para la oficina:"
 [ ${#need[@]} -gt 0 ] && say "  - install what is missing; I will ask for your password (${need[*]})" "  - instalar o que falta; vou pedir a sua senha (${need[*]})" "  - instalar lo que falta; te pediré tu contraseña (${need[*]})"
 [ -z "$has" ] && say "  - install Claude, from its official site (https://claude.ai/install.sh)" "  - instalar o Claude, do site oficial (https://claude.ai/install.sh)" "  - instalar Claude, desde su sitio oficial (https://claude.ai/install.sh)"
-[ "$1" = --login ] && LOGIN=1
 [ -s "$KEY" ] && [ -z "$LOGIN" ] || say "  - connect your Claude account: your browser opens for you to log in" "  - ligar a sua conta do Claude: o navegador abre para você entrar" "  - conectar tu cuenta de Claude: se abre el navegador para que entres"
 say "  - put three icons in your menu (open the office, stop all rooms, connect the account) and open it when the computer starts" "  - pôr três ícones no menu (abrir o escritório, parar todas as salas, ligar a conta) e abrir junto com o computador" "  - poner tres iconos en el menú (abrir la oficina, parar todas las salas, conectar la cuenta) y abrirla al encender el ordenador"
 [ -n "$DRY" ] && exit 0
-read -rp "$(say "May I go on? [y/N] " "Posso continuar? [s/N] " "¿Puedo continuar? [s/N] ")" a; case $a in y|Y|s|S) ;; *) exit 0;; esac
+[ -n "$YES" ] || { read -rp "$(say "May I go on? [y/N] " "Posso continuar? [s/N] " "¿Puedo continuar? [s/N] ")" a; case $a in y|Y|s|S) ;; *) exit 0;; esac; }
 
 [ ${#need[@]} -gt 0 ] && { sudo apt-get update && sudo apt-get install -y "${need[@]}" || exit 1; }
 bwrap --unshare-user --disable-userns --unshare-pid --unshare-net --ro-bind / / /bin/true 2>/dev/null || { say "This system cannot run the rooms safely; a newer one is needed (Ubuntu 24.04, Debian 13, Mint 22 or later)." "Este sistema não consegue rodar as salas com segurança; é preciso um mais novo (Ubuntu 24.04, Debian 13, Mint 22 ou depois)." "Este sistema no puede ejecutar las salas con seguridad; hace falta uno más nuevo (Ubuntu 24.04, Debian 13, Mint 22 o posterior)."; exit 1; }
@@ -43,5 +42,5 @@ icon claudeoffice claudeoffice open applications-office
 mkdir -p "$HOME/.config/autostart"; printf '[Desktop Entry]\nType=Application\nName=claudeoffice\nExec="%s/start.sh"\nTerminal=false\n' "$PWD" > "$HOME/.config/autostart/claudeoffice.desktop"   # back after the computer restarts
 printf '[Desktop Entry]\nType=Application\nName=%s\nExec="%s/install.sh" --login\nIcon=dialog-password\nTerminal=true\nCategories=Office;\n' "$(say "Connect my Claude account" "Ligar minha conta do Claude" "Conectar mi cuenta de Claude")" "$PWD" > "$APPS/claudeoffice-login.desktop"
 icon claudeoffice-stop "$(say "Stop all rooms" "Parar todas as salas" "Parar todas las salas")" panic process-stop
-./start.sh open
+[ -n "$NOSTART" ] || ./start.sh open
 say "Done. From now on use the claudeoffice icon in your menu." "Pronto. A partir de agora use o ícone claudeoffice no menu." "Listo. A partir de ahora usa el icono claudeoffice del menú."

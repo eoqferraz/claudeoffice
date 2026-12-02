@@ -13,7 +13,7 @@ mkdir -p "$D"; chmod 700 "$D"
 case "${LANG:-en}" in pt*) SORRY="O escritório não abriu. Tente de novo; se continuar, peça ajuda a quem instalou.";; es*) SORRY="La oficina no se abrió. Inténtalo otra vez; si sigue, pide ayuda a quien la instaló.";; *) SORRY="The office did not open. Try again; if it goes on, ask whoever installed it for help.";; esac
 sorry() { [ -t 1 ] || { command -v notify-send >/dev/null && notify-send claudeoffice "$SORRY"; }; echo "$SORRY"; }   # the icon has no window to show messages
 newlink() { python3 server.py --link "$WEB"; }   # a new way in each time: valid once, for ten minutes
-browse() { u=$(newlink); command -v xdg-open >/dev/null && xdg-open "$u" >/dev/null 2>&1 & }
+browse() { u=$(newlink); o=${BROWSER:-xdg-open}; command -v "$o" >/dev/null && "$o" "$u" >/dev/null 2>&1 & }   # BROWSER: on Windows, its own browser
 p=$(cat "$D/server.pid" 2>/dev/null); [ "$1" = open ] && [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && { browse; exit 0; }
 lanlink() { [ -z "$CLAUDEOFFICE_LAN" ] || echo "on the home network: http://$CLAUDEOFFICE_LAN:$WEB/#k=$(python3 server.py --code)"; }   # plain http: only a network you trust
 [ "$1" = link ] && { newlink; lanlink; exit 0; }

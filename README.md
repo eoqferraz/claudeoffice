@@ -22,21 +22,11 @@ Open the address it prints. Everything is fictional and nothing is changed on yo
 
 It shows what it will do and asks before doing anything. It installs what is missing (it asks for your password for that), installs Claude Code from its official site if needed, opens your browser so you can sign in to your Claude account, and puts three icons in your menu: **open the office**, **stop all rooms** and **connect my Claude account**. The office also opens by itself when the computer starts.
 
-**Windows 10 or 11** (through WSL, the Linux that comes with Windows; not tested yet, tell us how it went):
+**Windows 10 or 11** (new, tell us how it went): open the Start menu, type **PowerShell**, open it and paste:
 
-1. Open **PowerShell as administrator** and run `wsl --install -d Ubuntu-24.04`. Restart the computer when it asks.
-2. Open **Ubuntu** from the Start menu. The first time it asks you to create a user name and a password for Linux.
-3. In that Ubuntu window:
+    irm https://raw.githubusercontent.com/eoqferraz/claudeoffice/main/windows/install.ps1 | iex
 
-       sudo apt update && sudo apt install -y git
-       git clone https://github.com/eoqferraz/claudeoffice
-       cd claudeoffice
-       ./install.sh
-
-4. To sign in to Claude it shows a link: open it in your Windows browser, sign in and paste back the code it gives you.
-5. Open the address it prints in your Windows browser (Edge or Chrome).
-
-After restarting Windows, open Ubuntu and run `cd claudeoffice && ./start.sh`. Keep that Ubuntu window open while you use the office.
+Or download [`windows/claudeoffice-install.cmd`](windows/claudeoffice-install.cmd) and double-click it. It makes a small Linux only for the office (official Debian, about 30 MB to download, through WSL, which comes with Windows), installs the office and Claude inside it, opens your browser to sign in to Claude, and puts a **claudeoffice** icon on the desktop. The first time on a computer Windows asks for permission (click Yes) and may need one restart; after it, the installer goes on by itself. To remove it all: in PowerShell `wsl --unregister claudeoffice` (this deletes the office, its rooms' work inside it and the Claude connection), then delete the **claudeoffice** icon on the desktop, **claudeoffice (start)** in the Startup folder (`shell:startup`) and the folder `%LOCALAPPDATA%\claudeoffice`.
 
 **Mac:** not yet. The wall that keeps each room apart uses a Linux feature the Mac does not have.
 
