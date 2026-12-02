@@ -520,19 +520,22 @@ def type_in(target, msg):
     pane = free_pane(target)
     if not pane or tmux('send-keys', '-t', pane, '-l', '--', clean(msg)).returncode: return False
     time.sleep(.15)   # ponytail: checking and typing are not atomic; small window, plain text in the prompt
-    return tmux('send-keys', '-t', pane, 'Enter').returncode == 0
+    if tmux('send-keys', '-t', pane, 'Enter').returncode: print('type_in: Enter failed', target, file=sys.stderr, flush=True)   # the text is there already: never typed twice
+    return True
 
 
 def deliver():
-    """Busy rooms get their message when idle. One per target each round."""
+    """Busy rooms get their message when idle. One per target each round. Typed with the board free: tmux may take seconds."""
+    used, sent = set(), []
+    for a in load_board().get('notices', []):
+        target = a['proj'] if a.get('meeting') else FRONTDESK or a['proj']
+        if target not in used and type_in(target, a['msg']): sent.append(a)
+        used.add(target)
+    if not sent: raise Err(0, 'nothing')
     with board(rev=False) as b:
-        used, left = set(), []
-        for a in b.get('notices', []):
-            target = a['proj'] if a.get('meeting') else FRONTDESK or a['proj']
-            if target in used or not type_in(target, a['msg']): left.append(a)
-            used.add(target)
-        if len(left) == len(b.get('notices', [])): raise Err(0, 'nothing')
-        b['notices'] = left
+        l = b.get('notices', [])
+        for a in sent:
+            if a in l: l.remove(a)   # what arrived meanwhile stays
 
 
 def crowded():
@@ -608,19 +611,25 @@ def wake():
         while crowded(): time.sleep(20)
 
 
-def courier():
-    tick = 0
-    while True:
-        time.sleep(3); tick += 1
-        try:
-            if tick % 20 == 0:
-                run_rounds(); mark_outside(); run_agenda(); watch(); tick % 1200 or tidy(); ss = sessions()
-                for r in panes():
-                    try: remember(r, ss)
-                    except Exception as e: print('remember:', r, type(e).__name__, file=sys.stderr, flush=True)   # one room does not stop the others
-            if load_board().get('notices'): deliver()
+def remember_all():
+    ss = sessions()
+    for r in panes():
+        try: remember(r, ss)
+        except Exception as e: print('remember:', r, type(e).__name__, file=sys.stderr, flush=True)   # one room does not stop the others
+
+
+def tick(n):
+    """One beat of the background work. Each step on its own: one that fails does not stop the others."""
+    steps = [run_rounds, mark_outside, run_agenda, watch, *([tidy] if n % 1200 == 0 else []), remember_all] if n % 20 == 0 else []
+    for f in steps + [lambda: load_board().get('notices') and deliver()]:
+        try: f()
         except Err: pass
-        except Exception as e: print('courier:', repr(e), file=sys.stderr, flush=True)
+        except Exception as e: print('courier:', getattr(f, '__name__', 'deliver'), repr(e), file=sys.stderr, flush=True)
+
+
+def courier():
+    n = 0
+    while True: time.sleep(3); n += 1; tick(n)
 
 
 # ---------- projects, rooms and agents ----------

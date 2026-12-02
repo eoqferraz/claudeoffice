@@ -1,5 +1,5 @@
 """python3 -m unittest -v   (never touches real sessions or projects: temporary folders and its own tmux)"""
-import http.client, unittest.mock, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
+import fcntl, http.client, unittest.mock, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
 T = tempfile.mkdtemp(prefix='cotest-')
 os.environ.update(CLAUDEOFFICE_DATA=T + '/data', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T, HOME=T, CLAUDEOFFICE_WALL='0')
 for k in ('TMUX', 'CLAUDEOFFICE_PROJECTS', 'CLAUDEOFFICE_FRONTDESK'): os.environ.pop(k, None)
@@ -777,6 +777,12 @@ class Test(Base):
         self.assertEqual(s.asks(), []); self.assertFalse(os.path.exists(f))
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': s.BOOT})); self.assertEqual(len(s.asks()), 1); os.remove(f)
 
+    def test_one_step_failing_does_not_stop_the_others(self):
+        ran = []; P = unittest.mock.patch.object
+        def boom(): raise KeyError('x')
+        with P(s, 'run_rounds', boom), P(s, 'mark_outside', lambda: ran.append('m')), P(s, 'run_agenda', lambda: ran.append('a')), P(s, 'watch', lambda: ran.append('w')), P(s, 'remember_all', lambda: ran.append('r')), P(s, 'tidy', lambda: ran.append('t')):
+            s.tick(20); self.assertEqual(ran, ['m', 'a', 'w', 'r']); ran.clear(); s.tick(1200); self.assertIn('t', ran); ran.clear(); s.tick(7); self.assertEqual(ran, [])
+
     def test_update_button(self):
         import shutil
         D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); self.addCleanup(shutil.rmtree, D, True); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
@@ -855,6 +861,15 @@ class Test(Base):
             self.assertEqual(made, [('a', '1'), ('busy', '3'), ('b', '4')])   # one per target each round
             self.assertEqual([x['msg'] for x in s.load_board()['notices']], ['2', '3']); self.assertEqual(s.load_board().get('rev'), rev)
             s.FRONTDESK = 'desk'; made.clear(); q(('a', '1'), ('b', '2', 1)); s.deliver(); self.assertEqual(made, [('desk', '1'), ('b', '2')])
+            def free(d, m):
+                with open(s.DATA + '/.lock', 'w') as f: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)   # the board is not held while typing
+                if m == '1':
+                    with s.board(rev=False) as b: b['notices'].append({'proj': 'c', 'msg': 'new', 'meeting': True})
+                return True
+            s.FRONTDESK = None; s.type_in = free; q(('a', '1', 1)); s.deliver(); self.assertEqual([x['msg'] for x in s.load_board()['notices']], ['new'])   # what arrived meanwhile stays
+            s.type_in = orig; calls = []; P = unittest.mock.patch.object
+            with P(s, 'free_pane', lambda t: '%1'), P(s, 'tmux', lambda *a: calls.append(a) or subprocess.CompletedProcess(a, 1 if a[-1] == 'Enter' else 0, '', '')): self.assertTrue(s.type_in('a', 'hi'))   # typed but Enter failed: not typed again
+            s.type_in = fake
             q(('x', '1')); self.assertEqual(self.post('/api/discard')[0], 200); self.assertEqual(s.load_board()['notices'], [])
         finally: s.type_in, s.FRONTDESK = orig, fd; q()
 
