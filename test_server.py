@@ -1,5 +1,5 @@
 """python3 -m unittest -v   (never touches real sessions or projects: temporary folders and its own tmux)"""
-import fcntl, http.client, unittest.mock, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
+import fcntl, shutil, http.client, unittest.mock, json, os, re, socket, subprocess, sys, tempfile, threading, time, unittest
 T = tempfile.mkdtemp(prefix='cotest-')
 os.environ.update(CLAUDEOFFICE_DATA=T + '/data', CLAUDE_CONFIG_DIR=T + '/claude', TMUX_TMPDIR=T, HOME=T, CLAUDEOFFICE_WALL='0')
 for k in ('TMUX', 'CLAUDEOFFICE_PROJECTS', 'CLAUDEOFFICE_FRONTDESK'): os.environ.pop(k, None)
@@ -776,6 +776,12 @@ class Test(Base):
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': 'old'}))
         self.assertEqual(s.asks(), []); self.assertFalse(os.path.exists(f))
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': s.BOOT})); self.assertEqual(len(s.asks()), 1); os.remove(f)
+
+    def test_no_half_project_left(self):
+        def boom(*a): raise OSError('disk')
+        with unittest.mock.patch.object(s, 'set_up_room', boom): self.assertEqual(self.post('/api/project', name='halfp', agents=['chief'])[0], 500)
+        self.assertFalse(os.path.exists(s.root() + '/halfp')); self.assertEqual(self.post('/api/project', name='halfp', agents=['chief'])[0], 201)
+        g = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); self.addCleanup(shutil.rmtree, g, True); os.mkdir(g + '/.git'); self.assertEqual(s.inspect_source(g)['stop'], ['git could not read it'])   # an empty answer is not "all fine"
 
     def test_meeting_now_takes_the_room_before_saying_yes(self):
         seen = []; P = unittest.mock.patch.object; self.consent()

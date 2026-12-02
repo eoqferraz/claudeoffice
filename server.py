@@ -758,9 +758,11 @@ def create_project(name, ags):
     p = os.path.join(root(), name)
     try: os.mkdir(p)
     except FileExistsError: raise Err(409, 'project_exists')
-    for a in ags: change_agent(name, a, 'install')
-    set_up_room(name, False)
-    create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
+    try:
+        for a in ags: change_agent(name, a, 'install')
+        set_up_room(name, False)
+        create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
+    except BaseException: shutil.rmtree(p, ignore_errors=True); raise   # made just now: no half project left behind
     ok = git_init(p); shutil.rmtree(os.path.join(DATA, 'bank', name), ignore_errors=True)   # notes of an old project with this name
     with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
     return 201, {'name': name, 'warning': None if ok else 'git_failed'}
@@ -2420,8 +2422,11 @@ def inspect_source(src):
     """What stops a project from coming, what will stay behind, and what deserves a look. Paths only, never contents."""
     stop, look, g = [], [], os.path.join(src, '.git')
     if os.path.islink(src) or not os.path.isdir(g) or os.path.islink(g): return {'stop': ['it is not a git project'], 'look': [], 'ignored': []}
-    if src_git(src, 'status', '--porcelain', '-uall').stdout.strip(): stop.append('there are changes not saved in git')
-    files = [f.decode('utf-8', 'surrogateescape') for f in src_git(src, 'ls-files', '-z').stdout.split(b'\0') if f]
+    try: changed, listed = src_git(src, 'status', '--porcelain', '-uall'), src_git(src, 'ls-files', '-z')
+    except subprocess.SubprocessError: changed = listed = None
+    if not changed or changed.returncode or listed.returncode: return {'stop': ['git could not read it'], 'look': [], 'ignored': []}   # an empty answer would look like "nothing to worry about"
+    if changed.stdout.strip(): stop.append('there are changes not saved in git')
+    files = [f.decode('utf-8', 'surrogateescape') for f in listed.stdout.split(b'\0') if f]
     for f in files:
         p, n = os.path.join(src, f), os.path.basename(f)
         if n in ('.gitmodules', '.mcp.json') or any(fnmatch.fnmatch(n, h) for h in HIDE) and not n.endswith(('.example', '.sample')): stop.append('tracked and should not be: ' + f); continue
@@ -2443,11 +2448,16 @@ def bring(src, name, go=False, accept=False):
     if not go or r['stop'] or r['look'] and not accept: return r
     if not NAME.fullmatch(name) or name in projects() or os.path.lexists(os.path.join(root(), name)): raise Err(409, 'project_exists')
     p = os.path.join(root(), name); e = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    try: return {**r, 'made': copy_in(src, name, p, e)}
+    except BaseException: shutil.rmtree(p, ignore_errors=True); raise
+
+
+def copy_in(src, name, p, e):
     subprocess.run(['git', 'clone', '-q', '--depth', '1', '--single-branch', '--template=', '-c', 'core.hooksPath=/dev/null', 'file://' + src, p], check=True, timeout=600, env=e)   # no history: an old leak does not come along
     subprocess.run(['git', '-C', p, 'remote', 'remove', 'origin'], check=True, env=e)
     set_up_room(name, True)
     with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
-    return {**r, 'made': p}
+    return p
 
 
 # ---------- agenda: routines where the subjects of several projects are compared ----------
