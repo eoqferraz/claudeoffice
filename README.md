@@ -22,6 +22,24 @@ Open the address it prints. Everything is fictional and nothing is changed on yo
 
 It shows what it will do and asks before doing anything. It installs what is missing (it asks for your password for that), installs Claude Code from its official site if needed, opens your browser so you can sign in to your Claude account, and puts three icons in your menu: **open the office**, **stop all rooms** and **connect my Claude account**. The office also opens by itself when the computer starts.
 
+**Windows 10 or 11** (through WSL, the Linux that comes with Windows; not tested yet, tell us how it went):
+
+1. Open **PowerShell as administrator** and run `wsl --install -d Ubuntu-24.04`. Restart the computer when it asks.
+2. Open **Ubuntu** from the Start menu. The first time it asks you to create a user name and a password for Linux.
+3. In that Ubuntu window:
+
+       sudo apt update && sudo apt install -y git
+       git clone https://github.com/eoqferraz/claudeoffice
+       cd claudeoffice
+       ./install.sh
+
+4. To sign in to Claude it shows a link: open it in your Windows browser, sign in and paste back the code it gives you.
+5. Open the address it prints in your Windows browser (Edge or Chrome).
+
+After restarting Windows, open Ubuntu and run `cd claudeoffice && ./start.sh`. Keep that Ubuntu window open while you use the office.
+
+**Mac:** not yet. The wall that keeps each room apart uses a Linux feature the Mac does not have.
+
 **Other Linux systems:** install `python3` (3.9+), `tmux`, `git`, `bubblewrap` (0.8+), `script` (util-linux) and [Claude Code](https://claude.ai/install.sh). `ttyd` is optional (only the advanced terminals use it). Then run `./start.sh`.
 
 Tested with Python 3.14, tmux 3.6, bubblewrap 0.11, ttyd 1.7.7 and Claude Code 2.1.334.
