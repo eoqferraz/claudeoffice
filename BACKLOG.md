@@ -2,11 +2,11 @@
 
 What is planned but not being done now. Ordered by value inside each group. Size: S small, M medium, L large.
 
-## Before inviting people
+## On hold (owner's choice, 2026-12-02)
 - **Name**: kept as claudeoffice by the owner's choice (2026-12-02). If Anthropic objects, rename (repository, texts, cookie, icons, data folder with a migration).
+- The room's gear (GitHub account of the project, telephone, team, meetings and rounds).
 
 ## Building
-- The room's gear (GitHub account of the project, telephone, team, meetings and rounds).
 - MCP connections (curated list, rooms with connections without open internet, actions approved on the desk).
 - Password screen instead of the long link; remote access (Tailscale, own domain through Cloudflare Access).
 - Windows: test through WSL, then a one-click installer. Mac: a wall of its own.
