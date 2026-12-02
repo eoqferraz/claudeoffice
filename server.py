@@ -177,8 +177,7 @@ def save_settings(d):
         if inside(data, p) or inside(p, data) or inside(p, ROOT): raise Err(400, 'root_bad')
         if not os.path.isdir(p) and not os.access(os.path.dirname(p), os.W_OK): raise Err(400, 'root_bad')
     os.makedirs(p, exist_ok=True)
-    new = {'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init', old.get('git_init', True))), 'consent': bool(d.get('consent')), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
-    if 'rounds' in old: new['rounds'] = old['rounds']   # read once by rounds()
+    new = {**old, 'language': lang, 'projects_dir': p, 'git_init': bool(d.get('git_init', old.get('git_init', True))), 'consent': bool(d['consent'] if 'consent' in d else old.get('consent', False)), 'advanced': bool(d['advanced'] if 'advanced' in d else old.get('advanced', bool(old))), 'git_name': name, 'git_email': email}
     write_kept(os.path.join(DATA, 'settings.json'), json.dumps(new, ensure_ascii=False, indent=1))
     write_atomic(os.path.join(DATA, 'root'), p); room_settings()
     return 200, get_settings()
@@ -2904,7 +2903,7 @@ def connect_ok(d):
     save_key(f['conn'], {'token': tok, 'uid': f['uid'], 'login': f['login']})
     with board(rev=False) as b: b.setdefault('conns', {})[f['conn']] = {'login': f['login'], 'uid': f['uid'], 'at': now()}
     s = settings()
-    if f['conn'] == 'github' and not s.get('git_name'): save_settings({**s, 'git_name': f['name'] or f['login'], 'git_email': f"{f['uid']}+{f['login']}@users.noreply.github.com"})   # commits signed without showing the person's e-mail
+    if f['conn'] == 'github' and not s.get('git_name'): save_settings({**s, 'git_name': re.sub(r'[\x00-\x1f\x7f<>]', '', f['name']).strip().lstrip('-').strip()[:200] or f['login'], 'git_email': f"{f['uid']}+{f['login']}@users.noreply.github.com"})   # commits signed without showing the person's e-mail
     f['state'] = 'done'; return 200, flow_view(f)
 
 

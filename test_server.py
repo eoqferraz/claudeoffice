@@ -181,6 +181,8 @@ class Test(Base):
         except s.Err as e: return e.args[1]
 
     def test_rounds(self):
+        self.post('/api/settings', language='en', consent=True); self.post('/api/settings', language='pt'); self.assertTrue(s.settings()['consent']); self.post('/api/settings', language='en', consent=False)
+        w = json.loads(get(s.DATA + '/settings.json')); w['later'] = 1; put(s.DATA + '/settings.json', json.dumps(w)); self.post('/api/settings', language='en'); self.assertEqual(s.settings().get('later'), 1)   # what it does not know survives
         self.post('/api/settings', language='en', git_init=False, git_name='A', git_email='a@b.c'); r = self.post('/api/settings', language='en')[1]; self.assertEqual((r['git_init'], r['git_name'], r['git_email']), (False, 'A', 'a@b.c')); self.post('/api/settings', language='en', git_init=False, git_name='', git_email='')   # what the page does not send is kept
         self.assertTrue(all(not r['on'] and r['out'] == [] for r in s.rounds({})))
         for bad in ({}, {'id': 'mine', 'on': True}, {'id': []}, {'id': 5}, {'id': 'status', 'on': 1}, {'id': 'status', 'freq': 'hour'}, {'id': 'status', 'freq': []}, {'id': 'status', 'out': ['../x']}, {'id': 'status', 'out': 'x'}): self.assertEqual(self.post('/api/round', **bad)[0], 400, bad)
@@ -743,7 +745,7 @@ class Test(Base):
         def fake(path, data=None, token=None, method=None):
             if path == '/login/device/code': self.assertEqual((data['client_id'], data['scope']), (s.GH_APP, 'repo')); return 200, {'device_code': 'DEVSECRET', 'user_code': 'ABCD-1234', 'expires_in': 900, 'interval': 0}
             if path == '/login/oauth/access_token': st['n'] += 1; return 200, ({'error': 'access_denied'} if st['deny'] else {'error': 'authorization_pending'} if st['n'] < 2 else {'error': 'slow_down'} if st['n'] == 2 else {'access_token': 'gho_' + 'x' * 30})
-            if path == '/user': self.assertEqual(token, 'gho_' + 'x' * 30); return 200, {'login': 'ana', 'id': 7, 'name': 'Ana'}
+            if path == '/user': self.assertEqual(token, 'gho_' + 'x' * 30); return 200, {'login': 'ana', 'id': 7, 'name': '-Ana <x>'}
         P = unittest.mock.patch.object; self.new('gh1'); s.FLOWS.clear(); self.post('/api/settings', language='en', git_name='', git_email='')   # a name already chosen is never replaced
         with P(s, 'github', fake), P(time, 'sleep', lambda x: None):
             for bad in ({'id': 'x'}, {'id': 'github.nope'}, {'id': 'github..x'}, {'id': 5}): self.assertIn(self.post('/api/connect', **bad)[0], (400, 404), bad)
@@ -754,7 +756,7 @@ class Test(Base):
             self.assertEqual((g['state'], g['login']), ('confirm', 'ana')); self.assertNotIn('gho_', json.dumps(g)); self.assertNotIn('gho_', json.dumps(self.req('GET', '/api/connections')[1])); self.assertIsNone(s.load_key('github'))   # nothing kept before "is it this account?"
             self.assertEqual(self.post('/api/connect/ok', id=f['id'], yes=True)[1]['state'], 'done'); k = s.load_key('github'); self.assertEqual((k['login'], k['uid']), ('ana', 7)); self.assertEqual(os.stat(s.DATA + '/keys/github.json').st_mode & 0o777, 0o600); self.assertEqual(os.stat(s.DATA + '/keys').st_mode & 0o777, 0o700)
             self.assertEqual(self.post('/api/connect/ok', id=f['id'], yes=True)[0], 409); c = self.req('GET', '/api/connections')[1]; self.assertEqual(c['github']['login'], 'ana'); self.assertNotIn('gho_', json.dumps(c)); self.assertNotIn('gho_', json.dumps(s.load_board()))
-            self.assertEqual(s.settings()['git_email'], '7+ana@users.noreply.github.com')
+            self.assertEqual(s.settings()['git_email'], '7+ana@users.noreply.github.com'); self.assertEqual(s.settings()['git_name'], 'Ana x')   # a name GitHub allows and git does not
             st['n'] = 0; f = self.post('/api/connect', id='github.gh1')[1]
             for _ in range(50):
                 g = self.req('GET', '/api/flow?id=' + f['id'])[1]
