@@ -3040,6 +3040,53 @@ def connections():
             'claude': {'key': bool(wall.key(DATA)), 'who': PLAN['who']}, 'bots': bool(bots()), 'flows': [flow_view(f) for f in FLOWS.values() if f['state'] in ('waiting', 'confirm')]}
 
 
+# ---------- Claude's own full login (Gmail, Trello and the other claude.ai connectors need it) ----------
+LOGIN_DIR = os.path.join(DATA, 'claude-login')   # only Claude's own program reads and writes it
+LOGIN_TMUX = '_claudelogin'   # NAME refuses it: no API can type into it or close it but these
+LOGIN_URL = re.compile(r'https://(?:claude\.ai|claude\.com/cai)/oauth/authorize\?[\x21-\x7e]+')
+LOGIN_SEEN = {}   # the address of the current sign-in: read once, before anything can be pasted
+
+
+def claude_who():
+    """Who is signed in to the full login, from Claude itself. Only these fields leave: never a key."""
+    if DEMO or not os.path.isdir(LOGIN_DIR): return None
+    env = {'PATH': os.environ.get('PATH', ''), 'HOME': os.path.expanduser('~'), 'CLAUDE_CONFIG_DIR': LOGIN_DIR, 'DISABLE_AUTOUPDATER': '1'}
+    try: r = subprocess.run(['claude', 'auth', 'status', '--json'], env=env, capture_output=True, text=True, timeout=20, cwd=LOGIN_DIR)
+    except (OSError, subprocess.SubprocessError): return None
+    try: j = json.loads(r.stdout)
+    except ValueError: return None
+    if not isinstance(j, dict) or j.get('loggedIn') is not True: return None
+    return {k: str(j[k])[:120] for k in ('email', 'subscriptionType') if isinstance(j.get(k), (str, int))}
+
+
+def login_view():
+    r = tmux('display-message', '-p', '-t', f'={LOGIN_TMUX}:', '#{pane_dead}'); live = not r.returncode and r.stdout.strip() == '0'
+    if not live and not r.returncode: tmux('kill-session', '-t', f'={LOGIN_TMUX}')   # a user's remain-on-exit keeps it
+    if live and not LOGIN_SEEN.get('url'):   # never read again once known: what is pasted later stays Claude's
+        a = LOGIN_URL.search(tmux('capture-pane', '-p', '-J', '-t', f'={LOGIN_TMUX}:').stdout or ''); time.sleep(0.3)
+        b = LOGIN_URL.search(tmux('capture-pane', '-p', '-J', '-t', f'={LOGIN_TMUX}:').stdout or '')
+        if a and b and a.group(0) == b.group(0): LOGIN_SEEN['url'] = a.group(0)   # printed whole
+    return {'waiting': live, 'url': LOGIN_SEEN.get('url') if live else None, 'tty': '/tty/?arg=' + quote('=' + LOGIN_TMUX, safe='') if live else None, 'who': None if live else claude_who()}
+
+
+def claude_login(d):
+    """Claude's own sign-in, shown in the page: the person pastes the code into Claude itself, the office never reads it."""
+    tmux('kill-session', '-t', f'={LOGIN_TMUX}'); LOGIN_SEEN.clear()   # cancelling always works
+    if d.get('start') is not True: return 200, login_view()
+    if DEMO or panic_state(): raise Err(409, 'stopped' if panic_state() else 'demo_only')
+    if not os.path.exists(TTYD): raise Err(409, 'no_terminal')
+    os.makedirs(LOGIN_DIR, mode=0o700, exist_ok=True); os.chmod(LOGIN_DIR, 0o700)
+    q = shlex.quote; cmd = f"env -i PATH={q(os.environ.get('PATH', ''))} HOME={q(os.path.expanduser('~'))} TERM=xterm-256color LANG=C.UTF-8 BROWSER=true DISABLE_AUTOUPDATER=1 CLAUDE_CONFIG_DIR={q(LOGIN_DIR)} timeout 900 claude auth login --claudeai"   # nothing of the office's or the rooms' reaches it
+    r = tmux('new-session', '-d', '-s', LOGIN_TMUX, '-x', '200', '-y', '30', '-c', LOGIN_DIR, cmd)
+    if r.returncode: raise Err(409, 'tmux', r.stderr.strip())
+    for _ in range(30):   # Claude prints its address in a moment
+        v = login_view()
+        if v['url']: return 200, v
+        if not v['waiting']: raise Err(409, 'cl_failed')   # Claude closed at once: say so, not a silent flash
+        time.sleep(0.3)
+    return 200, login_view()
+
+
 # ---------- a copy of each project on GitHub ----------
 GH = threading.Lock()   # one send at a time: a repository is never created twice
 REPO = re.compile(r'[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}')
@@ -3274,7 +3321,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/github/keep': gh_keep, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/github/keep': gh_keep, '/api/claude/login': claude_login, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
@@ -3360,7 +3407,7 @@ class H(BaseHTTPRequestHandler):
             n = unquote(path[6:]); p = os.path.join(wd, n)
             if not re.fullmatch(r'[\w-]+\.md', n) or os.path.islink(p): return self.fail(404, 'not_found')
             return self.file(p, 'text/plain; charset=utf-8')
-        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/connections': connections, '/api/flow': lambda: get_flow(q('id')), '/api/rounds': get_rounds, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
+        routes = {'/api/office': office, '/api/floor': get_floor, '/api/server': server_room, '/api/agent': lambda: agent_card(q('project'), q('agent')), '/api/agenda': agenda, '/api/connections': connections, '/api/claude/login': login_view, '/api/flow': lambda: get_flow(q('id')), '/api/rounds': get_rounds, '/api/minutes': lambda: get_minutes(q('id')), '/api/boxes': lambda: boxes(q('project')), '/api/image': lambda: image(q('name')), '/api/look': lambda: look(q('project')), '/api/doc': lambda: doc(q('project'), q('name')), '/api/kanban': load_board, '/api/settings': get_settings, '/api/board': lambda: get_wall(q('project')),
                   '/api/meeting': lambda: read_meeting(q('id')), '/api/job': lambda: job_get(q('project')), '/api/chat': lambda: chat(q('project'), q('cursor')), '/api/sessions': lambda: tmux('ls', '-F', '#S').stdout.split(),
                   '/api/dirs': lambda: [root()] + [os.path.join(root(), n) for n in projects()],
                   '/api/wiki': lambda: sorted(n for n in os.listdir(wd) if re.fullmatch(r'[\w-]+\.md', n)),

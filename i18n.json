@@ -703,7 +703,19 @@
   "ghs_failed": "GitHub did not answer as expected. Try again.",
   "ghs_changed": "Someone changed the copy on GitHub. Nothing was overwritten and sending stopped. Check it on GitHub, then turn this on again.",
   "ghs_big": "One file is too big for GitHub, so it was not sent. Your project here is untouched. Remove or shrink that file, then click Send again.",
-  "ghs_down": "Could not reach GitHub. It will try again after the next approved request, or click Send again now."
+  "ghs_down": "Could not reach GitHub. It will try again after the next approved request, or click Send again now.",
+  "cl_full": "Full Claude account",
+  "cl_full_desc": "This is separate from the account above. Sign in here too if you want Claude to use Gmail, Trello and your other claude.ai connections. You sign in on Claude's own page. The office never sees your password.",
+  "cl_full_off": "Not signed in yet. Gmail and Trello will not work until you do.",
+  "cl_full_go": "Sign in to Claude",
+  "cl_full_again": "Sign in again",
+  "cl_step1": "Step 1. Click the button. Claude's page opens in a new tab. Sign in there. At the end it shows a code. Copy that code.",
+  "cl_open": "Open Claude's sign-in page",
+  "cl_step2": "Step 2. Come back here. Click inside the black box below, then paste the code: Ctrl+V on Windows, Cmd+V on Mac. On a phone, press and hold inside the box and choose Paste. Then press Enter.",
+  "cl_box": "Black box where you paste the Claude code",
+  "cl_hint": "It did not work, or the code stopped working? Codes expire after a few minutes and work only once. Click Cancel, then Sign in to Claude, and start again from step 1.",
+  "cl_wait": "Getting the page ready, one moment…",
+  "cl_failed": "Claude's sign-in did not open. Try again in a moment. If it goes on, write to gui.ferraz2@gmail.com."
  },
  "pt": {
   "bad_language": "Escolha um idioma.",
@@ -1409,7 +1421,19 @@
   "ghs_failed": "O GitHub não respondeu como esperado. Tente de novo.",
   "ghs_changed": "Alguém mudou a cópia no GitHub. Nada foi sobrescrito e o envio parou. Veja no GitHub e depois ligue de novo.",
   "ghs_big": "Um arquivo é grande demais para o GitHub e não foi enviado. Seu projeto aqui não mudou. Tire ou reduza esse arquivo e clique em Enviar de novo.",
-  "ghs_down": "Não deu para falar com o GitHub. Vai tentar de novo depois do próximo pedido aprovado, ou clique em Enviar de novo agora."
+  "ghs_down": "Não deu para falar com o GitHub. Vai tentar de novo depois do próximo pedido aprovado, ou clique em Enviar de novo agora.",
+  "cl_full": "Conta completa do Claude",
+  "cl_full_desc": "Isto é separado da conta acima. Entre aqui também se quiser que o Claude use o Gmail, o Trello e as suas outras conexões do claude.ai. Você entra pela página do próprio Claude. O escritório nunca vê a sua senha.",
+  "cl_full_off": "Ainda não entrou. O Gmail e o Trello não vão funcionar até você entrar.",
+  "cl_full_go": "Entrar na conta do Claude",
+  "cl_full_again": "Entrar de novo",
+  "cl_step1": "Passo 1. Clique no botão. A página do Claude abre em outra aba. Entre na sua conta lá. No fim ela mostra um código. Copie esse código.",
+  "cl_open": "Abrir a página de entrada do Claude",
+  "cl_step2": "Passo 2. Volte para cá. Clique dentro da caixa preta abaixo e cole o código: Ctrl+V no Windows, Cmd+V no Mac. No celular, segure o dedo dentro da caixa e escolha Colar. Depois aperte Enter.",
+  "cl_box": "Caixa preta onde você cola o código do Claude",
+  "cl_hint": "Não deu certo, ou o código parou de valer? Cada código vale por poucos minutos e só uma vez. Clique em Cancelar, depois em Entrar na conta do Claude, e comece de novo no passo 1.",
+  "cl_wait": "Preparando a página, um instante…",
+  "cl_failed": "A entrada do Claude não abriu. Tente de novo daqui a pouco. Se continuar, escreva para gui.ferraz2@gmail.com."
  },
  "es": {
   "bad_language": "Elige un idioma.",
@@ -2115,6 +2139,18 @@
   "ghs_failed": "GitHub no respondió como se esperaba. Inténtalo de nuevo.",
   "ghs_changed": "Alguien cambió la copia en GitHub. No se sobrescribió nada y el envío se detuvo. Revísala en GitHub y luego vuelve a activar.",
   "ghs_big": "Un archivo es demasiado grande para GitHub y no se envió. Tu proyecto aquí no cambió. Quita o reduce ese archivo y haz clic en Enviar de nuevo.",
-  "ghs_down": "No se pudo hablar con GitHub. Lo intentará de nuevo tras el próximo pedido aprobado, o haz clic en Enviar de nuevo ahora."
+  "ghs_down": "No se pudo hablar con GitHub. Lo intentará de nuevo tras el próximo pedido aprobado, o haz clic en Enviar de nuevo ahora.",
+  "cl_full": "Cuenta completa de Claude",
+  "cl_full_desc": "Esto es aparte de la cuenta de arriba. Entra aquí también si quieres que Claude use Gmail, Trello y tus otras conexiones de claude.ai. Entras por la página del propio Claude. La oficina nunca ve tu contraseña.",
+  "cl_full_off": "Todavía no has entrado. Gmail y Trello no funcionarán hasta que entres.",
+  "cl_full_go": "Entrar en la cuenta de Claude",
+  "cl_full_again": "Entrar de nuevo",
+  "cl_step1": "Paso 1. Haz clic en el botón. La página de Claude se abre en otra pestaña. Entra en tu cuenta allí. Al final muestra un código. Cópialo.",
+  "cl_open": "Abrir la página de acceso de Claude",
+  "cl_step2": "Paso 2. Vuelve aquí. Haz clic dentro de la caja negra de abajo y pega el código: Ctrl+V en Windows, Cmd+V en Mac. En el móvil, mantén el dedo dentro de la caja y elige Pegar. Luego pulsa Enter.",
+  "cl_box": "Caja negra donde pegas el código de Claude",
+  "cl_hint": "¿No funcionó o el código dejó de valer? Cada código vale pocos minutos y solo una vez. Haz clic en Cancelar, luego en Entrar en la cuenta de Claude, y empieza de nuevo en el paso 1.",
+  "cl_wait": "Preparando la página, un momento…",
+  "cl_failed": "El acceso de Claude no se abrió. Inténtalo de nuevo en un momento. Si sigue, escribe a gui.ferraz2@gmail.com."
  }
 }

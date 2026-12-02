@@ -821,6 +821,24 @@ class Test(Base):
             st['no'] = True; s.gh_retry(); until(lambda g: g.get('error') == 'ghs_refused'); self.assertIsNone(s.load_key('github')); self.assertIsNone(self.req('GET', '/api/connections')[1]['github'])   # waiting ones go again by themselves
         self.assertEqual(self.post('/api/github/keep', project='ghs', on=False)[0], 200); self.assertNotIn('mode', s.load_board()['git']['ghs'])
 
+    def test_claude_full_login_happens_in_claude_itself(self):
+        B = T + '/loginbin'; os.makedirs(B, exist_ok=True)
+        put(B + '/claude', '#!/bin/sh\n[ "$1 $2" = "auth status" ] && { [ -f "$CLAUDE_CONFIG_DIR/in" ] && echo \'{"loggedIn": true, "email": "ana@x.com", "subscriptionType": "max", "accessToken": "SECRET"}\' || echo \'{"loggedIn": false}\'; exit; }\n[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && exit 3\necho "visit:"; echo "https://claude.com/cai/oauth/authorize?code=true&client_id=x&state=y"; printf "Paste code here > "; read c; echo "got $c"; [ "$c" = good ] && touch "$CLAUDE_CONFIG_DIR/in"\n'); os.chmod(B + '/claude', 0o755)
+        P = unittest.mock.patch; self.addCleanup(s.tmux, 'kill-session', '-t', '=' + s.LOGIN_TMUX)
+        with P.dict(os.environ, PATH=B + ':' + os.environ['PATH'], CLAUDE_CODE_OAUTH_TOKEN='room-key'), P.object(s, 'TTYD', __file__):
+            self.assertIsNone(self.req('GET', '/api/claude/login')[1]['who'])
+            v = self.post('/api/claude/login', start=True)[1]; self.assertTrue(v['waiting']); self.assertEqual(v['url'], 'https://claude.com/cai/oauth/authorize?code=true&client_id=x&state=y'); self.assertEqual(v['tty'], '/tty/?arg=%3D_claudelogin')   # the room's key never reaches the sign-in
+            self.assertEqual(self.post('/api/kill', name=s.LOGIN_TMUX)[0], 400)   # only these two calls reach it
+            s.tmux('send-keys', '-t', '=' + s.LOGIN_TMUX + ':', 'good', 'Enter'); seen, real = [], s.tmux
+            with P.object(s, 'tmux', lambda *a: seen.append(a[0]) or real(*a)): self.req('GET', '/api/claude/login'); self.assertNotIn('capture-pane', seen)   # what is pasted is never read
+            for _ in range(50):
+                v = self.req('GET', '/api/claude/login')[1]
+                if not v['waiting']: break
+                time.sleep(0.1)
+            self.assertEqual(v['who'], {'email': 'ana@x.com', 'subscriptionType': 'max'}); self.assertNotIn('SECRET', json.dumps(v)); self.assertEqual(os.stat(s.LOGIN_DIR).st_mode & 0o777, 0o700)
+            self.post('/api/claude/login', start=True); self.assertFalse(self.post('/api/claude/login', start=False)[1]['waiting'])   # cancel
+        with P.object(s, 'TTYD', T + '/none'): self.assertEqual(self.post('/api/claude/login', start=True)[1]['error'], 'no_terminal')
+
     def test_asks_left_by_a_restart_go_away(self):
         d = s.DATA + '/asks'; os.makedirs(d, exist_ok=True); f = d + '/' + 'ab' * 8 + '.json'
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': 'old'}))
