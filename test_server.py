@@ -150,6 +150,17 @@ class Test(Base):
         b = self.req('GET', '/api/kanban')[1]; self.assertEqual(self.req('POST', '/api/kanban', b)[1]['rev'], b['rev'] + 1)
         self.assertEqual([n['proj'] for n in self.notices()], ['p9'])
 
+    def test_new_room_wizard_and_import(self):
+        self.consent(); op = s.open_room; s.open_room = lambda p: (200, {}); self.addCleanup(setattr, s, 'open_room', op)
+        before = set(os.listdir(s.root()))
+        for bad in (['../x'], 'x', [5], ['nope']): self.assertEqual(self.post('/api/start', text='a shop', title='Bad one', agents=bad)[0], 400, bad)
+        self.assertEqual(set(os.listdir(s.root())), before)   # refused before the folder exists
+        st, r = self.post('/api/start', text='a bakery site', title='Bakery', agents=['story-writer']); self.assertEqual(st, 201)
+        have = os.listdir(s.root() + '/' + r['name'] + '/.claude/agents'); self.assertTrue({a + '.md' for a in [*s.TEAM, 'story-writer']} <= set(have)); self.assertNotIn('doc-updater.md', have)
+        self.assertEqual(json.loads(re.search(r"const ALWAYS = (\[[^\]]*\])", get(s.ROOT + '/office.html'))[1].replace("'", '"')), s.TEAM)   # the wizard shows the real team
+        p = s.root() + '/old2'; os.mkdir(p); self.assertNotIn('old2', s.floor(s.load_board())); self.assertEqual(s.get_floor()['root'], s.root())
+        self.assertEqual(self.post('/api/adopt', project='old2'), (200, {'ready': True})); self.assertIn('old2', s.floor(s.load_board()))   # brought in: shown
+
     def test_doubt(self):
         self.new('dq'); self.new('dr'); self.notices(); code = self.cli('dq', 'card', 'dq', 'Which color?', 'Blue', 'Red')[1]
         cid = lambda: next(x for x in s.office()['decisions'] if x['code'] == code)

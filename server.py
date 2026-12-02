@@ -809,6 +809,7 @@ def set_up_room(name, private):
 
 def adopt(d):
     folder(d.get('project')); set_up_room(d['project'], True)
+    with board(rev=False) as b: b['floor'] = sorted({*floor(b), d['project']})   # brought in: shown
     return 200, {'ready': room_ready(d['project'])}
 
 
@@ -1231,7 +1232,7 @@ def get_floor():
         out.append({'name': n, 'title': b.get('titles', {}).get(n) or n, 'on': n in f, 'forced': n in see and n not in f, 'tmux': bool(live), 'telegram': any(s['pid'] in bt for s in o)})
     try: odd = sorted(e.name for e in os.scandir(root()) if e.is_dir(follow_symlinks=False) and not e.name.startswith('.') and not NAME.fullmatch(e.name))[:20]
     except OSError: odd = []
-    return {'projects': out, 'odd': odd}
+    return {'projects': out, 'odd': odd, 'root': root()}
 
 
 def save_floor(d):
@@ -1376,8 +1377,10 @@ def start(d):
     if not text: raise Err(400, 'empty_text')
     if len(text) > 20000: raise Err(413, 'too_big')
     if not settings().get('consent'): raise Err(409, 'consent_first')
+    ex = d.get('agents', [])
+    if not isinstance(ex, list) or not all(isinstance(a, str) for a in ex): raise Err(400, 'bad_request')
     can_work(); name = slug(title or text)
-    warning = create_project(name, TEAM)[1]['warning']
+    warning = create_project(name, sorted({*TEAM, *ex}))[1]['warning']   # unknown agents: refused before the folder exists
     with board(rev=False) as b: b.setdefault('titles', {})[name] = title or ' '.join(text.split())[:40]
     new_job(name, 'new', text)
     try: open_room(name)
