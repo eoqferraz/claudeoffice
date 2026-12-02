@@ -676,10 +676,20 @@ function ghFlow(f, into, done) {   // the short code to type on GitHub, then "is
 function connCards(R) {
   const card = (name, desc, ...x) => h('section', { className: 'sync' }, h('h3', {}, name), h('p', {}, desc), ...x), g = R.github, live = h('div', { 'aria-live': 'polite' }), warn = R.bots ? [h('p', { className: 'err' }, t('conn_bots'))] : [];
   const again = async () => connCards(await call('/api/connections'));
-  const gh = card('GitHub', t('gh_desc'), ...(g ? [h('p', {}, h('b', {}, t('gh_as', g.login))), h('p', {}, h('small', {}, t('gh_uses', R.uses) + (R.own ? ' ' + t('gh_own', R.own) : ''))), h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('disconnect'), onclick: act($('eCon'), async () => { if (await sure(t('gh_drop_confirm'))) { connCards(await call('/api/disconnect', { id: 'github', confirm: true })); } }) }))]
-    : [...warn, h('div', { className: 'row' }, h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { const f = await call('/api/connect', { id: 'github' }); gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }) }))]), live);
+  const keep = R.projects.map(p => {   // one switch per project: a private copy after each approved request
+    const id = 'gk-' + p.name, sw = h('input', { type: 'checkbox', checked: p.on, className: 'switch', id }); sw.dataset.keep = p.name; sw.setAttribute('role', 'switch'); sw.setAttribute('aria-label', t('gh_keep_for', p.name)); sw.setAttribute('aria-describedby', id + '-s');
+    sw.onchange = async () => { sw.disabled = true; await act($('eCon'), async () => connCards(await call('/api/github/keep', { project: p.name, on: sw.checked })))(); if (sw.isConnected) { sw.checked = !sw.checked; sw.disabled = false; } };   // failed: back to how it was
+    const st = h('small', { id: id + '-s', className: p.error ? 'err' : '' }, p.error ? t(p.error) : p.on && p.waiting ? t('ghs_sending') : p.at ? t('ghs_sent', p.at) : '');
+    return h('div', { className: 'part' }, h('span', { className: 'row' }, sw, h('label', { htmlFor: id }, p.name)), st, ...(p.url ? [h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer', textContent: t('ghs_see') })] : []), ...(p.on && p.error ? [h('button', { type: 'button', className: 'soft', textContent: t('ghs_again'), onclick: act($('eCon'), async () => connCards(await call('/api/github/keep', { project: p.name, on: true }))) })] : []));
+  });
+  clearTimeout(connCards.t); if (R.projects.some(p => p.on && p.waiting && !p.error)) connCards.t = setTimeout(() => $('sConns').isConnected && !$('sConns').closest('[hidden]') && !$('sConns').contains(document.activeElement) && act($('eCon'), again)(), 4000);
+  const scope = h('p', {}, h('small', {}, t('gh_scope'), ' ', h('a', { href: 'https://github.com/settings/applications', target: '_blank', rel: 'noopener noreferrer', textContent: 'github.com/settings/applications' })));
+  const gh = card('GitHub', t('gh_desc'), ...(g ? [h('p', {}, h('b', {}, t('gh_as', g.login))), ...(keep.length ? [h('h4', {}, t('gh_keep')), ...keep] : []), scope, h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('disconnect'), onclick: act($('eCon'), async () => { if (await sure(t('gh_drop_confirm'))) { connCards(await call('/api/disconnect', { id: 'github', confirm: true })); } }) }))]
+    : [...warn, scope, h('div', { className: 'row' }, h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { const f = await call('/api/connect', { id: 'github' }); gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }) }))]), live);
   const c = R.claude, cl = card('Claude', t('cl_desc'), h('p', {}, h('b', {}, c.key ? (c.who?.email ? t('gh_as', c.who.email) + (c.who.plan ? ` (${c.who.plan})` : '') : t('cl_on')) : t('cl_off'))), h('p', {}, h('small', {}, t(c.key ? 'cl_change' : 'no_key'))));
+  const foc = document.activeElement?.dataset?.keep;
   $('sConns').replaceChildren(cl, ...(R.ghLater ? [] : [gh]), h('p', {}, h('small', {}, t('conn_more'))));
+  if (foc) $('sConns').querySelector(`[data-keep="${CSS.escape(foc)}"]`)?.focus();
   const f = R.flows.find(x => x.conn === 'github'); if (f && !g) { gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }
 }
 // the first time only what is needed to start; after that each change is saved by itself, like the other tabs

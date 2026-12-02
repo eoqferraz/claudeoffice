@@ -756,8 +756,8 @@ class Test(Base):
             if path == '/login/oauth/access_token': st['n'] += 1; return 200, ({'error': 'access_denied'} if st['deny'] else {'error': 'authorization_pending'} if st['n'] < 2 else {'error': 'slow_down'} if st['n'] == 2 else {'access_token': 'gho_' + 'x' * 30})
             if path == '/user': self.assertEqual(token, 'gho_' + 'x' * 30); return 200, {'login': 'ana', 'id': 7, 'name': '-Ana <x>'}
         P = unittest.mock.patch.object; self.new('gh1'); s.FLOWS.clear(); self.post('/api/settings', language='en', git_name='', git_email='')   # a name already chosen is never replaced
-        self.assertEqual(self.post('/api/connect', id='github')[1]['error'], 'gh_later')   # nothing kept while nothing uses it
-        with P(s, 'github', fake), P(time, 'sleep', lambda x: None), P(s, 'GH_SENDS', True):
+        with P(s, 'GH_SENDS', False): self.assertEqual(self.post('/api/connect', id='github')[1]['error'], 'gh_later')   # off: nothing kept
+        with P(s, 'github', fake), P(time, 'sleep', lambda x: None):
             for bad in ({'id': 'x'}, {'id': 'github.nope'}, {'id': 'github..x'}, {'id': 5}): self.assertIn(self.post('/api/connect', **bad)[0], (400, 404), bad)
             f = self.post('/api/connect', id='github')[1]; self.assertEqual((f['state'], f['code']), ('waiting', 'ABCD-1234')); self.assertNotIn('DEVSECRET', json.dumps(f))
             for _ in range(50):
@@ -780,6 +780,46 @@ class Test(Base):
         os.rename(s.DATA + '/keys/github.json', s.DATA + '/keys/real'); os.symlink(s.DATA + '/keys/real', s.DATA + '/keys/github.json'); self.assertIsNone(s.load_key('github')); os.remove(s.DATA + '/keys/github.json'); os.rename(s.DATA + '/keys/real', s.DATA + '/keys/github.json')
         self.assertEqual(self.post('/api/disconnect', id='github')[0], 400); self.assertIsNone(self.post('/api/disconnect', id='github', confirm=True)[1]['github']); self.assertFalse(os.path.exists(s.DATA + '/keys/github.json'))
         self.post('/api/settings', language='en', git_name='', git_email='')
+
+    def test_github_keeps_a_copy_of_what_was_approved(self):
+        TOK, R, st, seen = 'gho_' + 'k' * 30, T + '/ghremote/', {'taken': True, 'repo': (200, {'full_name': 'ana/ghs-office'})}, []
+        def fake(path, data=None, token=None, method=None):
+            self.assertEqual(token, TOK); seen.append(path)
+            if path == '/user/repos' and st.get('no'): return 401, {}
+            if path == '/user/repos': return (422, {}) if data['name'] == 'ghs' and st['taken'] else (201, {'id': 9, 'full_name': 'ana/' + data['name'], 'private': data['private']})
+            if path == '/repositories/9': return st['repo']
+        run = subprocess.run
+        def spy(*a, **k): self.assertNotIn(TOK, json.dumps([a, k.get('env')], default=str)); return run(*a, **k)   # never in a command line or an environment
+        def until(f):
+            for _ in range(200):
+                if f(s.load_board().get('git', {}).get('ghs', {})): return
+                time.sleep(0.05)
+            self.fail(s.load_board().get('git', {}).get('ghs'))
+        git = lambda *a: run(['git', '--git-dir', R + 'ana/ghs-office.git', *a], capture_output=True, text=True).stdout.strip()
+        P = unittest.mock.patch.object; self.new('ghs'); put(s.root() + '/ghs/a.txt', 'one'); put(s.root() + '/ghs/.env', 'SECRET=1'); t1 = s.tree_of('ghs')
+        os.makedirs(R + 'ana', exist_ok=True); run(['git', 'init', '-q', '--bare', R + 'ana/ghs-office.git'], check=True)
+        def tidy():
+            with s.board(rev=False) as b: b['jobs'] = [j for j in b.get('jobs', []) if j['room'] != 'ghs']
+        self.addCleanup(tidy)   # half-made requests would confuse the other tests
+        self.assertEqual(self.post('/api/github/keep', project='ghs', on=True)[1]['error'], 'ghs_off')
+        s.save_key('github', {'token': TOK, 'uid': 7, 'login': 'ana'})
+        with P(s, 'github', fake), P(s, 'GH_GIT', 'file://' + R), P(s, 'plan_of', lambda j: {'title': 'First'}), P(subprocess, 'run', spy):
+            with s.board(rev=False) as b: b.setdefault('jobs', []).append({'id': 'g1', 'room': 'ghs', 'state': 'done', 'tree': t1})
+            c = self.post('/api/github/keep', project='ghs', on=True)[1]; self.assertTrue(next(p for p in c['projects'] if p['name'] == 'ghs')['on'])
+            until(lambda g: g.get('sent')); self.assertEqual(git('rev-parse', 'main^{tree}'), t1); self.assertNotIn('.env', git('ls-tree', '-r', '--name-only', 'main'))   # exactly what was approved, keys never
+            self.assertEqual(seen.count('/user/repos'), 2); self.assertEqual(s.load_board()['git']['ghs']['full_name'], 'ana/ghs-office')   # a name taken is never used
+            put(s.root() + '/ghs/a.txt', 'two'); t2 = s.tree_of('ghs')
+            with s.board(rev=False) as b: j = {'id': 'g2', 'room': 'ghs', 'state': 'done', 'tree': t2}; b['jobs'].append(j); s.gh_mark(b, j)
+            until(lambda g: g.get('sent_tree') == t2); self.assertEqual(git('rev-list', '--count', 'main'), '2'); self.assertEqual(seen.count('/user/repos'), 2)   # the same repository
+            self.assertEqual([f for f in os.listdir(s.DATA + '/keys') if f.startswith('.push')], []); self.assertNotIn(TOK, json.dumps(s.load_board())); self.assertNotIn(TOK, json.dumps(self.req('GET', '/api/connections')[1]))
+            e = run(['git', '--git-dir', R + 'ana/ghs-office.git', 'commit-tree', git('rev-parse', 'main^{tree}'), '-m', 'x'], capture_output=True, text=True, env={**os.environ, 'GIT_AUTHOR_NAME': 'x', 'GIT_AUTHOR_EMAIL': 'x@x', 'GIT_COMMITTER_NAME': 'x', 'GIT_COMMITTER_EMAIL': 'x@x'}).stdout.strip(); git('update-ref', 'refs/heads/main', e)
+            put(s.root() + '/ghs/a.txt', 'three'); t3 = s.tree_of('ghs')
+            with s.board(rev=False) as b: j = {'id': 'g3', 'room': 'ghs', 'state': 'done', 'tree': t3}; b['jobs'].append(j); s.gh_mark(b, j)
+            until(lambda g: g.get('error')); g = s.load_board()['git']['ghs']; self.assertEqual((g['error'], g.get('mode')), ('ghs_changed', None)); self.assertEqual(git('rev-parse', 'main'), e)   # never overwritten
+            st['repo'] = (404, {}); self.post('/api/github/keep', project='ghs', on=True); until(lambda g: g.get('error')); g = s.load_board()['git']['ghs']; self.assertEqual((g['error'], g.get('id'), g.get('mode')), ('ghs_gone', None, None))   # turning it on again makes a new one
+            with s.board(rev=False) as b: b['git']['ghs'].update(mode='general', error='ghs_down')
+            st['no'] = True; s.gh_retry(); until(lambda g: g.get('error') == 'ghs_refused'); self.assertIsNone(s.load_key('github')); self.assertIsNone(self.req('GET', '/api/connections')[1]['github'])   # waiting ones go again by themselves
+        self.assertEqual(self.post('/api/github/keep', project='ghs', on=False)[0], 200); self.assertNotIn('mode', s.load_board()['git']['ghs'])
 
     def test_asks_left_by_a_restart_go_away(self):
         d = s.DATA + '/asks'; os.makedirs(d, exist_ok=True); f = d + '/' + 'ab' * 8 + '.json'

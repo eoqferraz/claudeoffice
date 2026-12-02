@@ -642,6 +642,8 @@ def nudge(now_=None):
 def tick(n):
     """One beat of the background work. Each step on its own: one that fails does not stop the others."""
     steps = [run_rounds, mark_outside, run_agenda, watch, nudge, *([tidy] if n % 1200 == 0 else []), remember_all] if n % 20 == 0 else []
+    if n == 1: steps.append(gh_leftovers)
+    if n % 200 == 1: steps.append(gh_retry)   # after a restart, a resume or a moment offline
     for f in steps + [lambda: load_board().get('notices') and deliver()]:
         try: f()
         except Err: pass
@@ -1464,22 +1466,23 @@ def job_continue(d):
 
 
 # ---------- saved points (shadow repository: the person's own git is never touched) ----------
-SKIP = ('.git', '.office', '.claude', 'node_modules', '.venv', 'venv', '__pycache__')   # folders; the person's own ignore file does not hide anything else
-HIDE = ('.env', '.env.*', '*.pem', '*.key', 'id_rsa*')
+SKIP = ('.git', '.office', '.claude', 'node_modules', '.venv', 'venv', '__pycache__', '.ssh', '.aws', '.gnupg')   # folders; the person's own ignore file does not hide anything else
+HIDE = ('.env', '.env.*', '*.pem', '*.key', 'id_rsa*', 'id_ed25519*', 'id_ecdsa*', 'id_dsa*', '*.p12', '*.pfx', '.npmrc', '.pypirc', '.netrc', '.git-credentials', '.htpasswd', 'credentials*.json', 'service-account*.json', '*.tfstate', '*.tfstate.*', '*.tfvars')   # never in a saved point nor in the copy on GitHub
 GATE = threading.Lock()
 GIT = threading.RLock()   # one shadow index at a time
 
 
-def shadow(room, *args, check=True, tree=None, **kw):
+def shadow(room, *args, check=True, tree=None, extra=None, timeout=60, whole=False, **kw):
     p, g = tree or folder(room), os.path.join(DATA, 'git', room + '.git')
     env = {'PATH': os.environ.get('PATH', ''), 'HOME': DATA, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_TERMINAL_PROMPT': '0', 'LC_ALL': 'C',
-           **{f'GIT_{w}_{k}': v for w in ('AUTHOR', 'COMMITTER') for k, v in (('NAME', 'claudeoffice'), ('EMAIL', 'office@localhost'))}}
+           **{f'GIT_{w}_{k}': v for w in ('AUTHOR', 'COMMITTER') for k, v in (('NAME', 'claudeoffice'), ('EMAIL', 'office@localhost'))}, **(extra or {})}
     base_ = ['git', '--git-dir', g, '--work-tree', p, '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.attributesFile=/dev/null', '-c', 'core.autocrlf=false', '-c', 'core.quotePath=false', '-c', 'core.bigFileThreshold=1m', '-c', 'advice.addIgnoredFile=false']
     if not os.path.isdir(g):
         os.makedirs(os.path.dirname(g), exist_ok=True); subprocess.run(['git', 'init', '-q', '--bare', g], env=env, check=True, timeout=20, capture_output=True)
     a = os.path.join(g, 'info', 'attributes'); rule = '* -text -ident -filter !eol !working-tree-encoding\n'   # above any .gitattributes: the exact bytes, in and out
     if not os.path.exists(a) or read(a).decode() != rule: os.makedirs(os.path.dirname(a), exist_ok=True); write_atomic(a, rule)
-    r = subprocess.run([*base_, *args], env=env, cwd=p, capture_output=True, text=True, timeout=60, **kw)
+    r = subprocess.run([*base_, *args], env=env, cwd=p, capture_output=True, text=True, timeout=timeout, **kw)
+    if whole: return r
     if check and r.returncode: raise Err(409, 'point_failed', r.stderr.strip()[-200:])
     return r.stdout.strip()
 
@@ -1902,7 +1905,9 @@ def job_accept(d):
         if j.get('approved', {}).get('sha') != j['sha'] or d.get('tree') != j['tree']: raise Err(409, 'plan_changed')
         if d.get('checked') != len(p['manual_checks']): raise Err(400, 'check_all')
         if t != j['tree']: j['result'] = 'The code changed after the reviews: run work test again.'; move(b, j, 'building'); moved = True
-        else: moved = False; move(b, j, 'done' if p['publish']['kind'] == 'none' else 'publishing')
+        else:
+            moved = False; move(b, j, 'done' if p['publish']['kind'] == 'none' else 'publishing')
+            if p['publish']['kind'] == 'none': gh_mark(b, j)
     if moved: raise Err(409, 'code_changed')
     if p['publish']['kind'] == 'none': log_done(room, p); record(room, p['title'])
     try: point(room, 'accepted', d['id'])
@@ -1988,7 +1993,7 @@ def run_publish(job):
         j = same(b, room, job['id'], 'publishing')
         if not j: return
         j.pop('started', None); j.pop('why', None); j['result'] = log[-12000:]; write_atomic(os.path.join(job_dir(j), f"publish-{time.time():.0f}.txt"), log)
-        if not code: return move(b, j, 'done')
+        if not code: gh_mark(b, j); return move(b, j, 'done')
         j['why'] = 'half' if not undone else 'key' if key else 'again'
         if j['why'] == 'again' and j.get('pub_fails', 0) < 2:   # it is back to how it was: the team finds the cause; the person approves the new code
             j['pub_fails'] = j.get('pub_fails', 0) + 1; j['result'] = 'PUBLISHING FAILED AND WAS UNDONE. Find the cause, fix it and run work test again.\n\n' + j['result'][-11000:]; j['fails'] = 0; return move(b, j, 'fixing')
@@ -2900,7 +2905,7 @@ ARGV = []
 
 # ---------- connections ----------
 GH_APP = 'Ov23liBQD82tSvUVfZSM'
-GH_SENDS = False   # ponytail: no key is kept while nothing uses it; turned on with the sending of projects   # public id of the GitHub app of the project: no secret exists
+GH_SENDS = True   # off: the GitHub card is hidden and no key is kept   # GH_APP is the public id of the GitHub app of the project: no secret exists
 KID = re.compile(r'github(\.[A-Za-z0-9][A-Za-z0-9_-]{0,39})?')
 FLOWS = {}   # connecting now, in memory only: a restart starts it again
 
@@ -3021,14 +3026,128 @@ def disconnect(d):
     i = d.get('id'); conn_target(i)
     if d.get('confirm') is not True: raise Err(400, 'bad_request')
     drop_key(i)
-    with board(rev=False) as b: b.setdefault('conns', {}).pop(i, None)
+    with board(rev=False) as b:
+        b.setdefault('conns', {}).pop(i, None)
+        for g in b.get('git', {}).values():   # another account connected later receives nothing until the person turns it on
+            if i == 'github': g.pop('mode', None); g.pop('pending', None)
     return 200, connections()
 
 
 def connections():
     b = load_board(); conns = b.get('conns', {}); git = b.get('git', {})
-    return {'ghLater': not GH_SENDS, 'github': conns.get('github') if load_key('github') else None, 'uses': sum(x.get('mode') == 'general' for x in git.values()), 'own': sum(x.get('mode') == 'own' for x in git.values()),
+    k = load_key('github'); view = lambda r, g: {'name': r, 'on': g.get('mode') == 'general', 'error': g.get('error'), 'url': 'https://github.com/' + g['full_name'] if g.get('full_name') and g.get('uid') == (k or {}).get('uid') else None, 'at': g.get('at'), 'waiting': bool(g.get('pending'))}
+    return {'ghLater': not GH_SENDS, 'github': conns.get('github') if k else None, 'projects': [view(r, git.get(r, {})) for r in projects()] if k else [],
             'claude': {'key': bool(wall.key(DATA)), 'who': PLAN['who']}, 'bots': bool(bots()), 'flows': [flow_view(f) for f in FLOWS.values() if f['state'] in ('waiting', 'confirm')]}
+
+
+# ---------- a copy of each project on GitHub ----------
+GH = threading.Lock()   # one send at a time: a repository is never created twice
+REPO = re.compile(r'[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}')
+GH_GIT = 'https://github.com/'   # tests point it at a folder
+
+
+def gh_mark(b, j):
+    """Inside the board's lock, when a request is done: exactly what the Director accepted goes to the project's repository."""
+    g = b.get('git', {}).get(j['room'])
+    if not GH_SENDS or DEMO or not g or g.get('mode') != 'general': return
+    try: title = str((plan_of(j) or {}).get('title') or 'Approved')[:200]
+    except (Err, OSError, ValueError): title = 'Approved'   # never stops the request from being done
+    g['pending'] = {'tree': j['tree'], 'title': title}
+    threading.Thread(target=gh_send, args=(j['room'],), daemon=True).start()   # it waits for this lock
+
+
+def gh_send(room):
+    with GH:
+        try: upd = gh_push(room)
+        except Exception as e: print('github send:', room, type(e).__name__, file=sys.stderr, flush=True); upd = {'error': 'ghs_down'}   # what git said may carry the key: never printed
+        if not upd: return
+        with board(rev=False) as b:
+            used = upd.pop('refused', None)
+            if used and (load_key('github') or {}).get('token') == used: drop_key('github'); b.setdefault('conns', {}).pop('github', None)   # not a key made meanwhile
+            g = b.setdefault('git', {}).setdefault(room, {})
+            if g.get('mode') != 'general': upd = {k_: v for k_, v in upd.items() if k_ in ('id', 'full_name', 'uid')}   # turned off meanwhile: only where the repository is
+            if upd.get('sent'):
+                g.pop('error', None)
+                if g.get('pending', {}).get('tree') == upd['sent_tree']: g.pop('pending')
+            for k_, v in upd.items():
+                if v is None: g.pop(k_, None)
+                else: g[k_] = v
+
+
+def gh_leftovers():
+    """A push cut by a crash may have left its file."""
+    for f in os.listdir(keys_dir()):
+        if f.startswith('.push-'): os.remove(os.path.join(keys_dir(), f))
+
+
+def gh_retry():
+    """What is still waiting goes again; what needs the person waits for the person."""
+    if not GH_SENDS or DEMO or GH.locked(): return
+    for r, g in load_board().get('git', {}).items():
+        if g.get('mode') == 'general' and g.get('pending') and g.get('error') in (None, 'ghs_down') and not stopped(r): threading.Thread(target=gh_send, args=(r,), daemon=True).start()
+
+
+def gh_repo(room, g, tok):
+    """The project's own private repository, created once. A name already taken is never used: only a repository this office created."""
+    if g.get('id'):
+        c, r = github(f"/repositories/{int(g['id'])}", token=tok)
+        if c == 401: return {'refused': tok, 'error': 'ghs_refused'}
+        if c == 404: return {'mode': None, 'error': 'ghs_gone', 'id': None, 'full_name': None, 'sent': None, 'sent_tree': None}   # deleted on GitHub on purpose: only made again when the person turns it on
+        return {'full_name': r['full_name']} if c == 200 and REPO.fullmatch(str(r.get('full_name'))) else {'error': 'ghs_down'}
+    for n in (room, room + '-office', room + '-office-2'):
+        c, r = github('/user/repos', {'name': n, 'private': True, 'auto_init': False, 'description': 'A copy kept by claudeoffice'}, token=tok)
+        if c == 401: return {'refused': tok, 'error': 'ghs_refused'}
+        if c != 422: break
+    if c == 422: return {'error': 'ghs_taken'}
+    if c != 201 or type(r.get('id')) is not int or not REPO.fullmatch(str(r.get('full_name'))): return {'error': 'ghs_down' if c >= 500 or c == 0 else 'ghs_failed'}
+    x = {'id': r['id'], 'full_name': r['full_name'], 'uid': g['uid'], 'sent': None, 'sent_tree': None}
+    with board(rev=False) as b: b.setdefault('git', {}).setdefault(room, {}).update(x)   # kept at once: never created twice
+    return x if r.get('private') is True else {**x, 'mode': None, 'error': 'ghs_public'}
+
+
+def gh_push(room):
+    with board(rev=False) as b: g = dict(b.get('git', {}).get(room) or {})
+    pend = g.get('pending')
+    if g.get('mode') != 'general' or not isinstance(pend, dict) or stopped(room): return {}
+    k = load_key('github')
+    if not k: return {'error': 'ghs_off'}
+    if g.get('uid') and g['uid'] != k['uid']: return {'mode': None, 'pending': None}   # another account: never sent without the person turning it on
+    if pend['tree'] == g.get('sent_tree'): return {'sent': g['sent'], 'sent_tree': pend['tree']}
+    g['uid'] = k['uid']; r = gh_repo(room, g, k['token'])
+    if 'error' in r: return r
+    g.update(r); s = settings()
+    who = {f'GIT_{w}_{x}': v for w in ('AUTHOR', 'COMMITTER') for x, v in (('NAME', s.get('git_name') or k['login']), ('EMAIL', s.get('git_email') or f"{k['uid']}+{k['login']}@users.noreply.github.com"))}
+    with GIT:
+        c = shadow(room, 'commit-tree', pend['tree'], *(['-p', g['sent']] if g.get('sent') else []), '-m', pend['title'] or 'Approved', extra=who)
+        shadow(room, 'update-ref', 'refs/heads/github', c)   # kept, or git could throw it away
+    cfg = os.path.join(keys_dir(), f'.push-{room}')   # the key goes only in a file of ours: never in a command line, an environment or a log
+    write_atomic(cfg, '[http "https://github.com/"]\n\textraHeader = Authorization: Basic ' + base64.b64encode(('x-access-token:' + k['token']).encode()).decode() + '\n')
+    try: p = shadow(room, 'push', '--porcelain', f"{GH_GIT}{g['full_name']}.git", f'{c}:refs/heads/main', extra={'GIT_CONFIG_GLOBAL': cfg}, timeout=600, whole=True)
+    finally: os.remove(cfg)
+    if not p.returncode: return {'id': g['id'], 'full_name': g['full_name'], 'uid': g['uid'], 'sent': c, 'sent_tree': pend['tree'], 'at': now()}
+    keep = {x: g[x] for x in ('id', 'full_name', 'uid')}   # only git's own lines: file names chosen by a room come in GitHub's "remote:" lines
+    ours = '\n'.join(l for l in p.stderr.splitlines() if l.startswith(('fatal:', 'error:'))).lower(); why = '\n'.join(l for l in p.stdout.splitlines() if l.startswith('!')).lower()
+    if re.search(r'^remote: error: gh001: ', p.stderr, re.I | re.M): return {**keep, 'error': 'ghs_big'}
+    if 'fetch first' in why or 'non-fast-forward' in why: return {**keep, 'error': 'ghs_changed', 'mode': None}   # changed on GitHub: never overwritten
+    if 'authentication failed' in ours or 'returned error: 401' in ours: return {**keep, 'refused': k['token'], 'error': 'ghs_refused'}
+    return {**keep, 'error': 'ghs_failed' if why or 'returned error: 4' in ours else 'ghs_down'}   # a rule of GitHub's: the key stays
+
+
+def gh_keep(d):
+    """The project's switch: a private copy on GitHub after each approved request. On again also means "send again"."""
+    room = d.get('project'); folder(room)
+    if not isinstance(d.get('on'), bool): raise Err(400, 'bad_request')
+    if DEMO or not GH_SENDS: raise Err(409, 'demo_only' if DEMO else 'gh_later')
+    k = load_key('github')
+    if d['on'] and not k: raise Err(409, 'ghs_off')
+    with board(rev=False) as b:
+        g = b.setdefault('git', {}).setdefault(room, {})
+        if not d['on']: g.pop('mode', None); g.pop('pending', None); g.pop('error', None)
+        else:
+            g['mode'] = 'general'; g.pop('error', None)
+            last = next((j for j in reversed(b.get('jobs', [])) if j['room'] == room and j['state'] == 'done' and j.get('tree')), None)
+            if last: gh_mark(b, last)
+    return 200, connections()
 
 
 # ---------- rooms' command line ----------
@@ -3155,7 +3274,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/say': say, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/github/keep': gh_keep, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):
