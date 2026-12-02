@@ -777,6 +777,17 @@ class Test(Base):
         self.assertEqual(s.asks(), []); self.assertFalse(os.path.exists(f))
         put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': s.BOOT})); self.assertEqual(len(s.asks()), 1); os.remove(f)
 
+    def test_meeting_now_takes_the_room_before_saying_yes(self):
+        seen = []; P = unittest.mock.patch.object; self.consent()
+        def h(rid, manual=False, held=False): seen.append((held, s.HOLDING.locked())); s.HOLDING.release()
+        with P(s, 'hold', h), P(s, 'walled', lambda: True):
+            self.assertEqual(self.post('/api/sync/now', id='chiefs')[0], 200); time.sleep(.3); self.assertEqual(seen, [(True, True)])
+            s.HOLDING.acquire(); self.assertEqual(self.post('/api/sync/now', id='chiefs')[1]['error'], 'office_busy'); s.HOLDING.release()
+        with P(s, 'subprocess', unittest.mock.Mock(side_effect=AssertionError('ran'))):
+            s.PLAN_RUN.acquire(); at = s.PLAN['at']; s.PLAN['at'] = 0
+            try: s.plan_usage()   # already counting: no second one
+            finally: s.PLAN_RUN.release(); s.PLAN['at'] = at
+
     def test_one_step_failing_does_not_stop_the_others(self):
         ran = []; P = unittest.mock.patch.object
         def boom(): raise KeyError('x')

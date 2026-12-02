@@ -1030,7 +1030,7 @@ def read_who(out):
 def plan_usage():
     """The plan's limits. Asked to Claude itself, with the owner's own login (no model is used and the office never sees the credential);
     where there is no login, the rooms tell what they were told."""
-    if not DEMO and not PLAN['run'] and time.time() - PLAN['at'] > 300 and shutil.which('claude'):
+    if not DEMO and time.time() - PLAN['at'] > 300 and shutil.which('claude') and PLAN_RUN.acquire(blocking=False):
         PLAN['run'] = True
         def go():
             try:
@@ -1040,7 +1040,7 @@ def plan_usage():
                 r = subprocess.run(['nice', '-n', '10', shutil.which('claude'), '-p', '/usage', '--no-session-persistence', '--setting-sources', '', '--strict-mcp-config'], cwd=d, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
                 PLAN['rows'] = read_plan(r.stdout)
             except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as e: PLAN['rows'] = []; print('plan:', type(e).__name__, file=sys.stderr, flush=True)
-            finally: PLAN.update(run=False, at=time.time())
+            finally: PLAN.update(run=False, at=time.time()); PLAN_RUN.release()
         threading.Thread(target=go, daemon=True).start()
     return {'rows': PLAN['rows'] or [r for r in PLAN['room'].values() if not r['resets'] or r['resets'] > time.time()], 'who': PLAN['who'], 'running': PLAN['run'], 'at': PLAN['at'] and datetime.fromtimestamp(PLAN['at']).strftime('%H:%M')}
 
@@ -1056,18 +1056,19 @@ def room_status(raw):
 
 
 USAGE = {'at': 0, 'data': None, 'run': False}
+PLAN_RUN, USAGE_RUN = threading.Lock(), threading.Lock()   # only one count at a time, even with two pages asking
 
 
 def usage():
     """Tokens of the last 7 days, counted apart in the background; old numbers are shown until then."""
-    if not DEMO and not USAGE['run'] and time.time() - USAGE['at'] > 600:
+    if not DEMO and time.time() - USAGE['at'] > 600 and USAGE_RUN.acquire(blocking=False):
         USAGE['run'] = True
         def go():
             try:
                 r = subprocess.run(['nice', '-n', '15', sys.executable, os.path.join(ROOT, 'server.py'), '--usage'], capture_output=True, timeout=300, stdin=subprocess.DEVNULL, env={**os.environ, 'CLAUDEOFFICE_DATA': DATA})
                 USAGE['data'] = json.loads(r.stdout)
             except (OSError, ValueError, subprocess.SubprocessError) as e: print('usage:', type(e).__name__, file=sys.stderr, flush=True)
-            finally: USAGE.update(run=False, at=time.time())
+            finally: USAGE.update(run=False, at=time.time()); USAGE_RUN.release()
         threading.Thread(target=go, daemon=True).start()
     return {'running': USAGE['run'] or USAGE['data'] is None, 'at': USAGE['at'] and datetime.fromtimestamp(USAGE['at']).strftime('%H:%M')}
 
@@ -2645,8 +2646,8 @@ def add_minutes(b, r, state, items=(), out=()):
     return i
 
 
-def hold(rid, manual=False):
-    if not HOLDING.acquire(blocking=False): return
+def hold(rid, manual=False, held=False):
+    if not held and not HOLDING.acquire(blocking=False): return
     try:
         gen = STOP['gen']; b = load_board(); r = sync_of(b, rid)
         day, start = now()[:10], now()[:10]
@@ -2681,15 +2682,15 @@ def run_agenda(t=None):
         if t - due > timedelta(hours=2):   # the computer was off: not held late
             with board(rev=False) as b:
                 set_sync(b, r['id'], next=stamp(next_run(r['freq'], t, True))); add_minutes(b, r, 'missed')
-        elif not crowded(): threading.Thread(target=hold, args=(r['id'],), daemon=True).start(); return
+        elif not crowded() and HOLDING.acquire(blocking=False): threading.Thread(target=hold, args=(r['id'], False, True), daemon=True).start(); return
 
 
 def meet_now(d):
     if panic_state(): raise Err(409, 'stopped')
     if d.get('id') not in SUBJECTS: raise Err(404, 'no_routine')
-    if HOLDING.locked(): raise Err(409, 'office_busy')
     if not walled(): raise Err(409, 'ag_nowall')
-    threading.Thread(target=hold, args=(d['id'], True), daemon=True).start()
+    if not HOLDING.acquire(blocking=False): raise Err(409, 'office_busy')   # taken here and handed over: the page never says it started when it did not
+    threading.Thread(target=hold, args=(d['id'], True, True), daemon=True).start()
     return 200, {}
 
 
