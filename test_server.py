@@ -823,6 +823,17 @@ class Test(Base):
             try: s.plan_usage()   # already counting: no second one
             finally: s.PLAN_RUN.release(); s.PLAN['at'] = at
 
+    def test_a_quiet_room_is_reminded_by_itself(self):
+        self.new('nq'); self.consent(); P = unittest.mock.patch.object
+        with P(s, 'open_room', lambda p: (200, {})): j = self.post('/api/job/new', project='nq', kind='change', text='x')[1]
+        self.notices(); me = [{'cwd': s.root() + '/nq', 'status': 'idle', 'tmux': 'nq', 'pane': '%1', 'pid': 1, 'sid': None}]; t0 = 1000.0; s.IDLE_SINCE.clear()
+        with P(s, 'sessions', lambda: me), P(s, 'ours', lambda *a: True):
+            s.nudge(t0); s.nudge(t0 + 599); self.assertEqual(self.notices(), [])   # under ten minutes: nothing
+            s.nudge(t0 + 601); self.assertEqual(len(self.notices()), 1)
+            for i in (2, 3): s.nudge(t0 + 700 * i); s.nudge(t0 + 700 * i + 601); self.assertEqual(len(self.notices()), 1)
+            s.nudge(9000); s.nudge(9700); self.assertEqual(self.notices(), []); self.assertTrue(s.job_get('nq')['job']['stuck_quiet'])   # three, then the button
+            me[0]['status'] = 'busy'; s.nudge(10000); self.assertEqual(s.IDLE_SINCE, {})   # working again: the clock starts over
+
     def test_one_step_failing_does_not_stop_the_others(self):
         ran = []; P = unittest.mock.patch.object
         def boom(): raise KeyError('x')

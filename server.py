@@ -619,9 +619,29 @@ def remember_all():
         except Exception as e: print('remember:', r, type(e).__name__, file=sys.stderr, flush=True)   # one room does not stop the others
 
 
+WORKING, IDLE_SINCE = ('asking', 'refining', 'building', 'fixing', 'qa', 'reviewing'), {}
+
+
+def nudge(now_=None):
+    """A room that went quiet in the middle of a request gets its step again, by itself: the person never has to push it. Three times, then the button shows."""
+    now_, b0, ss = now_ or time.time(), load_board(), sessions(); seen = set()
+    for j in [j for j in b0.get('jobs', []) if j['state'] in WORKING]:
+        k = (j['room'], j['id'], j['state']); s = next((x for x in sessions_of(j['room'], ss) if ours(x, j['room'])), None)
+        if not s or s['status'] != 'idle' or stopped(j['room']) or any(a['room'] == j['room'] for a in asks()): continue
+        seen.add(k); since = IDLE_SINCE.setdefault(k, now_)
+        if now_ - since < 600 or any(x['msg'].startswith(f"WORK {j['id']}:") for x in b0.get('notices', [])): continue
+        with board(rev=False) as b:
+            x = next((y for y in b.get('jobs', []) if y['id'] == j['id'] and y['state'] == j['state']), None)
+            if not x: continue
+            n = x['nudged'][1] if x.get('nudged') and x['nudged'][0] == x['state'] else 0
+            if n < 3: x['nudged'] = [x['state'], n + 1]; move(b, x, x['state'])
+        IDLE_SINCE.pop(k, None)
+    for k in [k for k in IDLE_SINCE if k not in seen]: IDLE_SINCE.pop(k, None)   # it worked again: the clock starts over
+
+
 def tick(n):
     """One beat of the background work. Each step on its own: one that fails does not stop the others."""
-    steps = [run_rounds, mark_outside, run_agenda, watch, *([tidy] if n % 1200 == 0 else []), remember_all] if n % 20 == 0 else []
+    steps = [run_rounds, mark_outside, run_agenda, watch, nudge, *([tidy] if n % 1200 == 0 else []), remember_all] if n % 20 == 0 else []
     for f in steps + [lambda: load_board().get('notices') and deliver()]:
         try: f()
         except Err: pass
@@ -1379,7 +1399,7 @@ def job_brief(b, room):
 
 def job_get(room):
     folder(room); b = load_board(); j = active(b, room)
-    return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
+    return {'job': j and {**{k: j[k] for k in ('id', 'kind', 'state', 'sha', 'fixes')}, 'stuck_quiet': (j.get('nudged') or [None, 0])[1] >= 3 and j['nudged'][0] == j['state'], 'batch': len(j['asked']), 'request': read(os.path.join(job_dir(j), 'brief.txt')).decode(),
                           'questions': j['asked'][-1]['questions'] if j['state'] == 'answering' else None, 'plan': plan_of(j),
                           'checks': j.get('checks'), 'tree': j.get('tree'), 'result': j.get('result'), 'reviews': j.get('reviews'), 'qa': j.get('qa'), 'qaCommand': qa_cmd(j.get('checks')), 'plain': j.get('plain'), 'why': j.get('why'), 'pubFails': j.get('pub_fails', 0), 'desktop': can_show(), 'folder': published(room), 'script': script_of(j), 'secrets': sorted(secrets_of(room))},
             'points': points(room),
