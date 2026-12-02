@@ -209,7 +209,7 @@ function rest() {
   const next = new Map([...team, ...read, ...free.map(x => [mix(x[0].name + x[1] + k), x]).sort((a, b) => a[0] - b[0]).slice(0, Math.min(SPOTS.length, Math.ceil(free.length * .5))).map(([, [p, a]], i) => [`${p.name}:${a}`, [p, a, SPOTS[i]]])]);
   if ([...next].map(x => x[0] + x[1][3]).join() !== [...resting].map(x => x[0] + x[1][3]).join()) { wasResting = new Set(resting.keys()); resting = next; } else for (const [k, v] of next) resting.set(k, v);
 }
-function say(g, p, a) {
+function hover(g, p, a) {
   const on = p.acting?.includes(a);
   g.onpointerenter = e => { tip.replaceChildren(h('b', {}, agName(a)), h('br'), p.title, ...(on || resting.has(`${p.name}:${a}`) ? [h('br'), t(resting.get(`${p.name}:${a}`)?.[3] > 1 ? 'meeting_now' : resting.get(`${p.name}:${a}`)?.[3] ? 'reading_now' : on ? 'working_now' : 'resting_now')] : [])); tip.hidden = false; tipAt(e); }; g.onpointermove = tipAt; g.onpointerleave = () => { tip.hidden = true; };
   g.onclick = e => { e.stopPropagation(); tip.hidden = true; crew(p).includes(a) ? openAgent(p.name, a) : openRoom(p.name); };
@@ -219,7 +219,7 @@ function worker(a, p, px, py, i, wx, wy) {
   const id = `${p.name}:${a}`; deskAt[id] = [px, py, wx, wy]; if (resting.has(id)) return el('g');   // the chair is empty
   const on = p.acting?.includes(a), who = person(color(a), holds(p, a) ? 'note' : false, a === 'chief'), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
   if (on) { who.setAttribute('class', 'person types'); who.style.animationDelay = `${-i * .13}s`; g.append(gear()); }
-  g.dataset.w = id; if (coming.has(id)) g.style.visibility = 'hidden'; say(g, p, a);
+  g.dataset.w = id; if (coming.has(id)) g.style.visibility = 'hidden'; hover(g, p, a);
   return g;
 }
 function desk(x, y, a, p, i) {   // seen from the front: the person sits behind it
@@ -406,7 +406,7 @@ function walk() {
     if (g) { if (g._at[0] !== to[0] || g._at[1] !== to[1]) { const h = idle?.[4]; go(g, !idle || !!g._here === !!h ? [g._at, to] : h ? route(to, r, g._at).reverse() : route(g._at, r, to)); g._here = h; } continue; }
     if (idle) { const [p, a, what, q, in_] = idle, pose = el('g', { class: 'pose' }, person(color(a), false, a === 'chief')); if (p.live?.includes(a)) pose.append(gear()); if (what === 'cup') pose.append(cup()); if (what === 'read') pose.append(el('g', { class: 'book' }, el('path', { d: 'M-9 -20L0 -17L9 -20V-9L0 -6L-9 -9Z', fill: '#fff', stroke: '#2a6a96', 'stroke-width': 1.4 }), el('path', { d: 'M0 -17V-6', stroke: '#2a6a96' })));
       if (what === 'talk') pose.append(el('g', { class: 'talk' }, el('path', { d: 'M6 -58h22q5 0 5 5v8q0 5 -5 5h-12l-6 6v-6h-4q-5 0 -5 -5v-8q0 -5 5 -5z', fill: '#fff', stroke: '#262a52' }), ...[10, 17, 24].map(x => el('circle', { cx: x, cy: -49, r: 2, fill: '#262a52' }))));
-      g = el('g', { class: 'walker who rest' }, pose); g._who = `${p.name}:${a}`; g._room = r; g._here = in_; say(g, p, a); $('walkers').append(g); walking.set(id, g); const dr = place[r]; go(g, in_ ? (crew(p).includes(a) && q ? [[q[2], q[3]], to] : [[dr[0], dr[1]], [dr[0], dr[2] - .4], to]) : q && crew(p).includes(a) ? route([q[2], q[3]], r, to) : place[r] ? route(place[r].slice(0, 2), r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
+      g = el('g', { class: 'walker who rest' }, pose); g._who = `${p.name}:${a}`; g._room = r; g._here = in_; hover(g, p, a); $('walkers').append(g); walking.set(id, g); const dr = place[r]; go(g, in_ ? (crew(p).includes(a) && q ? [[q[2], q[3]], to] : [[dr[0], dr[1]], [dr[0], dr[2] - .4], to]) : q && crew(p).includes(a) ? route([q[2], q[3]], r, to) : place[r] ? route(place[r].slice(0, 2), r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
     g = el('g', { class: 'walker' }, el('title', {}, title), person(color(r), paper, true)); g._room = r; $('walkers').append(g); walking.set(id, g); go(g, place[r] ? route(place[r].slice(0, 2), r, to) : [to, to]); }
 }
 // during a round the Director leaves the desk and walks through the rooms doing it
@@ -445,7 +445,7 @@ function panel() {
     return h('div', { className: 'decision', role: 'group', ariaLabel: `${d.proj}: ${d.text}` }, h('small', {}, titleOf(d.proj)), h('b', {}, d.text), d.desc || '', h('div', { className: 'opts' }, ...(d.opts || []).map(o => h('button', { textContent: o, onclick: act(e, async () => { await call('/api/decide', { id: d.id, opt: o }); await done(); }) })),
       ...(d.opts?.length ? [] : [box, h('button', { textContent: t('answer'), onclick: act(e, async () => { await call('/api/instruct', { id: d.id, text: box.value }); await done(); }) })])), e); }));
   if (typing) $('decisions').querySelector(`[data-d="${CSS.escape(typing)}"]`)?.focus();
-  $('extra').replaceChildren(...(E.have ? [] : [h('p', {}, h('button', { textContent: t('first_project'), onclick: () => $('bNew').click() }))]),...(E.pending && E.advanced ? [h('p', {}, h('button', { className: 'soft', textContent: t('discard'), onclick: async () => { if (await sure(t('discard_confirm'))) { await call('/api/discard', {}).catch(x => say(x.message)); see(); } } }))] : []),
+  $('extra').replaceChildren(...(E.have ? [] : [h('p', {}, h('button', { textContent: t('first_project'), onclick: () => $('bNew').click() }))]),...(E.pending && E.advanced ? [h('p', {}, h('button', { className: 'soft', textContent: t('discard'), onclick: async () => { if (await sure(t('discard_confirm'))) { await call('/api/discard', {}).catch(x => window.say(x.message)); see(); } } }))] : []),
     !E.frontdesk ? '' : E.frontdeskUp ? h('a', { href: `/terminals?session=${encodeURIComponent(E.frontdesk)}`, textContent: t('frontdesk_talk') }) : h('button', { className: 'soft', textContent: t('frontdesk_open'), onclick: act($('sum'), () => session(E.frontdesk)) }));
 }
 function mach() { const m = E.machine; $('mach').className = E.crowded ? 'warn' : ''; $('mach').textContent = (E.crowded ? t('crowded') : '') + (E.demo ? ` (${t('demo')})` : ''); $('mach').title = (m.free ? t('free_mem', (m.free / 1024).toFixed(1), (m.total / 1024).toFixed(0)) + ', ' : '') + t('load', m.load); }

@@ -790,6 +790,8 @@ class Test(Base):
         with s.board(rev=False) as b: b['only_me'].remove('cl2')
         s.mark_outside(); self.assertEqual(next(x for x in s.load_board()['meetings'] if x['id'] == m)['state'], 'closed'); self.assertEqual([n['proj'] for n in self.notices()], ['cl1'])   # out some other way: the meeting ends too
         self.post('/api/outside', room='cl2', outside=False); self.post('/api/outside', room='cl4', outside=False)
+        shutil.rmtree(s.root() + '/cl4'); self.assertEqual(self.post('/api/project', name='cl4', agents=['chief'])[0], 201); self.assertTrue(s.talks_outside('cl4'))   # same name, new project: asked again
+        self.assertEqual(self.post('/api/board', project='cl1', rev=s.get_wall('cl1')['rev'], now=['a\u2028## Now'], parking=[])[0], 400)
 
     def test_board_as_two_lists(self):
         x = '# Board\nfree text\n\n## Now\n- a\n  more of a\n- b\n\n## Parking lot\n- c\nnote kept\n'

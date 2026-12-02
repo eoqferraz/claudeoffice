@@ -785,7 +785,7 @@ def create_project(name, ags):
         create(os.path.join(p, 'CLAUDE.md'), template('project-template.md', name))
     except BaseException: shutil.rmtree(p, ignore_errors=True); raise   # made just now: no half project left behind
     ok = git_init(p); shutil.rmtree(os.path.join(DATA, 'bank', name), ignore_errors=True)   # notes of an old project with this name
-    with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
+    with board(rev=False) as b: b['floor'] = sorted({*floor(b), name}); forget_answer(b, name)
     return 201, {'name': name, 'warning': None if ok else 'git_failed'}
 
 
@@ -821,7 +821,7 @@ def set_lists(text, now, parking):
 def save_wall(d):
     if 'now' in d or 'parking' in d:   # the lists of the screen: only the items change
         ls = [d.get('now', []), d.get('parking', [])]
-        if not all(isinstance(l, list) and len(l) <= 100 and all(isinstance(x, str) and 0 < len(x.strip()) <= 200 and not re.search(r'[\x00-\x1f\x7f]', x) for x in l) for l in ls): raise Err(400, 'bad_request')
+        if not all(isinstance(l, list) and len(l) <= 100 and all(isinstance(x, str) and 0 < len(x.strip()) <= 200 and not re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]', x) for x in l) for l in ls): raise Err(400, 'bad_request')
         w = get_wall(d.get('project')); d = {**d, 'text': set_lists(w['text'], *[[x.strip() for x in l] for l in ls])}
     t = d.get('text')
     if not isinstance(t, str) or '\0' in t: raise Err(400, 'bad_request')
@@ -2499,7 +2499,7 @@ def copy_in(src, name, p, e):
     subprocess.run(['git', 'clone', '-q', '--depth', '1', '--single-branch', '--template=', '-c', 'core.hooksPath=/dev/null', 'file://' + src, p], check=True, timeout=600, env=e)   # no history: an old leak does not come along
     subprocess.run(['git', '-C', p, 'remote', 'remove', 'origin'], check=True, env=e)
     set_up_room(name, True)
-    with board(rev=False) as b: b['floor'] = sorted({*floor(b), name})
+    with board(rev=False) as b: b['floor'] = sorted({*floor(b), name}); forget_answer(b, name)
     return p
 
 
@@ -2810,6 +2810,11 @@ def outside_ask(b):
     """The next room whose answer is missing, asked one at a time. Alone on the floor there is nothing to share."""
     fl = floor(b); n = next((n for n in fl if n not in b.get('outside', []) + b.get('only_me', [])), None) if len(fl) > 1 else None
     return n and {'room': n, 'title': b.get('titles', {}).get(n) or n, 'hint': bot_set_up(n)}
+
+
+def forget_answer(b, name):
+    """A new project with an old name is asked again: the answer was about the other one."""
+    for k in ('only_me', 'outside'): b[k] = [x for x in b.get(k, []) if x != name]
 
 
 def set_outside(d):
