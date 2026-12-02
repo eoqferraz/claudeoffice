@@ -771,6 +771,12 @@ class Test(Base):
         self.assertEqual(self.post('/api/disconnect', id='github')[0], 400); self.assertIsNone(self.post('/api/disconnect', id='github', confirm=True)[1]['github']); self.assertFalse(os.path.exists(s.DATA + '/keys/github.json'))
         self.post('/api/settings', language='en', git_name='', git_email='')
 
+    def test_asks_left_by_a_restart_go_away(self):
+        d = s.DATA + '/asks'; os.makedirs(d, exist_ok=True); f = d + '/' + 'ab' * 8 + '.json'
+        put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': 'old'}))
+        self.assertEqual(s.asks(), []); self.assertFalse(os.path.exists(f))
+        put(f, json.dumps({'id': 'x', 'room': 'r', 'tool': 'Bash', 'what': 'ls', 'says': '', 'agent': '', 'at': '1', 'pid': os.getpid(), 'boot': s.BOOT})); self.assertEqual(len(s.asks()), 1); os.remove(f)
+
     def test_update_button(self):
         import shutil
         D = tempfile.mkdtemp(prefix='cover-', dir='/tmp'); self.addCleanup(shutil.rmtree, D, True); C = D + '/code'; shutil.copytree(s.ROOT, C, ignore=shutil.ignore_patterns('.git', '__pycache__')); os.makedirs(D + '/d', mode=0o700); put(D + '/d/settings.json', json.dumps({'language': 'en', 'projects_dir': D + '/p', 'consent': True})); e = {**os.environ, 'HOME': D, 'CLAUDEOFFICE_DATA': D + '/d', 'TMUX_TMPDIR': D}
@@ -786,7 +792,7 @@ class Test(Base):
             time.sleep(.1)
         ck = __import__('hashlib').sha256(('cookie:' + get(D + '/d/token').strip()).encode()).hexdigest(); c, a = q('GET', '/api/office'); self.assertEqual((c, a['update']), (200, False))
         put(C + '/i18n.json', get(C + '/i18n.json').replace('Update', 'Upgrade')); put(C + '/server.py', get(C + '/server.py').replace('> 15:\n        try: SEEN_VER', '> 0:\n        try: SEEN_VER'))
-        put(C + '/relay.py', 'def ('); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/relay.py', C); self.assertEqual(q('GET', '/api/office')[1]['boot'], a['boot'])   # an incomplete version never starts
+        put(C + '/relay.py', 'def ('); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/relay.py', C); put(C + '/wall.py', get(C + '/wall.py') + '\nimport no_such_module_zz\n'); self.assertEqual(q('POST', '/api/restart', {})[1]['error'], 'update_bad'); shutil.copy(s.ROOT + '/wall.py', C); self.assertEqual(q('GET', '/api/office')[1]['boot'], a['boot'])   # an incomplete version never starts
         self.assertEqual(q('POST', '/api/restart', {})[0], 200); time.sleep(1.5); c, b = q('GET', '/api/office'); self.assertEqual(c, 200); self.assertNotEqual(a['boot'], b['boot']); self.assertFalse(b['update']); self.assertIsNone(p.poll()); self.assertEqual(get(D + '/d/server.log').count('page:'), 1)   # same process, same login, same address
         put(C + '/top.css', get(C + '/top.css') + ' '); self.assertTrue(q('GET', '/api/office')[1]['update']); p.kill(); p.wait()
         self.assertEqual(self.post('/api/restart')[1]['error'], 'demo_only')

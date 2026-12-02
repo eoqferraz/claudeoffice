@@ -2154,7 +2154,7 @@ def hook(raw, wait=3600, room=None, gone=lambda: False):
         if len(what) > 20000: return no('Too long for the Director to read. Split it into smaller steps.')
         if sum(a['room'] == who for a in asks()) >= 5: return no('Too many requests waiting.')
         folder_ = os.path.join(DATA, 'asks'); os.makedirs(folder_, exist_ok=True); k = secrets.token_hex(8); f = os.path.join(folder_, k)
-        write_atomic(f + '.json', json.dumps({'id': k, 'room': who, 'tool': tool, 'what': what, 'says': str(i.get('description') or '')[:300], 'agent': str(d.get('agent_type') or '')[:60], 'pid': os.getpid(), 'at': now()}))
+        write_atomic(f + '.json', json.dumps({'id': k, 'room': who, 'tool': tool, 'what': what, 'says': str(i.get('description') or '')[:300], 'agent': str(d.get('agent_type') or '')[:60], 'pid': os.getpid(), 'boot': BOOT, 'at': now()}))
         try:
             end = time.time() + wait
             while time.time() < end and not gone():
@@ -2174,7 +2174,9 @@ def asks():
     out, d = [], os.path.join(DATA, 'asks')
     for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if not re.fullmatch(r'[0-9a-f]{16}\.json', n) or os.path.exists(os.path.join(d, n[:-5] + '.answer')): continue
-        try: a = json.loads(read(os.path.join(d, n))); DEMO or os.kill(a['pid'], 0)   # the hook that waits must be alive
+        try:
+            a = json.loads(read(os.path.join(d, n))); DEMO or os.kill(a['pid'], 0)   # the hook that waits must be alive
+            if a['pid'] == os.getpid() and a.get('boot') != BOOT: raise ProcessLookupError   # asked to this process before it started again: nobody waits
         except ProcessLookupError:
             try: os.remove(os.path.join(d, n))
             except OSError: pass
@@ -2774,10 +2776,10 @@ def restart(d):
     free = lambda: (RUN.release(), HOLDING.release())
     try:
         for f in CODE:
-            t = read(os.path.join(ROOT, f)).decode()
-            if f.endswith('.py'): compile(t, f, 'exec')
-            elif f.endswith('.json'): json.loads(t)
-    except (SyntaxError, ValueError, OSError) as e: free(); print('restart:', repr(e), file=sys.stderr, flush=True); raise Err(409, 'update_bad')
+            if f.endswith('.json'): json.loads(read(os.path.join(ROOT, f)).decode())
+        r = subprocess.run([sys.executable, '-B', '-c', 'import server, room'], cwd=ROOT, env={**os.environ, 'CLAUDEOFFICE_DATA': DATA}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)   # it must open, not only be well written
+        if r.returncode: raise ValueError(r.stderr[-300:])
+    except (SyntaxError, ValueError, OSError, subprocess.SubprocessError) as e: free(); print('restart:', repr(e), file=sys.stderr, flush=True); raise Err(409, 'update_bad')
     def go():   # both stay taken: nothing heavy starts now
         time.sleep(.5)
         try:
