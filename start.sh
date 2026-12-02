@@ -19,9 +19,10 @@ p=$(cat "$D/server.pid" 2>/dev/null); [ "$1" = open ] && [ -n "$p" ] && ps -o ar
 for p in $(cat "$D/ttyd.pid" 2>/dev/null) $(pgrep -x ttyd); do ps -o args= -p "$p" | grep -qF "ttyd -i $S " && kill "$p"; done   # only those of this data folder
 p=$(cat "$D/server.pid" 2>/dev/null); [ -n "$p" ] && ps -o args= -p "$p" | grep -q 'server\.py 127' && kill "$p"
 : >"$D/ttyd.pid"; : >"$D/server.pid"
-[ "$1" = stop ] && { [ -f "$D/tailscale" ] && tailscale serve --https=443 off && : >"$D/tailscale" && mv "$D/tailscale" "$D/tailscale.off"; exit 0; }   # only undoes what we turned on
+TP="${CLAUDEOFFICE_TAILSCALE_PORT:-443}"; case $TP in 443|8443|10000) ;; *) echo "CLAUDEOFFICE_TAILSCALE_PORT: 443, 8443 or 10000"; exit 1;; esac   # the ports tailscale serves https on
+[ "$1" = stop ] && { [ -f "$D/tailscale" ] && tailscale serve --https="$(cat "$D/tailscale" || echo 443)" off && : >"$D/tailscale" && mv "$D/tailscale" "$D/tailscale.off"; exit 0; }   # only undoes what we turned on
 for c in python3 tmux claude git; do command -v $c >/dev/null || { sorry; echo "please install: $c"; exit 1; }; done
-[ "$CLAUDEOFFICE_TAILSCALE" = 1 ] && { N=$(tailscale status --self --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))') || exit 1; export CLAUDEOFFICE_HOSTS="$N"; }
+[ "$CLAUDEOFFICE_TAILSCALE" = 1 ] && { N=$(tailscale status --self --json | python3 -c 'import sys,json;print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))') || exit 1; export CLAUDEOFFICE_HOSTS="$N$([ "$TP" = 443 ] || echo ":$TP")"; }
 sleep 1
 if [ -z "$CLAUDEOFFICE_PORT" ]; then for x in "$WEB" $(seq 8080 8099); do [ -z "$(ss -ltnH "sport = :$x" 2>/dev/null)" ] && { WEB=$x; break; }; done; echo "$WEB" >"$D/port"; fi   # a taken port is nobody's problem
 command -v ttyd >/dev/null || NOTTYD=1   # optional: only the advanced terminals use it
@@ -35,4 +36,4 @@ if ! kill -0 $w 2>/dev/null || ! grep -q 'page:' "$D/server.log"; then sorry; ec
 [ -n "$NOTTYD" ] || kill -0 $t 2>/dev/null || { sorry; echo "ttyd did not start:"; cat "$D/ttyd.log"; kill $w; exit 1; }
 cat "$D/server.log"; [ "$1" = open ] && browse
 # only publishes after confirming that who answers on the port is our server
-[ -z "$N" ] || { tailscale serve --bg --https=443 "http://127.0.0.1:$WEB" >/dev/null && : >"$D/tailscale" && echo "on the tailnet: https://$N/?token=$(cat "$D/token")"; }
+[ -z "$N" ] || { tailscale serve --bg --https="$TP" "http://127.0.0.1:$WEB" >/dev/null && echo "$TP" >"$D/tailscale" && echo "on the tailnet: https://$N$([ "$TP" = 443 ] || echo ":$TP")/?token=$(cat "$D/token")"; }

@@ -51,6 +51,7 @@ Never expose the port to the internet.
 |---|---|
 | `CLAUDEOFFICE_PORT` | port of the page (default: the first free one from 8080) |
 | `CLAUDEOFFICE_TAILSCALE=1` | also publish on your tailnet |
+| `CLAUDEOFFICE_TAILSCALE_PORT` | `8443` or `10000` when something else on the computer already uses 443 |
 | `CLAUDEOFFICE_FRONTDESK` | a session of yours that receives the office's notices |
 
 ## How it works
