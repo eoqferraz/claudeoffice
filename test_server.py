@@ -747,7 +747,8 @@ class Test(Base):
             if path == '/login/oauth/access_token': st['n'] += 1; return 200, ({'error': 'access_denied'} if st['deny'] else {'error': 'authorization_pending'} if st['n'] < 2 else {'error': 'slow_down'} if st['n'] == 2 else {'access_token': 'gho_' + 'x' * 30})
             if path == '/user': self.assertEqual(token, 'gho_' + 'x' * 30); return 200, {'login': 'ana', 'id': 7, 'name': '-Ana <x>'}
         P = unittest.mock.patch.object; self.new('gh1'); s.FLOWS.clear(); self.post('/api/settings', language='en', git_name='', git_email='')   # a name already chosen is never replaced
-        with P(s, 'github', fake), P(time, 'sleep', lambda x: None):
+        self.assertEqual(self.post('/api/connect', id='github')[1]['error'], 'gh_later')   # nothing kept while nothing uses it
+        with P(s, 'github', fake), P(time, 'sleep', lambda x: None), P(s, 'GH_SENDS', True):
             for bad in ({'id': 'x'}, {'id': 'github.nope'}, {'id': 'github..x'}, {'id': 5}): self.assertIn(self.post('/api/connect', **bad)[0], (400, 404), bad)
             f = self.post('/api/connect', id='github')[1]; self.assertEqual((f['state'], f['code']), ('waiting', 'ABCD-1234')); self.assertNotIn('DEVSECRET', json.dumps(f))
             for _ in range(50):

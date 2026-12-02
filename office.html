@@ -679,7 +679,7 @@ function connCards(R) {
   const gh = card('GitHub', t('gh_desc'), ...(g ? [h('p', {}, h('b', {}, t('gh_as', g.login))), h('p', {}, h('small', {}, t('gh_uses', R.uses) + (R.own ? ' ' + t('gh_own', R.own) : ''))), h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('disconnect'), onclick: act($('eCon'), async () => { if (await sure(t('gh_drop_confirm'))) { connCards(await call('/api/disconnect', { id: 'github', confirm: true })); } }) }))]
     : [...warn, h('div', { className: 'row' }, h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { const f = await call('/api/connect', { id: 'github' }); gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }) }))]), live);
   const c = R.claude, cl = card('Claude', t('cl_desc'), h('p', {}, h('b', {}, c.key ? (c.who?.email ? t('gh_as', c.who.email) + (c.who.plan ? ` (${c.who.plan})` : '') : t('cl_on')) : t('cl_off'))), h('p', {}, h('small', {}, t(c.key ? 'cl_change' : 'no_key'))));
-  $('sConns').replaceChildren(cl, gh, h('p', {}, h('small', {}, t('conn_more'))));
+  $('sConns').replaceChildren(cl, ...(R.ghLater ? [] : [gh]), h('p', {}, h('small', {}, t('conn_more'))));
   const f = R.flows.find(x => x.conn === 'github'); if (f && !g) { gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }
 }
 // the first time only what is needed to start; after that each change is saved by itself, like the other tabs

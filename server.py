@@ -2899,7 +2899,8 @@ ARGV = []
 
 
 # ---------- connections ----------
-GH_APP = 'Ov23liBQD82tSvUVfZSM'   # public id of the GitHub app of the project: no secret exists
+GH_APP = 'Ov23liBQD82tSvUVfZSM'
+GH_SENDS = False   # ponytail: no key is kept while nothing uses it; turned on with the sending of projects   # public id of the GitHub app of the project: no secret exists
 KID = re.compile(r'github(\.[A-Za-z0-9][A-Za-z0-9_-]{0,39})?')
 FLOWS = {}   # connecting now, in memory only: a restart starts it again
 
@@ -2959,6 +2960,7 @@ def conn_target(i):
 
 def connect(d):
     i = d.get('id'); conn_target(i)
+    if not GH_SENDS: raise Err(409, 'gh_later')
     if DEMO or panic_state(): raise Err(409, 'stopped' if panic_state() else 'demo_only')
     for f in [f for f in FLOWS.values() if f['conn'] == i and f['state'] in ('waiting', 'confirm')]: f['state'] = 'cancelled'
     c, r = github('/login/device/code', {'client_id': GH_APP, 'scope': 'repo'})
@@ -3025,7 +3027,7 @@ def disconnect(d):
 
 def connections():
     b = load_board(); conns = b.get('conns', {}); git = b.get('git', {})
-    return {'github': conns.get('github') if load_key('github') else None, 'uses': sum(x.get('mode') == 'general' for x in git.values()), 'own': sum(x.get('mode') == 'own' for x in git.values()),
+    return {'ghLater': not GH_SENDS, 'github': conns.get('github') if load_key('github') else None, 'uses': sum(x.get('mode') == 'general' for x in git.values()), 'own': sum(x.get('mode') == 'own' for x in git.values()),
             'claude': {'key': bool(wall.key(DATA)), 'who': PLAN['who']}, 'bots': bool(bots()), 'flows': [flow_view(f) for f in FLOWS.values() if f['state'] in ('waiting', 'confirm')]}
 
 
