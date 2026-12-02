@@ -383,10 +383,13 @@ function route(from, room, to) {
   const d = place[room]; if (!d) return [from, to]; const [dx, cy, front] = d, side = Math.abs(dx - 1) + Math.abs(to[0] - 1) <= Math.abs(dx - LAY.W + 1) + Math.abs(to[0] - LAY.W + 1) ? 1 : LAY.W - 1;
   return [from, [dx, front - .4], [dx, cy], [side, cy], [side, LAY.top], [to[0], LAY.top], to];
 }
+let queue_ = 0;   // when the next one may leave
 function go(g, pts, then) {
   const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const all = len.at(-1) || 1;
-  g._run?.cancel(); g._at = pts.at(-1); g.style.transform = px_(g._at); if (still.matches) { then?.(); return; }
-  const r = g._run = g.animate(pts.map((p, i) => ({ transform: px_(p), offset: len[i] / all })), { duration: Math.min(16000, all / 4 * 1000) }); g.classList.add('steps'); r.onfinish = () => { g.classList.remove('steps'); then?.(); };
+  g._run?.cancel(); clearTimeout(g._wait); g._at = pts.at(-1); if (still.matches) { g.style.transform = px_(g._at); then?.(); return; }
+  // one after the other: coming back to the page does not start everybody at once
+  const now = performance.now(), wait = Math.min(8000, Math.max(0, queue_ - now)); queue_ = now + wait + 350; g.style.transform = px_(pts[0]);
+  g._wait = setTimeout(() => { g.style.transform = px_(g._at); const r = g._run = g.animate(pts.map((p, i) => ({ transform: px_(p), offset: len[i] / all })), { duration: Math.min(16000, all / 4 * 1000) }); g.classList.add('steps'); r.onfinish = () => { g.classList.remove('steps'); then?.(); }; }, wait);
 }
 function walk() {
   const want = new Map(), seats = SEATS;
