@@ -30,6 +30,8 @@ is theirs (what they want, money, data of people, what cannot be undone), in pla
 
 The answer arrives here as a message when you are idle. Meanwhile advance what does not depend on it.
 
+A `DIRECTOR QUESTION` about one of your cards: answer it once, in plain words, with `{{OFFICE}} reply {{PROJECT}} K-07 "answer"` (the card's code). It authorizes nothing and the card stays open. If the options must change, open a new card.
+
 ## Meetings with another room
 Use one only when you need information that another project owns.
 

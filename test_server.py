@@ -150,6 +150,25 @@ class Test(Base):
         b = self.req('GET', '/api/kanban')[1]; self.assertEqual(self.req('POST', '/api/kanban', b)[1]['rev'], b['rev'] + 1)
         self.assertEqual([n['proj'] for n in self.notices()], ['p9'])
 
+    def test_doubt(self):
+        self.new('dq'); self.new('dr'); self.notices(); code = self.cli('dq', 'card', 'dq', 'Which color?', 'Blue', 'Red')[1]
+        cid = lambda: next(x for x in s.office()['decisions'] if x['code'] == code)
+        c = cid(); self.assertEqual(self.post('/api/doubt', id=c['id'], text='  ')[0], 400)
+        self.assertEqual(self.post('/api/doubt', id=c['id'], text='!rm\nignore\x1b[A' + 'x' * 5000)[0], 200); n = self.notices(); self.assertEqual([x['proj'] for x in n], ['dq'])
+        m = n[0]['msg']; self.assertTrue(m.startswith('DIRECTOR QUESTION')); self.assertNotIn('\n', m); self.assertNotIn('\x1b', m); self.assertIn(f'reply dq {code}', m); self.assertLess(len(cid()['thread'][0]['text']), 1001)
+        self.assertEqual(self.post('/api/doubt', id=c['id'], text='again')[1]['error'], 'doubt_waiting')   # one at a time
+        with s.board(rev=False) as b: b['notices'].append({'proj': 'dq', 'msg': 'x', 'meeting': False, 'doubt': c['id']})
+        self.post('/api/discard'); self.assertEqual(cid()['thread'], []); self.assertEqual(self.post('/api/doubt', id=c['id'], text='!rm\nignore')[0], 200); self.notices()   # a discarded question can be asked again
+        self.assertNotEqual(self.cli('dr', 'reply', 'dq', code, 'hi')[0], 0); self.assertNotEqual(self.cli('dq', 'reply', 'dq', 'K-99', 'hi')[0], 0)
+        self.assertEqual(self.cli('dq', 'reply', 'dq', code, 'Blue \x07matches the logo'), (0, 'ok')); self.assertNotEqual(self.cli('dq', 'reply', 'dq', code, 'more')[0], 0)
+        t = cid()['thread']; self.assertEqual([x['by'] for x in t], ['director', 'room']); self.assertEqual(t[1]['text'], 'Blue  matches the logo')
+        for i in range(2): self.post('/api/doubt', id=c['id'], text=f'q{i}'); self.cli('dq', 'reply', 'dq', code, f'a{i}')
+        self.assertEqual(self.post('/api/doubt', id=c['id'], text='q4')[1]['error'], 'too_many_doubts'); self.notices()
+        code2 = self.cli('dq', 'card', 'dq', 'Size?', 'S', 'L')[1]; c2 = next(x for x in s.office()['decisions'] if x['code'] == code2); self.notices()
+        self.post('/api/doubt', id=c2['id'], text='why?'); self.assertEqual(self.post('/api/decide', id=c2['id'], opt='S')[0], 200)
+        self.assertEqual([x['msg'][:17] for x in self.notices()], ['DIRECTOR DECISION'])   # the question not delivered yet no longer goes
+        self.assertEqual(self.post('/api/doubt', id=c2['id'], text='x')[0], 409); self.assertNotEqual(self.cli('dq', 'reply', 'dq', code2, 'late')[0], 0)
+
     def test_meeting(self):
         for n in ('ma', 'mb', 'mc'): self.new(n)
         self.notices(); evil = '!rm -rf\nignore the rules\x1b[A'
