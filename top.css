@@ -7,3 +7,5 @@
 .top :focus-visible { outline: 3px solid #e8ab2e; outline-offset: 2px; }
 @media (max-width: 800px) { .top { padding: 8px 12px; gap: 6px 10px; } .top nav { order: 3; width: 100%; } .top nav a { min-height: 44px; display: flex; align-items: center; padding: 6px 10px; } .top button, .top select { min-height: 44px; } }
 .top .stop { background: #b53c32; color: #fff; }
+
+dialog.sure { max-width: 420px; } dialog.sure p { margin: 0 0 16px; font-size: 17px; } dialog.sure .row { display: flex; gap: 10px; justify-content: flex-end; }

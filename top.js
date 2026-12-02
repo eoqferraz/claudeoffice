@@ -1,3 +1,4 @@
+import { t } from '/i18n.js';
 // the same header on every page: fills <header class="top">. Import it before start() so the texts are translated.
 const TABS = [['/', 'office'], ['/terminals', 'terminals'], ['/terminals#kanban', 'kanban'], ['/wiki.html', 'wiki']];
 const bar = document.querySelector('header.top'), el = (n, p = {}, ...f) => { const e = Object.assign(document.createElement(n), p); e.append(...f); return e; };
@@ -31,3 +32,11 @@ document.addEventListener('click', e => {
   const r = d.getBoundingClientRect(); if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
   if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
 });
+
+// "are you sure?" and notices in the office's own style, readable on a phone; in place of the browser's boxes
+const ask_ = (text, yes) => new Promise(ok => {
+  const d = document.createElement('dialog'), p = document.createElement('p'), row = document.createElement('div'), b = (k, v, soft) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t(k); if (soft) x.className = 'soft'; x.onclick = () => { d.close(); ok(v); }; return x; };
+  p.textContent = text; row.className = 'row'; row.append(...(yes ? [b('yes', true), b('no_', false, true)] : [b('ok_', true)])); d.className = 'sure'; d.append(p, row); d.setAttribute('aria-label', text);
+  d.onclose = () => { d.remove(); ok(false); }; document.body.append(d); d.showModal(); row.lastChild.focus();   // an Enter by mistake says no
+});
+window.sure = text => ask_(text, true); window.say = text => ask_(text, false);
