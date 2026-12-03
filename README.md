@@ -75,7 +75,7 @@ Never expose the port to the internet.
 - **Your desk:** decisions and suggestions waiting for you, on the right side of the page. **I have a question** sends a question to the team first; the answer comes on the same decision, which stays open.
 - **Meeting room:** two rooms talk when one needs what the other knows (six lines at most, then it comes to you). On the Routines tab, five syncs (architecture, chiefs, quality, security, design) can be turned on, with how often and who takes part. What they suggest waits on your desk, one item at a time.
 - **Rounds** (Settings): status, memory, security and ideas, sent to the free rooms between 8 am and 8 pm. The chief walks through the rooms doing it. Off by default: each one uses your Claude plan.
-- **Connections** (Settings): your Claude account and GitHub. GitHub connects with a short code on GitHub's own page. Sending each project to its own private repository comes next.
+- **Connections** (Settings): your Claude account, GitHub (a private copy of each project) and Figma (read only): open their page, copy the key, paste it here. Then turn each one on per room, in the room's Advanced tab. Trello comes once the project has its Trello key; Gmail after the full Claude sign-in.
 - **Server room:** memory, processor and disk of the computer; your Claude account, plan, the limits of the session and the week, and usage by terminal.
 - **Coffee corner and archive:** agents with nothing to do rest there; the ones looking something up go to the archive.
 - **Your own Claude sessions** in tmux are never touched: the office only shows them.
@@ -99,6 +99,7 @@ Never expose the port to the internet.
 - **Keys are never in this repository.** You use your own Claude account and your own access data. They stay in `~/.claudeoffice/`, readable only by your user, and are never sent to us or to any server of this project (there is none).
 - **The page** opens only on this computer, with an address that works once, then a session that ends after 14 days without use (90 at most). Settings, General, sign out of all browsers ends them all.
 - Settings, extra tools and automatic scripts that come inside a project are not loaded (checked with the Claude Code version above). The project's own instructions (`CLAUDE.md`) are still read.
+- **Figma and Trello keys stay with the office.** Rooms ask the office, which calls Figma or Trello itself; anything that changes Trello comes to your desk first.
 - Projects that talk to clients (Telegram) never take part in meetings unless you say only you talk there.
 
 **What it does not protect**
@@ -111,6 +112,7 @@ Never expose the port to the internet.
 - **With Tailscale on**, every device on your Tailscale network can reach the sign-in page; only the address stops them. Do not paste that address anywhere.
 - **`CLAUDEOFFICE_WALL=0`** turns the wall off: rooms then see everything your user sees, your own Claude login included. Only for testing.
 - **Other programs of your own user** (a Claude session you opened yourself, a bot of yours) can read `~/.claudeoffice/`.
+- **A room with Figma or Trello on can read all your files or boards there,** and text inside them could try to fool it.
 - **What one room tells another** reaches it as data, but a model may still follow it.
 - **Session status** comes from an internal Claude Code format. If it changes, status disappears and nothing is typed.
 

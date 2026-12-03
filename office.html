@@ -89,7 +89,7 @@
   <div role="tabpanel" id="p-look" aria-labelledby="t-look" tabindex="0" hidden><p><small data-i18n="look_hint"></small></p><div id="rLookIn"></div><div id="rSetup"><p data-i18n="set_up_hint"></p><button id="bSetup" data-i18n="set_up_room"></button></div></div>
   <div role="tabpanel" id="p-hist" aria-labelledby="t-hist" tabindex="0" hidden><div id="hList"></div><details><summary data-i18n="hist_points"></summary><p><small data-i18n="points_hint"></small></p><div id="pts"></div></details></div>
   <div role="tabpanel" id="p-team" aria-labelledby="t-team" tabindex="0" hidden><div id="rBase"></div></div>
-  <div role="tabpanel" id="p-adv" aria-labelledby="t-adv" tabindex="0" hidden><div class="row"><button class="soft" id="rOpen"></button><button class="soft" id="aKanban" data-i18n="adv_kanban"></button><button class="soft" id="aPhone">Telegram</button><button class="soft" id="aConn" data-i18n="connections"></button></div><p><small data-i18n="adv_conn_hint"></small></p><details><summary data-i18n="adv_tech"></summary><p id="rBranch"></p><div id="rWall"><label class="sr" for="wText" data-i18n="board"></label><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBoxes"><h3 data-i18n="boxes"></h3><p><small data-i18n="boxes_hint"></small></p><div id="bxList"></div><form id="bxForm"><label><span data-i18n="box_name"></span><input id="bxName" pattern="[a-z0-9\-]{1,20}" required autocomplete="off"></label><label><span data-i18n="box_image"></span><input id="bxImage" required autocomplete="off"></label><div class="row"><button class="soft" data-i18n="box_look"></button><span id="bxOk"></span></div></form><p class="err" id="eBox" role="status"></p></div></details></div></dialog>
+  <div role="tabpanel" id="p-adv" aria-labelledby="t-adv" tabindex="0" hidden><div class="row"><button class="soft" id="rOpen"></button><button class="soft" id="aKanban" data-i18n="adv_kanban"></button><button class="soft" id="aPhone">Telegram</button><button class="soft" id="aConn" data-i18n="connections"></button></div><p><small data-i18n="adv_conn_hint"></small></p><div id="aMcp"></div><details><summary data-i18n="adv_tech"></summary><p id="rBranch"></p><div id="rWall"><label class="sr" for="wText" data-i18n="board"></label><textarea id="wText" rows="10" spellcheck="false"></textarea><small data-i18n="board_hint"></small><div class="row"><button id="wSave" data-i18n="save"></button></div></div><div id="rBoxes"><h3 data-i18n="boxes"></h3><p><small data-i18n="boxes_hint"></small></p><div id="bxList"></div><form id="bxForm"><label><span data-i18n="box_name"></span><input id="bxName" pattern="[a-z0-9\-]{1,20}" required autocomplete="off"></label><label><span data-i18n="box_image"></span><input id="bxImage" required autocomplete="off"></label><div class="row"><button class="soft" data-i18n="box_look"></button><span id="bxOk"></span></div></form><p class="err" id="eBox" role="status"></p></div></details></div></dialog>
 <dialog id="dFloor" aria-labelledby="tFloor"><button class="soft x" data-close data-i18n-aria-label="close">×</button><h2 id="tFloor" data-i18n="choose_projects"></h2><p data-i18n="floor_hint"></p>
   <label><span data-i18n="floor_filter"></span><input id="flQ" type="search" autocomplete="off"></label><div class="row"><button type="button" class="soft" id="flRun" data-i18n="floor_running"></button><button type="button" class="soft" id="flNone" data-i18n="floor_none"></button><button type="button" class="soft" id="flNew" data-i18n="floor_new"></button></div>
   <div id="flList"></div><div class="foot"><p class="err" id="eFloor" role="alert"></p><div class="row"><button id="flSave" data-i18n="floor_show"></button><button type="button" class="soft" data-close data-i18n="cancel"></button></div></div></dialog>
@@ -623,10 +623,19 @@ async function lookIn(n) {
   $('rLookIn').replaceChildren(...ul('look_done', r.commits.map(c => `${c.at}: ${c.text}`)), ...ul('look_todo', r.todo.slice(0, 15)),
     ...(r.commits.length + r.docs.length + r.todo.length ? [] : [h('p', {}, t('look_nothing'))]));
 }
+// which connections this room may use: off until the person turns one on; the room gets it the next time it opens
+async function mcpIn(p) {
+  $('aMcp').replaceChildren(); const r = await call('/api/connections').catch(() => null); if (!r || openRoom.cur !== p.name) return;
+  const on = new Set(p.mcp || []), l = ['figma', ...(r.trelloLater ? [] : ['trello'])];
+  $('aMcp').replaceChildren(...(p.ready && !p.own ? [h('h3', {}, t('room_mcp')), ...l.map(id => { const sw = h('input', { type: 'checkbox', className: 'switch', id: 'm-' + id, checked: on.has(id) && !!r[id], disabled: !r[id] }); sw.setAttribute('role', 'switch');
+    sw.onchange = act($('eRoom'), async () => { try { await call('/api/mcp/room', { project: p.name, id, on: sw.checked }); see(); } catch (x) { sw.checked = !sw.checked; throw x; } });
+    if (!r[id]) sw.setAttribute('aria-describedby', sw.id + '-s');
+    return h('div', { className: 'row' }, sw, h('label', { htmlFor: sw.id }, id === 'figma' ? 'Figma' : 'Trello'), ...(r[id] ? [] : [h('small', { id: sw.id + '-s' }, t('room_mcp_need'))])); }), h('p', {}, h('small', {}, t('room_mcp_hint')))] : []));
+}
 async function openRoom(n) {
   const p = E.projects.find(x => x.name === n); if (!p) return; const err = $('eRoom'); err.textContent = ''; $('wText').value = ''; $('wSave').disabled = true; $('wSave').onclick = null; openRoom.cur = n; back = n; cardSig = asked = ''; $('rCard').replaceChildren(); $('rAsk').replaceChildren(); $('hList').replaceChildren(); $('pts').replaceChildren(); $('reqForm').hidden = !p.ready; 
   $('rName').textContent = p.title; $('rBranch').textContent = p.branch && E.advanced ? t('branch', p.branch) : ''; const mine = !!p.own && !E.demo; $('reqText').disabled = $('reqForm').querySelector('button').disabled = mine; $('reqLabel').textContent = t(mine ? 'own_text' : 'req_ask');   // a session of the person's own: the office does not type there
-  $('aKanban').onclick = () => location.href = '/terminals?project=' + encodeURIComponent(n) + '#kanban'; $('aPhone').onclick = () => openPhone(p); $('aConn').onclick = act(err, async () => { $('dRoom').close(); await openSettings(); setTabs.show('scon'); });
+  mcpIn(p); $('aKanban').onclick = () => location.href = '/terminals?project=' + encodeURIComponent(n) + '#kanban'; $('aPhone').onclick = () => openPhone(p); $('aConn').onclick = act(err, async () => { $('dRoom').close(); await openSettings(); setTabs.show('scon'); });
   const term = p.tmux || p.own?.tmux; $('rOpen').textContent = t(term ? 'see_terminal' : 'open_session'); $('rOpen').disabled = !!p.own && !term; $('rOpen').onclick = act(err, () => term && !E.demo ? location.href = `/terminals?session=${encodeURIComponent(term)}` : session(n));
   $('rStale').hidden = !p.stale || !E.advanced; $('bSetup').onclick = act(err, async () => { await call('/api/adopt', { project: n }); await see(); $('dRoom').close(); openRoom(n); });
   $('rBoxes').hidden = !p.ready || E.demo; tabsFor(p); if (p.ready && !E.demo) boxesIn(n);
@@ -724,8 +733,18 @@ function connCards(R) {
     : [...warn, scope, h('div', { className: 'row' }, h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { const f = await call('/api/connect', { id: 'github' }); gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }) }))]), live);
   const c = R.claude, cl = card('Claude', t('cl_desc'), h('p', {}, h('b', {}, c.key ? (c.who?.email ? t('gh_as', c.who.email) + (c.who.plan ? ` (${c.who.plan})` : '') : t('cl_on')) : t('cl_off'))), h('p', {}, h('small', {}, t(c.key ? 'cl_change' : 'no_key'))));
   const full = h('div', { 'aria-live': 'polite' }); cl.append(h('h4', {}, t('cl_full')), h('p', {}, h('small', {}, t('cl_full_desc'))), full); act($('eCon'), async () => clLogin(await call('/api/claude/login'), full))();
+  const paste = id => {   // the same for every key: open their page, copy, paste here
+    let go;
+    const k = R[id], name = id === 'figma' ? 'Figma' : 'Trello', f = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: false, id: 'k-' + id });
+    go = h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { if (!f.value.trim()) throw new Error(t('mcp_bad_key')); go.disabled = true; try { connCards(await call('/api/mcp/key', { id, value: f.value })); } finally { go.disabled = false; } }) });
+    f.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+    return card(name, t('conn_' + id), ...(k ? [h('p', {}, h('b', {}, t('gh_as', k.login))), h('p', {}, h('small', {}, t('conn_' + id + '_drop'))), h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('disconnect'), onclick: act($('eCon'), async () => { if (await sure(t('conn_drop_confirm', name))) connCards(await call('/api/disconnect', { id, confirm: true })); }) }))]
+      : [h('ol', {}, h('li', {}, h('a', { href: R.links[id], target: '_blank', rel: 'noopener noreferrer', textContent: t('conn_open_' + id) })), h('li', {}, t('conn_' + id + '_how')), h('li', {}, h('label', { htmlFor: f.id }, t('conn_paste')), f)),
+         h('div', { className: 'row' }, go)]),
+      h('p', {}, h('small', {}, t('conn_rooms'))));
+  };
   const foc = document.activeElement?.dataset?.keep;
-  $('sConns').replaceChildren(cl, ...(R.ghLater ? [] : [gh]), h('p', {}, h('small', {}, t('conn_more'))));
+  $('sConns').replaceChildren(cl, ...(R.ghLater ? [] : [gh]), paste('figma'), ...(R.trelloLater ? [] : [paste('trello')]), h('p', {}, h('small', {}, t('conn_gmail_later'))));
   if (foc) $('sConns').querySelector(`[data-keep="${CSS.escape(foc)}"]`)?.focus();
   const f = R.flows.find(x => x.conn === 'github'); if (f && !g) { gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }
 }

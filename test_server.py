@@ -809,6 +809,50 @@ class Test(Base):
         self.assertEqual(self.post('/api/disconnect', id='github')[0], 400); self.assertIsNone(self.post('/api/disconnect', id='github', confirm=True)[1]['github']); self.assertFalse(os.path.exists(s.DATA + '/keys/github.json'))
         self.post('/api/settings', language='en', git_name='', git_email='')
 
+    def test_connections_figma_and_trello(self):
+        FIG, TRE, calls = 'figd_' + 'f' * 30, 'ATTA' + 't' * 40, []
+        def fake(conn, path, method='GET', data=None, token=None):
+            tok = token or (s.load_key(conn) or {}).get('token'); calls.append((conn, path, method, data))
+            if tok not in (FIG, TRE): return 403, {}
+            if path.startswith(('/v1/me', '/1/members/me?')): return 200, {'handle': 'ana', 'username': 'ana'}
+            return 200, {'ok': path}
+        old = s.api, s.TRELLO_KEY; s.api, s.TRELLO_KEY = fake, 'k' * 32; self.addCleanup(lambda: (setattr(s, 'api', old[0]), setattr(s, 'TRELLO_KEY', old[1])))
+        self.new('cx'); no = lambda: False
+        self.assertEqual(self.post('/api/mcp/key', id='figma', value='figd_' + 'x' * 30)[1]['error'], 'mcp_bad_key'); self.assertIsNone(s.load_key('figma'))   # Figma said no: nothing kept
+        for bad in ('a b' * 10, 'short', 3, None): self.assertEqual(self.post('/api/mcp/key', id='figma', value=bad)[0], 400, bad)
+        r = self.post('/api/mcp/key', id='figma', value=FIG); self.assertEqual(r[1]['figma']['login'], 'ana'); self.assertNotIn(FIG, json.dumps(r[1])); self.assertEqual(os.stat(s.DATA + '/keys/figma.json').st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(s.mcp_list('cx')), []); self.assertRaises(s.Err, s.mcp_call, 'cx', 'figma_file', '{"file": "abc"}', no)   # off until the person turns it on
+        self.assertEqual(self.post('/api/mcp/room', project='cx', id='trello', on=True)[0], 409)   # not connected yet
+        self.assertEqual(self.post('/api/mcp/room', project='cx', id='figma', on=True)[1], {'mcp': ['figma']})
+        self.assertEqual({t['name'] for t in json.loads(s.mcp_list('cx'))}, {'figma_file', 'figma_nodes', 'figma_images'})
+        self.assertIn('/v1/files/AbC123?depth=2', s.mcp_call('cx', 'figma_file', json.dumps({'file': 'https://www.figma.com/design/AbC123/Shop?node-id=1-2'}), no))
+        self.assertIn('ids=1%3A2', s.mcp_call('cx', 'figma_nodes', json.dumps({'file': 'AbC123', 'ids': '1-2'}), no))
+        for bad in ({'file': '../x'}, {'file': 'a?b'}, {}, {'file': 'ok', 'ids': 'a/b'}): self.assertRaises(s.Err, s.mcp_call, 'cx', 'figma_nodes', json.dumps(bad), no)
+        self.assertRaises(s.Err, s.mcp_call, 'cx', 'nope', '{}', no)
+        s.room_files('cx'); self.assertFalse(os.path.exists(s.DATA + '/rooms/cx/mcp.json'))   # only behind the wall
+        ow = s.walled; s.walled = lambda: True
+        try: d = s.room_files('cx'); m = get(d + '/mcp.json'); self.assertIn('/office/office', m); self.assertNotIn(FIG, m)
+        finally: s.walled = ow
+        self.post('/api/mcp/key', id='trello', value=TRE); self.post('/api/mcp/room', project='cx', id='trello', on=True); n = len(calls)
+        self.assertEqual(self.err(lambda: s.mcp_call('cx', 'trello_add_card', json.dumps({'list': 'L1', 'name': 'Buy', 'why': 'x'}), lambda: True)), 'The Director did not answer.'); self.assertEqual(len(calls), n)   # a change waits for the desk: no answer, no call
+        def yes():
+            for _ in range(100):
+                a = [f for f in os.listdir(s.DATA + '/asks') if f.endswith('.json')] if os.path.isdir(s.DATA + '/asks') else []
+                if a: put(s.DATA + '/asks/' + a[0][:-5] + '.answer', 'allow'); return
+                time.sleep(.05)
+        th = threading.Thread(target=yes); th.start(); out = s.mcp_call('cx', 'trello_add_card', json.dumps({'list': 'L1', 'name': 'Buy', 'desc': 'milk', 'why': 'x'}), no); th.join()
+        self.assertIn('/1/cards', out); self.assertEqual(calls[-1], ('trello', '/1/cards', 'POST', {'idList': 'L1', 'name': 'Buy', 'desc': 'milk'}))   # exactly what was shown
+        put(s.DATA + '/keys/trello.json', json.dumps({'token': 'ATTA' + 'z' * 40})); os.chmod(s.DATA + '/keys/trello.json', 0o600)   # the key ended
+        self.assertRaises(s.Err, s.mcp_call, 'cx', 'trello_boards', '{}', no); self.assertIsNone(s.load_key('trello'))
+        self.assertEqual(self.post('/api/disconnect', id='figma', confirm=True)[1]['figma'], None); self.assertIsNone(s.load_key('figma')); self.assertEqual(json.loads(s.mcp_list('cx')), [])
+        self.assertEqual(s.load_board()['mcp']['cx'], [])   # disconnecting turns it off in every room
+        put(s.DATA + '/keys/figma.json', json.dumps({'token': FIG})); os.chmod(s.DATA + '/keys/figma.json', 0o600)
+        self.post('/api/mcp/room', project='cx', id='figma', on=True)
+        env = {**os.environ, 'CLAUDEOFFICE_ROOM': s.DATA + '/gates/cx/s'}; s.gate('cx')   # the room's side: an MCP server that only asks the office
+        o = subprocess.run([sys.executable, s.ROOT + '/room.py', 'mcp'], input='\n'.join(json.dumps(x) for x in ({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-06-18'}}, {'jsonrpc': '2.0', 'method': 'notifications/initialized'}, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}, {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'figma_file', 'arguments': {'file': 'AbC'}}}, {'jsonrpc': '2.0', 'id': 4, 'method': 'x'})) + '\n', capture_output=True, text=True, env=env, timeout=30)
+        r = sorted((json.loads(l) for l in o.stdout.splitlines()), key=lambda x: x['id']); self.assertEqual([x['id'] for x in r], [1, 2, 3, 4]); self.assertEqual(r[0]['result']['protocolVersion'], '2025-06-18')
+        self.assertEqual(len(r[1]['result']['tools']), 3); self.assertIn('/v1/files/AbC', r[2]['result']['content'][0]['text']); self.assertFalse(r[2]['result']['isError']); self.assertIn('error', r[3])
+
     def test_github_keeps_a_copy_of_what_was_approved(self):
         TOK, R, st, seen = 'gho_' + 'k' * 30, T + '/ghremote/', {'taken': True, 'repo': (200, {'full_name': 'ana/ghs-office'})}, []
         def fake(path, data=None, token=None, method=None):

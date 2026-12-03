@@ -7,7 +7,7 @@ What is planned but not being done now. Ordered by value inside each group. Size
 - The room's gear (GitHub account of the project, telephone, team, meetings and rounds).
 
 ## Building
-- MCP connections: first Gmail, Trello, Figma (owner, 2026-12-02). One pattern for every connection: choose it, click the link, sign in, paste the code back on our screen. For Claude the box is Claude's own login shown in the page, so the office never sees the key (Anthropic's rule). Gmail and Trello come from claude.ai's connectors, which rooms see only with the full Claude login (checked 2026-12-02: the setup-token sees none), so this waits on the one-day login test. Actions that write or delete go to the desk.
+- Connections: Figma (read only, key pasted) done; the office keeps the key and calls it, rooms only ask, per-room switch. Trello is built and waits for the project's public Trello key (owner creates it at trello.com/power-ups/admin). Gmail waits for the full Claude login (claude.ai connector); when rooms move to it, check that `--strict-mcp-config` keeps the claude.ai connectors out unless we give them the desk too. Figma writing needs Figma's own OAuth server: revisit when Claude Code can sign in to it without a terminal.
 - Password screen instead of the long link; remote access (Tailscale, own domain through Cloudflare Access).
 - Windows: test through WSL, then a one-click installer. Mac: a wall of its own.
 
