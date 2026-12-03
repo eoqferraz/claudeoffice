@@ -7,7 +7,7 @@
 <script>{ let t; try { t = localStorage.theme; } catch {} document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }</script>
 <link rel="stylesheet" href="/top.css">
 <style>
-  :root { --taco:#b5713a; --taco2:#9c5d2c; --lousa:#24574a; --azulejo:#2a6a96; --mostarda:#e8ab2e; --carbono:#262a52; --reboco:#cfe2da; --chao:#8fb4bd; --papel:#fbfdfc; --tijolo:#b53c32; --corr:#cfd9dc; --rug:#b7c6cb; --ink:#262a52; --soft:#dfeaea; --tint:#e6f0ee; --warm:#fff8e2; --alert:#fdecea; --past:#bfdccb; --sel:#fbe7b6; --field:#fff; --bad:#b53c32; color-scheme: light; }
+  :root { --taco:#e6cba4; --taco2:#dcbc90; --lousa:#24574a; --azulejo:#2a6a96; --mostarda:#e8ab2e; --carbono:#262a52; --reboco:#cfe2da; --chao:#8fb4bd; --papel:#fbfdfc; --tijolo:#b53c32; --corr:#cfd9dc; --rug:#b7c6cb; --ink:#262a52; --soft:#dfeaea; --tint:#e6f0ee; --warm:#fff8e2; --alert:#fdecea; --past:#bfdccb; --sel:#fbe7b6; --field:#fff; --bad:#b53c32; color-scheme: light; }
   [data-theme=dark] { --corr:#3a4a52; --rug:#2f3d45; --chao:#16242b; --papel:#1c262d; --ink:#e4ecea; --soft:#2f3d45; --tint:#25323a; --warm:#3a331c; --alert:#43221f; --past:#25503f; --sel:#5a4715; --field:#11191e; --bad:#ff9a8f; color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -22,7 +22,7 @@
   #zoom { position: fixed; right: 356px; bottom: 14px; z-index: 4; display: flex; gap: 6px; align-items: center; background: var(--papel); padding: 6px 10px; border-radius: 6px; box-shadow: 0 2px 8px #0004; } #zoom button { min-width: 44px; min-height: 40px; padding: 4px 10px; font-weight: 700; } #zoom input { width: 150px; padding: 0; border: 0; accent-color: var(--azulejo); } #zoom output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
   .hit { cursor: pointer; outline: none; } .hit:focus-visible { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 3px var(--mostarda)); }
   .hit:hover > .floor, .hit:focus-visible > .floor { stroke: var(--mostarda); stroke-width: 5; }
-  .walker { pointer-events: none; } .walker.boss { pointer-events: auto; } .walker.steps .person { animation: d .28s ease-in-out infinite alternate; }
+  .walker { pointer-events: none; } .walker.boss { pointer-events: auto; } .walker.steps .person { animation: d .28s ease-in-out infinite alternate; } .walker.steps .lg.l { animation: lg .28s ease-in-out infinite alternate; } .walker.steps .lg.r { animation: lg .28s ease-in-out infinite alternate-reverse; } @keyframes lg { from { transform: translateY(-1.5px); } to { transform: translateY(.5px); } }
   .rest { pointer-events: auto; } .pose { transition: transform .6s; } .pose.lie { transform: translate(-14px, -12px) rotate(72deg); } .pose.sit { transform: translate(0, -6px); } .pose .cup, .pose .talk { opacity: 0; transition: opacity .4s; } .pose .book { opacity: 0; } .pose.read .book { opacity: 1; } .pose.cup .cup, .pose.talk .talk { opacity: 1; } .pose.cup .cup { animation: sip 3.4s ease-in-out 3s infinite; } @keyframes sip { 0%, 60%, 100% { transform: none; } 75%, 88% { transform: translate(-6px, -12px); } } .steam { animation: steam 2s ease-in-out infinite; } @keyframes steam { 50% { opacity: .2; } } .pose.talk .talk { animation: chat 4.5s ease-in-out infinite 3s; } @keyframes chat { 0%, 45%, 100% { opacity: 1; } 55%, 90% { opacity: 0; } } .tap { cursor: pointer; } .glow:hover, .glow:focus-visible { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 8px var(--mostarda)) brightness(1.12); } .led { animation: led 1.6s steps(2) infinite; } @keyframes led { 50% { opacity: .25; } } .scroll { overflow-x: auto; } .scroll table { border-collapse: collapse; width: 100%; } .scroll td, .scroll th { text-align: left; padding: 6px 10px 6px 0; border-top: 1px solid var(--soft); vertical-align: top; }
   .types { animation: d .45s ease-in-out infinite alternate; } @keyframes d { to { transform: translateY(-2px); } }
   aside { background: var(--papel); padding: 18px; overflow-y: auto; }
@@ -61,7 +61,7 @@
   @media (max-width: 800px) { #zoom { right: 10px; bottom: 76px; padding: 4px; } #zoom input, #zoom output, #zFit { display: none; } }
   @media (max-width: 800px) { aside { max-height: 45vh; overflow-y: auto; } body { padding-bottom: 76px; } dialog { max-height: calc(100dvh - 150px); } }
   @media (max-width: 800px) { body { grid-template: auto auto 75vh / 1fr; height: auto; } aside { order: 1; } main { order: 2; } button { min-height: 44px; } label.line { padding: 8px 0; } input[type=radio], input[type=checkbox] { width: 20px; height: 20px; flex: none; } #cBox { height: 40vh; } .three { grid-template-columns: 1fr; } #wText { font-size: 16px; } }
-  @media (prefers-reduced-motion: reduce) { .types, .spin, .steam, .pose .cup, .pose .talk, .led, .walker.steps .person { animation: none !important; } .pose, .pose * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .types, .spin, .steam, .pose .cup, .pose .talk, .led, .walker.steps .person, .walker.steps .lg { animation: none !important; } .pose, .pose * { transition: none !important; } }
 </style>
 <header class="top"></header>
 <div id="newBar" role="status" hidden><b data-i18n="update_is"></b><button id="bNewVer" data-i18n="update_do"></button><span class="err" id="eNewVer" role="alert"></span></div>
@@ -133,13 +133,42 @@ const right = (X, Y, x1, x2, z1, z2, c) => poly([[X + x1, Y, z1], [X + x2, Y, z1
 const left = (X, Y, y1, y2, z1, z2, c) => poly([[X, Y + y1, z1], [X, Y + y2, z1], [X, Y + y2, z2], [X, Y + y1, z2]], c);
 const wr = (X, Y, x, z, size, txt, fill, bold) => { const [a, b] = P(X + x, Y, z); return el('text', { transform: `matrix(.866 .5 0 1 ${a} ${b})`, 'font-size': size, fill, 'font-weight': bold ? 700 : 400 }, txt); };
 const wl = (X, Y, y, z, size, txt, fill, bold) => { const [a, b] = P(X, Y + y, z); return el('text', { transform: `matrix(.866 -.5 0 1 ${a} ${b})`, 'font-size': size, fill, 'font-weight': bold ? 700 : 400 }, txt); };
-function person(c, paper, star) {
-  const g = el('g', {}, el('ellipse', { rx: 10, ry: 5, fill: '#0003' }), el('path', { d: 'M-8 0V-17Q-8 -25 0 -25Q8 -25 8 -17V0Q0 4 -8 0Z', fill: c }),
-    el('circle', { cy: -31, r: 7.5, fill: ['#8d5a3b', '#c98d64', '#5d3a26', '#e3b58f'][c.length % 2 + c.charCodeAt(5) % 2 * 2] }), el('path', { d: 'M-8 -32Q-7 -40 0 -40Q8 -40 8 -32Q3 -36 -8 -32Z', fill: '#2b1d18' }));
-  g.setAttribute('class', 'person');
-  if (star) g.append(el('path', { d: 'M0 -22l2 4 4 .5-3 3 1 4-4-2-4 2 1-4-3-3 4-.5z', fill: '#e8ab2e' }));
-  if (paper) g.append(el('rect', { x: 5, y: -22, width: paper === 'laptop' ? 14 : 11, height: paper === 'note' ? 11 : paper === 'laptop' ? 9 : 14, fill: paper === 'note' ? '#ffd84d' : paper === 'laptop' ? '#aeb8be' : '#fff', stroke: '#262a52', transform: 'rotate(8 5 -22)' }));
-  return g;
+// people: one look per agent (skin, hair, hairstyle) from its colour, always the same
+const SKIN = ['#f1c7a3', '#d9a07a', '#a86b48', '#6e4630'], HAIR = ['#2b1d18', '#5a3a22', '#b9762f', '#1f1f2b', '#8a8f99', '#d8b25a'];
+const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function shade(c, k) { const n = parseInt(c.slice(1, 7), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k))); return '#' + [n >> 16, n >> 8 & 255, n & 255].map(v => f(v).toString(16).padStart(2, '0')).join(''); }
+const hold = (g, paper) => { if (paper) g.append(el('rect', { x: 6, y: -21, width: paper === 'laptop' ? 14 : 10, height: paper === 'note' ? 10 : paper === 'laptop' ? 9 : 13, rx: 1, fill: paper === 'note' ? '#ffd84d' : paper === 'laptop' ? '#aeb8be' : '#fff', stroke: '#262a52', 'stroke-width': .8, transform: 'rotate(8 6 -21)' })); return g; };   // what is in the hand: also seen from behind
+function person(c, paper, star, key = c, back = false) {
+  const h = hash(key), skin = SKIN[h % 4], hair = h % 4 > 1 && (h >>> 3) % 6 === 1 ? HAIR[0] : HAIR[(h >>> 3) % 6], style = (h >>> 6) % 5, pants = '#343a52';
+  const g = el('g', { class: 'person' });
+  g.append(el('ellipse', { cy: 1, rx: 11, ry: 4, fill: '#0002' }));
+  if (style === 3) g.append(el('path', { d: 'M-9.5 -33Q-11 -16 -6 -15H6Q11 -16 9.5 -33Z', fill: hair }));   // long hair, behind
+  g.append(el('g', { class: 'lg l' }, el('rect', { x: -6, y: -12, width: 5, height: 11, rx: 2.5, fill: pants }), el('ellipse', { cx: -3.6, cy: -.6, rx: 3.6, ry: 2, fill: '#1d2030' })));
+  g.append(el('g', { class: 'lg r' }, el('rect', { x: 1, y: -12, width: 5, height: 11, rx: 2.5, fill: shade(pants, .85) }), el('ellipse', { cx: 3.6, cy: -.6, rx: 3.6, ry: 2, fill: '#1d2030' })));
+  g.append(el('path', { d: 'M-8.5 -10Q-9.5 -22 -6 -24.5Q0 -27 6 -24.5Q9.5 -22 8.5 -10Q0 -7.5 -8.5 -10Z', fill: c }));   // body
+  g.append(el('path', { d: 'M0 -26Q6 -26 6 -24.5Q9.5 -22 8.5 -10Q4 -8.6 0 -8.6Z', fill: '#0000001c' }));   // side in shade
+  if (!back) g.append(el('path', { d: 'M-3.2 -25.4L0 -21L3.2 -25.4Z', fill: '#fff' }));   // collar
+  g.append(...[c, '#0003'].map(k => el('path', { d: 'M-8 -22Q-11 -17 -9.6 -12.5', stroke: k, 'stroke-width': 3.6, fill: 'none', 'stroke-linecap': 'round' })), el('circle', { cx: -9.5, cy: -12, r: 2, fill: skin }));
+  g.append(...[c, '#0003'].map(k => el('path', { d: 'M8 -22Q11 -17 9.6 -12.5', stroke: k, 'stroke-width': 3.6, fill: 'none', 'stroke-linecap': 'round' })), el('circle', { cx: 9.5, cy: -12, r: 2, fill: skin }));
+  g.append(el('rect', { x: -2.2, y: -28.5, width: 4.4, height: 4, fill: shade(skin, .9) }));   // neck
+  g.append(el('circle', { cx: -8.6, cy: -34, r: 2, fill: shade(skin, .92) }), el('circle', { cx: 8.6, cy: -34, r: 2, fill: shade(skin, .92) }));   // ears
+  g.append(el('ellipse', { cy: -35, rx: 8.6, ry: 8.8, fill: skin }));
+  if (back) { g.append(el('path', { d: 'M-9 -32Q-10 -45 0 -45Q10 -45 9 -32Q5 -29.6 0 -29.8Q-5 -29.6 -9 -32Z', fill: hair }), el('path', { d: 'M-5 -41.5Q0 -44 5 -41.5', stroke: '#ffffff30', 'stroke-width': 1.6, fill: 'none', 'stroke-linecap': 'round' })); if (style === 2) g.append(el('circle', { cx: 0, cy: -44, r: 3.6, fill: hair })); if (style === 3) g.append(el('path', { d: 'M-9.2 -36Q-9.6 -24 -6 -23H6Q9.6 -24 9.2 -36Z', fill: hair })); if (style === 4) for (const [x, y] of [[-6, -40], [0, -42], [6, -40], [-7.6, -33], [7.6, -33], [0, -30.5]]) g.append(el('circle', { cx: x, cy: y, r: 3.4, fill: hair })); return hold(g, paper); }   // seen from behind: facing the screen
+  g.append(el('ellipse', { cx: -3, cy: -34.2, rx: 1.1, ry: 1.5, fill: '#262a35' }), el('ellipse', { cx: 3, cy: -34.2, rx: 1.1, ry: 1.5, fill: '#262a35' }));
+  g.append(el('circle', { cx: -5, cy: -31.4, r: 1.6, fill: '#f08a7a', opacity: .35 }), el('circle', { cx: 5, cy: -31.4, r: 1.6, fill: '#f08a7a', opacity: .35 }));
+  g.append(el('path', { d: 'M-1.8 -30.6Q0 -29.4 1.8 -30.6', stroke: '#7a3b2e', 'stroke-width': .9, fill: 'none', 'stroke-linecap': 'round' }));
+  const top = [
+    'M-8.8 -35Q-9.4 -44.5 0 -44.5Q9.4 -44.5 8.8 -35Q6 -40 -1 -39.2Q-6 -38.6 -8.8 -35Z',   // short
+    'M-8.8 -34Q-9.6 -45 1 -44.6Q9.6 -44 8.8 -34Q7.4 -39.4 2 -40.4Q-3 -37.6 -8.8 -34Z',   // side part
+    'M-8.8 -35Q-9.4 -44.5 0 -44.5Q9.4 -44.5 8.8 -35Q4 -39.5 -8.8 -35Z',   // bun (bun added below)
+    'M-9.4 -33Q-10 -45 0 -45Q10 -45 9.4 -33Q8 -40 0 -40.4Q-8 -40 -9.4 -33Z',   // long, front
+    '',   // curly: circles
+  ][style];
+  if (top) g.append(el('path', { d: top, fill: hair }));
+  if (style === 2) g.append(el('circle', { cx: 0, cy: -46, r: 3.6, fill: hair }));
+  if (style === 4) for (const [x, y] of [[-7, -38], [-4, -42], [0, -43.5], [4, -42], [7, -38], [-8.4, -34], [8.4, -34]]) g.append(el('circle', { cx: x, cy: y, r: 3.4, fill: hair }));
+  if (star) g.append(el('path', { d: 'M-4.6 -19.5l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z', fill: '#f2c14e', stroke: '#9c6b12', 'stroke-width': .5 }));
+  return hold(g, paper);
 }
 const hit = (label, id, fn) => { const g = el('g', { class: 'hit', tabindex: 0, role: 'button', 'data-k': id, 'aria-label': label }); g.onclick = e => { e.stopPropagation(); fn(); }; g.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === g) { e.preventDefault(); fn(); } }; return g; };
 const H = 1.9, GLASS = ['#a9c9d6cc', '#86aebdcc', '#6f97a6cc'];   // low inner walls
@@ -219,9 +248,9 @@ function hover(g, p, a) {
   g.onclick = e => { e.stopPropagation(); tip.hidden = true; crew(p).includes(a) ? openAgent(p.name, a) : openRoom(p.name); };
 }
 const coming = new Set();   // walking back to their desk
-function worker(a, p, px, py, i, wx, wy) {
+function worker(a, p, px, py, i, wx, wy, back) {
   const id = `${p.name}:${a}`; deskAt[id] = [px, py, wx, wy]; if (resting.has(id)) return el('g');   // the chair is empty
-  const on = p.acting?.includes(a), who = person(color(a), holds(p, a) ? 'note' : false, a === 'chief'), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
+  const on = p.acting?.includes(a), who = person(color(a), holds(p, a) ? 'note' : false, a === 'chief', color(a), back), g = el('g', { transform: `translate(${px} ${py})`, class: 'who' + (on ? ' on' : '') }, who);
   if (on) { who.setAttribute('class', 'person types'); who.style.animationDelay = `${-i * .13}s`; g.append(gear()); }
   g.dataset.w = id; if (coming.has(id)) g.style.visibility = 'hidden'; hover(g, p, a);
   return g;
@@ -230,10 +259,10 @@ function desk(x, y, a, p, i) {   // seen from the front: the person sits behind 
   const [px, py] = P(x + .7, y - .15); return [worker(a, p, px, py, i, x + .7, y - .15), box(x, y + .1, 0, 1.5, .85, .9, a === 'chief' ? DARK : WOOD), screen(x + .42, y + .3, p.acting?.includes(a))];
 }
 function deskBack(x, y, a, p, i) {   // the other side of the island: the person has their back to us
-  const [px, py] = P(x + .7, y + 1.15); return [box(x, y, 0, 1.5, .85, .9, WOOD), screen(x + .42, y + .15, false), chair(x + .45, y + 1.0), worker(a, p, px, py, i, x + .7, y + 1.15)];
+  const [px, py] = P(x + .7, y + 1.15); return [box(x, y, 0, 1.5, .85, .9, WOOD), screen(x + .42, y + .15, false), chair(x + .45, y + 1.0), worker(a, p, px, py, i, x + .7, y + 1.15, true)];
 }
 function visitorDesk(x, y, p, i, back) {   // empty; who comes brings a laptop
-  const a = guests[p.name], py = y + (back ? 1.15 : -.15), [qx, qy] = P(x + .7, py), who = a ? worker(a, p, qx, qy, i, x + .7, py) : null, top = [box(x, y + (back ? 0 : .1), 0, 1.5, .85, .9, WOOD)];
+  const a = guests[p.name], py = y + (back ? 1.15 : -.15), [qx, qy] = P(x + .7, py), who = a ? worker(a, p, qx, qy, i, x + .7, py, back) : null, top = [box(x, y + (back ? 0 : .1), 0, 1.5, .85, .9, WOOD)];
   if (a && !coming.has(`${p.name}:${a}`)) { const u = x + .45, v = y + (back ? .2 : .35), f = back ? v : v + .4; top.push(poly([[u, v, .92], [u + .6, v, .92], [u + .6, v + .4, .92], [u, v + .4, .92]], '#c9d1d6', { stroke: '#8a969c' }), poly([[u, f, .92], [u + .6, f, .92], [u + .6, f + (back ? -.08 : .08), 1.36], [u, f + (back ? -.08 : .08), 1.36]], back ? '#8ff0b0' : '#aeb8be', { stroke: '#e4eaed', 'stroke-width': 1.5 })); }
   return back ? [...top, ...(who ? [who] : [])] : [...(who ? [who] : []), ...top];
 }
