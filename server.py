@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, unquote, urlsplit
-import base64, errno, ipaddress, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
+import base64, errno, http.client, ipaddress, urllib.error, urllib.parse, urllib.request, fcntl, fnmatch, hashlib, hmac, json, os, re, secrets, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, threading, time, unicodedata
 import wall
 
 DEMO = '--demo' in sys.argv
@@ -779,7 +779,7 @@ def change_agent(proj, ag, act):
 
 def walled():
     """Rooms open inside the wall when the computer can do it and the owner gave the rooms a key."""
-    return not DEMO and not wall.off() and bool(wall.key(DATA)) and wall.works()
+    return not DEMO and not wall.off() and (bool(wall.key(DATA)) or wall.gateway(DATA) is not None) and wall.works()
 
 
 def office_cmd():
@@ -2917,7 +2917,7 @@ ARGV = []
 # ---------- connections ----------
 GH_APP = 'Ov23liBQD82tSvUVfZSM'
 GH_SENDS = True   # off: the GitHub card is hidden and no key is kept   # GH_APP is the public id of the GitHub app of the project: no secret exists
-KID = re.compile(r'github(\.[A-Za-z0-9][A-Za-z0-9_-]{0,39})?|figma|trello')
+KID = re.compile(r'github(\.[A-Za-z0-9][A-Za-z0-9_-]{0,39})?|figma|trello|omniroute')
 FLOWS = {}   # connecting now, in memory only: a restart starts it again
 
 
@@ -3008,6 +3008,106 @@ def mcp_key(d):
         b.setdefault('conns', {})[i] = {'login': who, 'at': now()}
         if old != who: off_everywhere(b, i)   # another account: each room is turned on again by the person
     return 200, connections()
+
+
+# ---------- OmniRoute: the rooms' model through a gateway the person runs; its key never enters a room ----------
+LLM_HOME = 'http://127.0.0.1:20128'   # OmniRoute's own default
+LLM_TOKEN = re.compile(r'[A-Za-z0-9._~+/=-]{8,400}')
+LLM_MODEL = re.compile(r'[A-Za-z0-9._:/@+-]{1,100}')
+LLM_PATHS = ('/v1/messages', '/v1/messages/count_tokens', '/v1/models')
+
+
+def llm_base(v):
+    """Where OmniRoute answers: this computer over http, or a site over https. Never a link with a name, a password or a question in it."""
+    if v is not None and not isinstance(v, str): raise Err(400, 'llm_bad_base')
+    v = (v or '').strip() or LLM_HOME
+    v = v.rstrip('/'); v = v[:-3] if v.endswith('/v1') else v
+    try: u = urlsplit(v); host, port = (u.hostname or ''), u.port
+    except ValueError: raise Err(400, 'llm_bad_base')
+    if u.username or u.password or u.query or u.fragment or u.path or len(v) > 200 or '@' in u.netloc: raise Err(400, 'llm_bad_base')
+    if u.scheme == 'http':
+        if host not in ('127.0.0.1', 'localhost') or not port or ARGV and str(port) == ARGV[1]: raise Err(400, 'llm_bad_base')   # never the office itself
+        return f'http://127.0.0.1:{port}'   # no name to look up
+    if u.scheme != 'https' or not re.fullmatch(r'([a-z0-9-]+\.)+[a-z]{2,}', host): raise Err(400, 'llm_bad_base')   # a site's name: no address, so no 127.1 or 0x7f.0.0.1
+    # ponytail: a name is not looked up here; only the owner types it and TLS must match. Pin the address if rooms ever choose it
+    return f'https://{host}' + (f':{port}' if port else '')
+
+
+def llm_conn(base, timeout):
+    """http.client: no redirect is ever followed, no proxy is ever used."""
+    u = urlsplit(base)
+    return (http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection)(u.hostname, u.port, timeout=timeout)
+
+
+def llm_view():
+    k = load_key('omniroute')
+    return {'base': k.get('base'), 'model': k.get('model') or ''} if k else None
+
+
+def llm_key(d):
+    """The OmniRoute key the person made in its dashboard. Checked with OmniRoute before it is kept."""
+    if DEMO: raise Err(400, 'bad_request')
+    v, m = d.get('value'), d.get('model') or ''
+    if not isinstance(v, str) or not LLM_TOKEN.fullmatch(v.strip()): raise Err(400, 'llm_bad_key')
+    if not isinstance(m, str) or m.strip() and not LLM_MODEL.fullmatch(m.strip()): raise Err(400, 'llm_bad_model')
+    base = llm_base(d.get('base'))
+    try:
+        c = llm_conn(base, 15); c.request('GET', '/v1/models', headers={'Authorization': 'Bearer ' + v.strip(), 'User-Agent': 'claudeoffice'}); code = c.getresponse().status; c.close()
+    except (OSError, ValueError, http.client.HTTPException): raise Err(502, 'llm_down')
+    if code in (401, 403): raise Err(400, 'llm_bad_key')
+    if code != 200: raise Err(502, 'llm_down')
+    save_key('omniroute', {'token': v.strip(), 'base': base, 'model': m.strip()})
+    with board(rev=False) as b: b.setdefault('conns', {})['omniroute'] = {'at': now()}
+    return 200, connections()
+
+
+class LlmDoor(BaseHTTPRequestHandler):
+    """The room's model requests: the path and a few headers pass, the room's own key is dropped, the office's goes in."""
+    timeout = 3700
+    def log_message(self, *a): pass   # nothing of a request is written anywhere
+    def fail(self, code, msg):
+        body = json.dumps({'type': 'error', 'error': {'type': 'api_error', 'message': msg}}).encode()
+        self.send_response(code); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(body))); self.send_header('Connection', 'close'); self.end_headers(); self.wfile.write(body)
+    def do_GET(self): self.go(None)
+    def do_POST(self):
+        try: n = int(self.headers.get('Content-Length', ''))
+        except ValueError: return self.fail(411, 'length required')
+        if not 0 <= n <= 16 << 20: return self.fail(413, 'too large')
+        self.go(self.rfile.read(n))
+    def go(self, body):
+        u = urlsplit(self.path)
+        if u.path not in LLM_PATHS or (body is None) != (u.path == '/v1/models') or u.query not in ('', 'beta=true') or u.fragment: return self.fail(404, 'not here')
+        k = load_key('omniroute')
+        if not k: return self.fail(503, 'OmniRoute is not connected in the office')
+        h = {n: self.headers[n] for n in ('Content-Type', 'Accept', 'anthropic-version', 'anthropic-beta') if self.headers.get(n)}
+        h |= {'Authorization': 'Bearer ' + k['token'], 'User-Agent': 'claudeoffice'}
+        c = llm_conn(k['base'], 3700)
+        try: c.request('POST' if body is not None else 'GET', u.path + ('?' + u.query if u.query else ''), body=body, headers=h); r = c.getresponse()
+        except (OSError, ValueError, http.client.HTTPException): c.close(); return self.fail(502, 'OmniRoute did not answer')
+        try:
+            self.send_response(r.status)
+            for n in ('Content-Type', 'Retry-After', 'request-id'):
+                if r.getheader(n): self.send_header(n, r.getheader(n))
+            self.send_header('Connection', 'close'); self.end_headers()
+            while x := r.read1(65536): self.wfile.write(x); self.wfile.flush()
+        except (OSError, http.client.HTTPException): pass
+        finally: c.close()
+
+
+LLM_SLOTS = threading.BoundedSemaphore(8)   # all rooms together: 8 requests of up to 16 MB in memory at most
+
+
+def llm_pass(c, slots):
+    try:
+        with c:
+            if not LLM_SLOTS.acquire(blocking=False): return
+            try: LlmDoor(c, ('room', 0), None)
+            finally: LLM_SLOTS.release()
+    except OSError: pass
+    finally: slots.release()
+
+
+wall.LLM = llm_pass
 
 
 def off_everywhere(b, i):
@@ -3167,6 +3267,11 @@ def connect_cancel(d):
 
 def disconnect(d):
     i = d.get('id')
+    if i == 'omniroute':
+        if d.get('confirm') is not True: raise Err(400, 'bad_request')
+        drop_key(i)
+        with board(rev=False) as b: b.setdefault('conns', {}).pop(i, None)
+        return 200, connections()
     if i in API:
         if d.get('confirm') is not True: raise Err(400, 'bad_request')
         if i == 'trello' and load_key(i):
@@ -3189,7 +3294,7 @@ def connections():
     b = load_board(); conns = b.get('conns', {}); git = b.get('git', {})
     k = load_key('github'); view = lambda r, g: {'name': r, 'on': g.get('mode') == 'general', 'error': g.get('error'), 'url': 'https://github.com/' + g['full_name'] if g.get('full_name') and g.get('uid') == (k or {}).get('uid') else None, 'at': g.get('at'), 'waiting': bool(g.get('pending'))}
     return {'ghLater': not GH_SENDS, 'github': conns.get('github') if k else None, 'projects': [view(r, git.get(r, {})) for r in projects()] if k else [],
-            'claude': {'key': bool(wall.key(DATA)), 'who': PLAN['who']}, **{i: conns.get(i) if load_key(i) else None for i in API}, 'trelloLater': not TRELLO_KEY, 'links': {'figma': 'https://www.figma.com/settings', 'trello': 'https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&name=claudeoffice&key=' + TRELLO_KEY}, 'bots': bool(bots()), 'flows': [flow_view(f) for f in FLOWS.values() if f['state'] in ('waiting', 'confirm')]}
+            'claude': {'key': bool(wall.key(DATA)), 'who': PLAN['who']}, 'omniroute': llm_view(), **{i: conns.get(i) if load_key(i) else None for i in API}, 'trelloLater': not TRELLO_KEY, 'links': {'figma': 'https://www.figma.com/settings', 'trello': 'https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&name=claudeoffice&key=' + TRELLO_KEY}, 'bots': bool(bots()), 'flows': [flow_view(f) for f in FLOWS.values() if f['state'] in ('waiting', 'confirm')]}
 
 
 # ---------- Claude's own full login (Gmail, Trello and the other claude.ai connectors need it) ----------
@@ -3481,7 +3586,7 @@ ROUTES = {'/api/project': lambda d: create_project(d.get('name'), d.get('agents'
           '/api/open': lambda d: open_room(d.get('project')), '/api/kanban': save_kanban, '/api/decide': decide, '/api/instruct': instruct,
           '/api/discard': discard, '/api/start': start, '/api/permission': permission,
           '/api/job/new': request, '/api/reopen': reopen,
-          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/mcp/key': mcp_key, '/api/mcp/room': mcp_room, '/api/doubt': doubt, '/api/github/keep': gh_keep, '/api/claude/login': claude_login, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
+          '/api/job/answer': job_answer, '/api/job/approve': job_approve, '/api/job/correct': job_correct, '/api/job/cancel': job_cancel, '/api/job/checks': job_checks, '/api/job/accept': job_accept, '/api/job/undo': job_undo, '/api/secret': secret, '/api/restore': restore, '/api/job/continue': job_continue, '/api/meeting/close': close_by_director, '/api/panic': panic, '/api/floor': save_floor, '/api/sync': save_sync, '/api/connect': connect, '/api/connect/ok': connect_ok, '/api/connect/cancel': connect_cancel, '/api/disconnect': disconnect, '/api/mcp/key': mcp_key, '/api/llm/key': llm_key, '/api/mcp/room': mcp_room, '/api/doubt': doubt, '/api/github/keep': gh_keep, '/api/claude/login': claude_login, '/api/round': save_round, '/api/sync/now': meet_now, '/api/suggestion': suggestion, '/api/restart': restart, '/api/outside': set_outside, '/api/folder': show_folder, '/api/box': make_box, '/api/box/remove': drop_box, '/api/resume': resume, '/api/new': new_terminal, '/api/kill': kill}
 
 
 class H(BaseHTTPRequestHandler):

@@ -809,6 +809,54 @@ class Test(Base):
         self.assertEqual(self.post('/api/disconnect', id='github')[0], 400); self.assertIsNone(self.post('/api/disconnect', id='github', confirm=True)[1]['github']); self.assertFalse(os.path.exists(s.DATA + '/keys/github.json'))
         self.post('/api/settings', language='en', git_name='', git_email='')
 
+    def test_omniroute(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import wall
+        KEY, seen = 'sk-omni-' + 'o' * 30, []
+        class Up(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def answer(self):
+                n = int(self.headers.get('Content-Length') or 0); body = self.rfile.read(n); seen.append((self.command, self.path, dict(self.headers), body))
+                if self.headers.get('Authorization') != 'Bearer ' + KEY: self.send_response(401); self.end_headers(); return
+                if self.path.startswith('/v1/messages?beta=true') and b'redirect' in body: self.send_response(302); self.send_header('Location', 'http://evil/'); self.end_headers(); return
+                self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('X-Secret-Header', 'no'); self.end_headers()
+                for x in (b'event: a\n\n', b'event: b\n\n'): self.wfile.write(x); self.wfile.flush()
+            do_GET = do_POST = answer
+        up = ThreadingHTTPServer(('127.0.0.1', 0), Up); threading.Thread(target=up.serve_forever, daemon=True).start(); self.addCleanup(up.shutdown)
+        base = f'http://localhost:{up.server_port}/v1/'
+        for ok, want in ((None, s.LLM_HOME), ('', s.LLM_HOME), (base, f'http://127.0.0.1:{up.server_port}'), ('https://omni.example.com/v1', 'https://omni.example.com'), ('https://omni.example.com:8443', 'https://omni.example.com:8443')): self.assertEqual(s.llm_base(ok), want)
+        for bad in ('http://example.com:20128', 'http://localhost', 'file:///etc/passwd', 'https://u:p@omni.example.com', 'https://omni.example.com/x', 'https://omni.example.com?a=1', 'http://localhost.evil:20128', 'https://10.0.0.1', 'https://192.168.0.1', 'https://127.1', 'https://0x7f.0.0.1', 'https://8.8.8.8', 'ftp://omni.example.com', 'https://localhost', 3):
+            self.assertRaises(s.Err, s.llm_base, bad)
+        old = s.ARGV[:]; s.ARGV[:] = ['127.0.0.1', '8123']; self.addCleanup(s.ARGV.__setitem__, slice(None), old); self.assertRaises(s.Err, s.llm_base, 'http://127.0.0.1:8123')   # never the office itself
+        self.assertIsNone(wall.gateway(s.DATA))
+        self.assertEqual(self.post('/api/llm/key', value='sk-omni-' + 'x' * 30, base=base)[1]['error'], 'llm_bad_key'); self.assertIsNone(s.load_key('omniroute'))   # OmniRoute said no: nothing kept
+        self.assertEqual(self.post('/api/llm/key', value=KEY, base='http://127.0.0.1:1')[1]['error'], 'llm_down')
+        for bad in ({'value': 'a b c d e f g h'}, {'value': KEY, 'model': 'a b'}, {'value': KEY, 'base': 'http://example.com:1'}): self.assertEqual(self.post('/api/llm/key', **bad)[0], 400, bad)
+        r = self.post('/api/llm/key', value=KEY, base=base, model='claudeoffice'); self.assertEqual(r[1]['omniroute'], {'base': f'http://127.0.0.1:{up.server_port}', 'model': 'claudeoffice'}); self.assertNotIn(KEY, json.dumps(r[1]))
+        self.assertEqual(os.stat(s.DATA + '/keys/omniroute.json').st_mode & 0o777, 0o600); self.assertEqual(wall.gateway(s.DATA), 'claudeoffice')
+        def door(raw):
+            a, b = socket.socketpair(); slots = threading.BoundedSemaphore(1); slots.acquire(); th = threading.Thread(target=s.llm_pass, args=(b, slots)); th.start()
+            a.sendall(raw); out = b''
+            while x := a.recv(65536): out += x
+            th.join(5); a.close(); return out
+        seen.clear(); body = b'{"model":"x"}'
+        out = door(b'POST /v1/messages?beta=true HTTP/1.1\r\nHost: 127.0.0.1:4141\r\nContent-Type: application/json\r\nAuthorization: Bearer office\r\nx-api-key: room\r\nanthropic-version: 2023-06-01\r\nCookie: c=1\r\nContent-Length: %d\r\n\r\n' % len(body) + body)
+        self.assertIn(b' 200 ', out.split(b'\r\n')[0]); self.assertTrue(out.endswith(b'event: a\n\nevent: b\n\n')); self.assertNotIn(KEY.encode(), out); self.assertNotIn(b'X-Secret-Header', out)
+        m, path, h, got = seen[-1]; self.assertEqual((m, path, got, h['Authorization'], h['anthropic-version']), ('POST', '/v1/messages?beta=true', body, 'Bearer ' + KEY, '2023-06-01')); self.assertNotIn('x-api-key', {k.lower() for k in h}); self.assertNotIn('Cookie', h)   # the room's own key and the rest stay behind
+        out = door(b'POST /v1/messages?beta=true HTTP/1.1\r\nContent-Length: 8\r\n\r\nredirect'); self.assertIn(b' 302 ', out.split(b'\r\n')[0]); self.assertNotIn(b'evil', out)   # never followed, nor its address passed on
+        n = len(seen)
+        for raw in (b'POST /api/keys HTTP/1.1\r\nContent-Length: 0\r\n\r\n', b'GET /v1/messages HTTP/1.1\r\n\r\n', b'POST /v1/messages?x=1 HTTP/1.1\r\nContent-Length: 0\r\n\r\n', b'POST /v1/models HTTP/1.1\r\nContent-Length: 0\r\n\r\n', b'POST /v1/messages HTTP/1.1\r\n\r\n', b'GET /../v1/models HTTP/1.1\r\n\r\n'):
+            self.assertRegex(door(raw).split(b'\r\n')[0], rb' 4\d\d ', raw)
+        out = door(b'POST http://other/v1/messages HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}'); self.assertEqual(seen[-1][1], '/v1/messages'); n = len(seen)   # only the path goes on, never another address
+        self.assertEqual(len(seen), n)   # OmniRoute's dashboard and the rest are never reached
+        self.assertIn(b' 200 ', door(b'GET /v1/models HTTP/1.1\r\n\r\n').split(b'\r\n')[0])
+        with unittest.mock.patch.dict(os.environ, {'CLAUDEOFFICE_WALL': '1'}): self.assertTrue(s.walled() or not wall.works())   # OmniRoute alone opens the rooms
+        got = {}; put(s.DATA + '/claude-token', 'c' * 40); os.chmod(s.DATA + '/claude-token', 0o600); self.addCleanup(os.remove, s.DATA + '/claude-token')
+        with unittest.mock.patch.object(wall, 'works', lambda: True), unittest.mock.patch.object(wall, 'session', lambda *a: ['bwrap']), unittest.mock.patch.object(os, 'execvpe', lambda f, a, e: got.update(e)): wall.enter(s.DATA, 'cx', '/nowhere')
+        self.assertEqual((got['ANTHROPIC_BASE_URL'], got['ANTHROPIC_AUTH_TOKEN'], got['ANTHROPIC_DEFAULT_OPUS_MODEL']), ('http://127.0.0.1:4141', 'office', 'claudeoffice')); self.assertNotIn('CLAUDE_CODE_OAUTH_TOKEN', got); self.assertNotIn(KEY, json.dumps(got))   # saved OmniRoute wins, and its key stays out
+        self.assertEqual(self.post('/api/disconnect', id='omniroute')[0], 400); self.assertIsNone(self.post('/api/disconnect', id='omniroute', confirm=True)[1]['omniroute'])
+        self.assertIsNone(wall.gateway(s.DATA)); self.assertIn(b' 503 ', door(b'GET /v1/models HTTP/1.1\r\n\r\n').split(b'\r\n')[0])
+
     def test_connections_figma_and_trello(self):
         FIG, TRE, calls = 'figd_' + 'f' * 30, 'ATTA' + 't' * 40, []
         def fake(conn, path, method='GET', data=None, token=None):

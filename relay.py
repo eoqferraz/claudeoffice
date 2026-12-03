@@ -16,7 +16,7 @@ def both(a, b):
     a.close(); b.close()
 
 
-PORTS = {'/run/net/s': 3128, '/run/svc/mysql.sock': 3306}   # what exists inside the wall becomes a local port
+PORTS = {'/run/net/s': 3128, '/run/net/llm': 4141, '/run/svc/mysql.sock': 3306}   # what exists inside the wall becomes a local port
 
 
 def out(c, path):

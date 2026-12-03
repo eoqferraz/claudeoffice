@@ -766,7 +766,7 @@ function connCards(R) {
   const scope = h('p', {}, h('small', {}, t('gh_scope'), ' ', h('a', { href: 'https://github.com/settings/applications', target: '_blank', rel: 'noopener noreferrer', textContent: 'github.com/settings/applications' })));
   const gh = card('GitHub', t('gh_desc'), ...(g ? [h('p', {}, h('b', {}, t('gh_as', g.login))), ...(keep.length ? [h('h4', {}, t('gh_keep')), ...keep] : []), scope, h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('disconnect'), onclick: act($('eCon'), async () => { if (await sure(t('gh_drop_confirm'))) { connCards(await call('/api/disconnect', { id: 'github', confirm: true })); } }) }))]
     : [...warn, scope, h('div', { className: 'row' }, h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { const f = await call('/api/connect', { id: 'github' }); gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }) }))]), live);
-  const c = R.claude, cl = card('Claude', t('cl_desc'), h('p', {}, h('b', {}, c.key ? (c.who?.email ? t('gh_as', c.who.email) + (c.who.plan ? ` (${c.who.plan})` : '') : t('cl_on')) : t('cl_off'))), h('p', {}, h('small', {}, t(c.key ? 'cl_change' : 'no_key'))));
+  const c = R.claude, cl = card('Claude', t('cl_desc'), h('p', {}, h('b', {}, c.key ? (c.who?.email ? t('gh_as', c.who.email) + (c.who.plan ? ` (${c.who.plan})` : '') : t('cl_on')) : t('cl_off'))), h('p', {}, h('small', {}, t(R.omniroute ? 'cl_omni' : c.key ? 'cl_change' : 'no_key'))));
   const full = h('div', { 'aria-live': 'polite' }); cl.append(h('h4', {}, t('cl_full')), h('p', {}, h('small', {}, t('cl_full_desc'))), full); act($('eCon'), async () => clLogin(await call('/api/claude/login'), full))();
   const paste = id => {   // the same for every key: open their page, copy, paste here
     let go;
@@ -778,8 +778,18 @@ function connCards(R) {
          h('div', { className: 'row' }, go)]),
       h('p', {}, h('small', {}, t('conn_rooms'))));
   };
+  const omni = (() => {   // no Claude subscription: the rooms work through the person's own OmniRoute
+    const o = R.omniroute, f = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: false, id: 'k-omni' }), b = h('input', { type: 'text', spellcheck: false, id: 'k-omni-b', placeholder: 'http://127.0.0.1:20128', inputMode: 'url' }), m = h('input', { type: 'text', spellcheck: false, id: 'k-omni-m' });
+    const go = h('button', { type: 'button', textContent: t('connect'), onclick: act($('eCon'), async () => { if (!f.value.trim()) throw new Error(t('llm_bad_key')); go.disabled = true; try { connCards(await call('/api/llm/key', { value: f.value, base: b.value, model: m.value })); } finally { go.disabled = false; } }) });
+    for (const i of [f, b, m]) i.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+    return card('OmniRoute', t('conn_omni'), ...(o ? [h('p', {}, h('b', {}, t('conn_omni_on'))), h('p', {}, h('small', {}, o.base + (o.model ? ' · ' + o.model : ''))), h('p', {}, h('small', {}, t('conn_omni_drop'))), h('div', { className: 'row' }, h('button', { type: 'button', className: 'soft', textContent: t('disconnect'), onclick: act($('eCon'), async () => { if (await sure(t('conn_omni_drop_confirm'))) connCards(await call('/api/disconnect', { id: 'omniroute', confirm: true })); }) }))]
+      : [h('p', { className: 'err' }, t('conn_omni_warn')), h('ol', {}, h('li', {}, h('a', { href: 'https://github.com/diegosouzapw/OmniRoute', target: '_blank', rel: 'noopener noreferrer', textContent: t('conn_open_omni') })), h('li', {}, t('conn_omni_how')), h('li', {}, h('label', { htmlFor: f.id }, t('conn_paste')), f)),
+         h('details', {}, h('summary', {}, t('conn_omni_more')), h('label', { htmlFor: b.id }, t('conn_omni_base')), b, h('label', { htmlFor: m.id }, t('conn_omni_model')), m),
+         h('div', { className: 'row' }, go)]),
+      h('p', {}, h('small', {}, t('conn_omni_rooms'))));
+  })();
   const foc = document.activeElement?.dataset?.keep;
-  $('sConns').replaceChildren(cl, ...(R.ghLater ? [] : [gh]), paste('figma'), ...(R.trelloLater ? [] : [paste('trello')]), h('p', {}, h('small', {}, t('conn_gmail_later'))));
+  $('sConns').replaceChildren(cl, omni, ...(R.ghLater ? [] : [gh]), paste('figma'), ...(R.trelloLater ? [] : [paste('trello')]), h('p', {}, h('small', {}, t('conn_gmail_later'))));
   if (foc) $('sConns').querySelector(`[data-keep="${CSS.escape(foc)}"]`)?.focus();
   const f = R.flows.find(x => x.conn === 'github'); if (f && !g) { gh.querySelector('.row').hidden = true; ghFlow(f, live, again); }
 }

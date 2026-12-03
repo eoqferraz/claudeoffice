@@ -1,6 +1,6 @@
 """The wall around a room: it sees its project, its own home and the system's programs. No other project, no home of the
 owner, no network except the office's door. Uses bubblewrap (bwrap), which the installer puts on the computer."""
-import glob, ipaddress, os, shutil, socket, stat, subprocess, sys, threading
+import glob, ipaddress, json, os, shutil, socket, stat, subprocess, sys, threading
 from relay import both
 
 ROOT = os.path.dirname(os.path.realpath(__file__))
@@ -86,14 +86,27 @@ def env():
     return e | {k: proxy for k in ('HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy')}
 
 
-def key(data):
-    """The room's Claude key. None if absent or if others could read it."""
-    try: fd = os.open(os.path.join(data, 'claude-token'), os.O_RDONLY | os.O_NOFOLLOW)
+def mine(path, n=4096):
+    """A file only the owner can read. None if absent or if others could read it."""
+    try: fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError: return None
     with os.fdopen(fd) as f:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or st.st_uid != os.getuid(): return None
-        return f.read(4096).strip() or None
+        return f.read(n).strip() or None
+
+
+def key(data):
+    """The room's Claude key."""
+    return mine(os.path.join(data, 'claude-token'))
+
+
+def gateway(data):
+    """OmniRoute connected: the model chosen ('' for its own), else None. Its key stays with the office: the room talks to the office's door."""
+    t = mine(os.path.join(data, 'keys', 'omniroute.json'), 65536)
+    try: d = json.loads(t) if t else None
+    except ValueError: return None
+    return str(d.get('model') or '') if isinstance(d, dict) and isinstance(d.get('token'), str) else None
 
 
 def session(data, room, project, args):
@@ -110,9 +123,10 @@ def session(data, room, project, args):
 
 def enter(data, room, project, *args):
     """The room's pane. The key goes only in the environment: never in a file, an argument or a log."""
-    k = key(data)
-    if not k or not works(): sys.exit('The wall or the key is missing.')
-    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM', 'CLAUDEOFFICE_MARK') if n in os.environ} | {'CLAUDE_CODE_OAUTH_TOKEN': k, 'CLAUDE_CONFIG_DIR': '/claude', 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'MCP_TOOL_TIMEOUT': '3700000', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
+    g = gateway(data); k = None if g is not None else key(data)
+    if g is None and not k or not works(): sys.exit('The wall or the key is missing.')
+    who = {'CLAUDE_CODE_OAUTH_TOKEN': k} if k else {'ANTHROPIC_BASE_URL': f'http://127.0.0.1:{LLM_PORT}', 'ANTHROPIC_AUTH_TOKEN': 'office', **{f'ANTHROPIC_DEFAULT_{m}_MODEL': g for m in ('OPUS', 'SONNET', 'HAIKU') if g}}   # 'office' is no key: the office's door puts the real one
+    e = env() | {n: os.environ[n] for n in ('TERM', 'COLORTERM', 'CLAUDEOFFICE_MARK') if n in os.environ} | who | {'CLAUDE_CONFIG_DIR': '/claude', 'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC': '1', 'MCP_TOOL_TIMEOUT': '3700000', 'GIT_CONFIG_GLOBAL': '/office/room/gitconfig'}
     os.execvpe('bwrap', session(data, room, project, args), e)
 
 
@@ -124,24 +138,32 @@ def allowed(ip):
     # ponytail: IPv4 only; the many ways of writing an IPv4 inside IPv6 are not worth the risk
 
 
+LLM = None   # set by the server: answers the room's model requests (OmniRoute) with the key the room never sees
+LLM_PORT = 4141
+
+
 def door(folder, room):
     """The room's only way to the internet: encrypted sites (port 443), public addresses, never this computer or its network."""
     with LOCK:
         if room in DOORS: return
-        fd = os.open(folder, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW); s = socket.socket(socket.AF_UNIX); p = os.path.join(folder, 's')
+        fd = os.open(folder, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW); socks = []
         try:
-            if os.path.lexists(p): os.remove(p)
-            s.bind(f'/proc/self/fd/{fd}/s'); os.chmod(p, 0o600)
+            for n, fn in (('s', pass_), ('llm', LLM)):
+                if not fn: continue
+                s = socket.socket(socket.AF_UNIX); p = os.path.join(folder, n)
+                if os.path.lexists(p): os.remove(p)
+                s.bind(f'/proc/self/fd/{fd}/{n}'); os.chmod(p, 0o600); s.listen(MANY); socks.append((s, fn))
         finally: os.close(fd)
-        s.listen(MANY); DOORS[room] = s
-    slots = threading.BoundedSemaphore(MANY)
-    def loop():
-        while True:
-            try: c = s.accept()[0]
-            except OSError: return
-            if slots.acquire(blocking=False): threading.Thread(target=pass_, args=(c, slots), daemon=True).start()
-            else: c.close()
-    threading.Thread(target=loop, daemon=True).start()
+        DOORS[room] = socks[0][0]
+    for s, fn in socks:
+        slots = threading.BoundedSemaphore(MANY)
+        def loop(s=s, fn=fn, slots=slots):
+            while True:
+                try: c = s.accept()[0]
+                except OSError: return
+                if slots.acquire(blocking=False): threading.Thread(target=fn, args=(c, slots), daemon=True).start()
+                else: c.close()
+        threading.Thread(target=loop, daemon=True).start()
 
 
 def pass_(c, slots):
