@@ -400,6 +400,11 @@ function go(g, pts, then) {
   const now = performance.now(), wait = Math.min(8000, Math.max(0, queue_ - now)); queue_ = now + wait + 350; g.style.transform = px_(pts[0]);
   g._wait = setTimeout(() => { g.style.transform = px_(g._at); const r = g._run = g.animate(pts.map((p, i) => ({ transform: px_(p), offset: len[i] / all })), { duration: Math.min(16000, all / 4 * 1000) }); g.classList.add('steps'); r.onfinish = () => { g.classList.remove('steps'); then?.(); }; }, wait);
 }
+function restPose(p, a, what) {   // standing; the class of the pose comes when it arrives
+  const pose = el('g', { class: 'pose' }, person(color(a), false, a === 'chief')); if (p.live?.includes(a)) pose.append(gear()); if (what === 'cup') pose.append(cup()); if (what === 'read') pose.append(el('g', { class: 'book' }, el('path', { d: 'M-9 -20L0 -17L9 -20V-9L0 -6L-9 -9Z', fill: '#fff', stroke: '#2a6a96', 'stroke-width': 1.4 }), el('path', { d: 'M0 -17V-6', stroke: '#2a6a96' })));
+  if (what === 'talk') pose.append(el('g', { class: 'talk' }, el('path', { d: 'M6 -58h22q5 0 5 5v8q0 5 -5 5h-12l-6 6v-6h-4q-5 0 -5 -5v-8q0 -5 5 -5z', fill: '#fff', stroke: '#262a52' }), ...[10, 17, 24].map(x => el('circle', { cx: x, cy: -49, r: 2, fill: '#262a52' }))));
+  return pose;
+}
 function walk() {
   const want = new Map(), seats = SEATS;
   needs().filter(d => d.proj).slice(0, 8).forEach((d, i) => want.set(d.id, [d.proj, [bx[0] + 5.2 + i % 4 * .95, bx[1] + 4.6 + Math.floor(i / 4) * 1.2], true, `${d.proj}: ${d.text}`]));
@@ -412,10 +417,11 @@ function walk() {
     go(g, g._here ? [g._at, home] : route(home, g._room, g._at).reverse(), () => { g.remove(); if (w) { coming.delete(w); const s = document.querySelector(`[data-w="${CSS.escape(w)}"]`); if (s) s.style.visibility = ''; } });
   }
   for (const [id, [r, to, paper, title, idle]] of want) { let g = walking.get(id);
-    if (g) { if (g._at[0] !== to[0] || g._at[1] !== to[1]) { const h = idle?.[4]; go(g, !idle || !!g._here === !!h ? [g._at, to] : h ? route(to, r, g._at).reverse() : route(g._at, r, to)); g._here = h; } continue; }
-    if (idle) { const [p, a, what, q, in_] = idle, pose = el('g', { class: 'pose' }, person(color(a), false, a === 'chief')); if (p.live?.includes(a)) pose.append(gear()); if (what === 'cup') pose.append(cup()); if (what === 'read') pose.append(el('g', { class: 'book' }, el('path', { d: 'M-9 -20L0 -17L9 -20V-9L0 -6L-9 -9Z', fill: '#fff', stroke: '#2a6a96', 'stroke-width': 1.4 }), el('path', { d: 'M0 -17V-6', stroke: '#2a6a96' })));
-      if (what === 'talk') pose.append(el('g', { class: 'talk' }, el('path', { d: 'M6 -58h22q5 0 5 5v8q0 5 -5 5h-12l-6 6v-6h-4q-5 0 -5 -5v-8q0 -5 5 -5z', fill: '#fff', stroke: '#262a52' }), ...[10, 17, 24].map(x => el('circle', { cx: x, cy: -49, r: 2, fill: '#262a52' }))));
-      g = el('g', { class: 'walker who rest' }, pose); g._who = `${p.name}:${a}`; g._room = r; g._here = in_; hover(g, p, a); $('walkers').append(g); walking.set(id, g); const dr = place[r]; go(g, in_ ? (crew(p).includes(a) && q ? [[q[2], q[3]], to] : [[dr[0], dr[1]], [dr[0], dr[2] - .4], to]) : q && crew(p).includes(a) ? route([q[2], q[3]], r, to) : place[r] ? route(place[r].slice(0, 2), r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
+    if (g) { const moved = g._at[0] !== to[0] || g._at[1] !== to[1], what = idle?.[2], np = idle && (moved || g._what !== what) ? restPose(idle[0], idle[1], what) : null, done = np && (() => np.setAttribute('class', 'pose ' + what));   // a new spot, a new pose: nobody lies on the coffee table
+      if (np) { g.querySelector('.pose')?.replaceWith(np); g._what = what; }
+      if (moved) { const h = idle?.[4]; go(g, !idle || !!g._here === !!h ? [g._at, to] : h ? route(to, r, g._at).reverse() : route(g._at, r, to), done); g._here = h; } else done?.(); continue; }
+    if (idle) { const [p, a, what, q, in_] = idle, pose = restPose(p, a, what);
+      g = el('g', { class: 'walker who rest' }, pose); g._what = what; g._who = `${p.name}:${a}`; g._room = r; g._here = in_; hover(g, p, a); $('walkers').append(g); walking.set(id, g); const dr = place[r]; go(g, in_ ? (crew(p).includes(a) && q ? [[q[2], q[3]], to] : [[dr[0], dr[1]], [dr[0], dr[2] - .4], to]) : q && crew(p).includes(a) ? route([q[2], q[3]], r, to) : place[r] ? route(place[r].slice(0, 2), r, to) : [to, to], () => pose.setAttribute('class', 'pose ' + what)); continue; }
     g = el('g', { class: 'walker' }, el('title', {}, title), person(color(r), paper, true)); g._room = r; $('walkers').append(g); walking.set(id, g); go(g, place[r] ? route(place[r].slice(0, 2), r, to) : [to, to]); }
 }
 // during a round the Director leaves the desk and walks through the rooms doing it
